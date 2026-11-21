@@ -219,7 +219,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             mutable.update {it.copy(messages=messages,
                 sessionStarts=if(prior.isEmpty() || it.resumedFromHistory) (it.sessionStarts+user.id).distinct() else it.sessionStarts,
                 resumedFromHistory=false,
-                nextJourney=i?.let { rows.optJSONObject(it+1)?.optString("question") })}
+                nextJourney=i?.takeIf { it < 29 }?.let { rows.optJSONObject(it+1)?.optString("question") })}
             if(storageReadable)try{persistArchive()}catch(_:Exception){mutable.update{it.copy(error="Sesi belum berjaya disimpan.")}}
         }
     }
