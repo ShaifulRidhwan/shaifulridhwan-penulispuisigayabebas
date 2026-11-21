@@ -32,9 +32,9 @@ test("Journey supports sequential follow-ups but never hijacks normal chat",()=>
 test("Journey UI preserves session history and does not change protected identity",()=>{
  const html=fs.readFileSync("bilik-antara.html","utf8");
  const suite=fs.readFileSync("bilik-antara-suite.js","utf8");
- assert.match(html,/bilik-antara-journey\.js/);
+ assert.match(html,/bilik-antara-journey\.js\?v=\d+/);
  assert.match(html,/journeyNext/);
- assert.match(html,/window\.AksaraJourney\?\.answer\(payload\.question\)/);
+ assert.match(html,/window\.AksaraJourney\?\.resolve\(question,window\.BilikAntaraIdentity,"journey-button"\)/);
  assert.match(suite,/Sesi & Sejarah/);
  assert.doesNotMatch(suite,/Buka Bilik Antara Cloudflare/);
  assert.match(suite,/function renderStorageStatus\(\)/);
@@ -55,9 +55,9 @@ test("Journey 20->21 resumes from stored sessions and ends with summary and penu
  assert.match(Journey.answer("Apa Kesimpulan Aku Tentang Shaiful?"),/Kesimpulan aku/i);
  assert.match(Journey.answer("Apa Pesanan Terakhir Aksara Untuk Shaiful?"),/Tamat · Kenali Shaiful \(30\/30\)/);
  const html=fs.readFileSync("bilik-antara.html","utf8");
- assert.match(html,/bilik-antara-journey\.js\?v=2/);
+ assert.match(html,/bilik-antara-journey\.js\?v=\d+/);
  assert.match(html,/let previousUserQuestion="";/);
  assert.match(html,/window\.addEventListener\("DOMContentLoaded",/);
  assert.match(html,/window\.AksaraJourney\.indexOfQuestion\(m\.content\)/);
- assert.match(html,/currentNext\?\{\.\.\.m,journeyNext:currentNext\}:m/);
+ assert.ok(html.includes('currentNext?{...m,journeyNext:currentNext}:{...m,journeyNext:null}'));
 });
