@@ -32,7 +32,7 @@ test("Journey supports sequential follow-ups but never hijacks normal chat",()=>
 test("Journey UI preserves session history and does not change protected identity",()=>{
  const html=fs.readFileSync("bilik-antara.html","utf8");
  const suite=fs.readFileSync("bilik-antara-suite.js","utf8");
- assert.match(html,/bilik-antara-journey\.js/);
+ assert.match(html,/bilik-antara-journey\.js\?v=\d+/);
  assert.match(html,/journeyNext/);
  assert.match(html,/window\.AksaraJourney\?\.resolve\(question,window\.BilikAntaraIdentity,"journey-button"\)/);
  assert.match(suite,/Sesi & Sejarah/);
