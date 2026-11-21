@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "source": "github-actions",
-  "generatedAt": "2026-11-09T08:19:59.906Z",
-  "commit": "9ef6947d99e6c8b6362b80e019a910382910bc34",
-  "runId": "42585036457",
+  "generatedAt": "2026-11-21T23:28:29.932Z",
+  "commit": "c5bbb673c63bf4b6697137e9db26562171547b2a",
+  "runId": "44961880512",
   "scanners": {
     "trivy": {
       "state": "complete",
@@ -20,18 +20,18 @@
       "counts": {
         "critical": 0,
         "high": 0,
-        "medium": 112,
+        "medium": 121,
         "low": 1,
-        "total": 113
+        "total": 122
       }
     }
   },
   "aggregate": {
     "critical": 0,
     "high": 0,
-    "medium": 112,
+    "medium": 121,
     "low": 1,
-    "total": 113
+    "total": 122
   },
   "status": "incomplete",
   "note": "Workflow berjaya tidak membuktikan aplikasi selamat. Ringkasan awam tidak mendedahkan butiran penemuan; laporan penuh kekal dalam artifact CI."
