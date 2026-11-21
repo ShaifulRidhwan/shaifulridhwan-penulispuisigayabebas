@@ -55,7 +55,7 @@ test("Journey 20->21 resumes from stored sessions and ends with summary and penu
  assert.match(Journey.answer("Apa Kesimpulan Aku Tentang Shaiful?"),/Kesimpulan aku/i);
  assert.match(Journey.answer("Apa Pesanan Terakhir Aksara Untuk Shaiful?"),/Tamat · Kenali Shaiful \(30\/30\)/);
  const html=fs.readFileSync("bilik-antara.html","utf8");
- assert.match(html,/bilik-antara-journey\.js\?v=2/);
+ assert.match(html,/bilik-antara-journey\.js\?v=\d+/);
  assert.match(html,/let previousUserQuestion="";/);
  assert.match(html,/window\.addEventListener\("DOMContentLoaded",/);
  assert.match(html,/window\.AksaraJourney\.indexOfQuestion\(m\.content\)/);
