@@ -138,8 +138,8 @@ jobs:
       - name: Stage V3 full-prebuilt Alpine and verify ARM64 compilers
         run: |
           bash -n android-native/scripts/build-aksara-linux.sh
-          # Guard against accidentally delivering the standard 240MB preview.
-          grep -Fq "github.head_ref != 'rebuild/aksara-android-native-v1'" .github/workflows/aksara-android-native.yml
+          # Verify the active branch-ref condition, not the obsolete PR head-ref condition.\n          # Guard against accidentally delivering the standard 240MB preview.
+          grep -Fq "github.ref != 'refs/heads/rebuild/aksara-android-native-v1'" .github/workflows/aksara-android-native.yml
           grep -Fq 'github.event.pull_request.number != 334' .github/workflows/aksara-android-native.yml
           # Lock owner choice: no new signals or calendar-agenda permission.
           ! grep -Fq 'READ_CALENDAR' android-native/app/src/main/AndroidManifest.xml
