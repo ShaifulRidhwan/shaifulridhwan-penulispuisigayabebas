@@ -6,6 +6,7 @@ on:
     paths:
       - 'android-native/**'
       - 'tests/aksara-android-journey-v2.test.cjs'
+      - '.github/workflows/aksara-android-native.yml'
       - '.github/workflows/aksara-android-journey-v2-full-linux-owner.yml'
   workflow_dispatch:
 permissions:
@@ -259,7 +260,7 @@ jobs:
             echo "FATAL: expected full Alpine APK (~740 MB class), got $apk_bytes bytes" >&2
             exit 1
           fi
-          echo "Canonical TODAY V3 Full Linux APK bytes: $apk_bytes"
+          echo "Canonical Android Journey V2 Full Linux APK bytes: $apk_bytes"
           unzip -tq "delivery/$apk"
           unzip -l "delivery/$apk" | grep -F 'lib/arm64-v8a/libaksara_proot.so'
           unzip -p "delivery/$apk" lib/arm64-v8a/libaksara_proot.so > "$RUNNER_TEMP/aksara-packaged-proot"
@@ -294,7 +295,7 @@ jobs:
           sha256sum "delivery/$apk" > delivery/SHA256SUMS.txt
           tar -czf "delivery/AKSARA-PR335-ANDROID-$tag-proot-source.tar.gz" \
             -C "$RUNNER_TEMP/aksara-proot-static" --exclude=.git .
-      - name: Upload TODAY V3 full Linux owner APK and corresponding GPL source
+      - name: Upload one Full Linux owner APK and corresponding GPL source
         uses: actions/upload-artifact@v4
         with:
           name: aksara-pr335-android-full-linux-owner
@@ -320,7 +321,7 @@ jobs:
           else
             output=$(gh release create "$release" delivery/*.apk delivery/*-proot-source.tar.gz delivery/SHA256SUMS.txt \
               --title "AKSARA PR335-ANDROID Full Alpine Linux owner QA $tag" \
-              --notes "Verified Full Alpine/PRoot APK for PR335-ANDROID. Not the 240MB native preview. Chat whoami and Today minimap cleanup only. Owner on-device QA is required; PR334 and PR335 have been merged. This is a targetSdk28 preview sideload APK." \
+              --notes "Verified Full Alpine/PRoot APK for PR335-ANDROID. Not the 240MB native preview. Android PR334 UI cleanup and PR335 30-chapter local Journey V2 (preserving 10 native extras). Owner on-device QA is required; PR334 and PR335 have been merged. This is a targetSdk28 preview sideload APK." \
               --prerelease --target "$AKSARA_PREVIEW_HEAD_SHA" 2>&1) || {
               echo "::warning::Verified APK artifact uploaded; GitHub Release creation unavailable: $output"
               exit 0
