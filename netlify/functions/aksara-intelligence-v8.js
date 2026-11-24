@@ -1,0 +1,40 @@
+"use strict";
+// Same trusted, versioned project data as the Android bundle. No client-supplied
+// system instructions, no private memory, no claims of runtime health.
+const registry=require("../../android-native/app/src/main/assets/aksara_local_knowledge_v2.json");
+const ids=new Set(["linux","explorer","monitor","research","media","today","voice","studio","chat","providers","privacy","design","chess"]);
+const entries=registry.entries.filter(e=>ids.has(e.id));
+function normalize(value){return String(value||"").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();}
+function matching(question){
+ const q=" "+normalize(question)+" ";
+ return entries.filter(e=>[e.title, ...(["monitor","research","media"].includes(e.id)?[e.title.replace(/^Aksara /,"")]:[])].some(n=>q.includes(" "+normalize(n)+" ")));
+}
+function answer(question){
+ const q=String(question||"").trim();
+ if(q.length>220||! /^(?:apa (?:itu|fungsi|beza|perbezaan|maksud)|apakah (?:fungsi|perbezaan)|bezakan|bandingkan|terangkan|jelaskan|kenalkan|what is|difference between)\b/i.test(q)||
+ /\b(?:terkini|sekarang|status|versi|harga|ujian|benchmark|prestasi|kenapa|mengapa|bagaimana|cara|tutorial|kod|skrip|bina|buat|reka|lakonan|puisi|cerita|terjemah|sumber|web|internet|berapa|adakah|bolehkah|kelemahan|risiko|cadang|optimum|install|pasang)\b/i.test(q)||/https?:/i.test(q))return null;
+ const hits=matching(q);
+ const compare=/\b(?:beza|perbezaan|bezakan|bandingkan|difference)\b/i.test(q);
+ if(!hits.length||hits.length>3||(compare&&hits.length<2))return null;
+ let rest=normalize(q);
+ for(const e of hits){rest=rest.replace(normalize(e.title)," ");if(["monitor","research","media"].includes(e.id))rest=rest.replace(normalize(e.title.replace(/^Aksara /,""))," ");}
+ const allowed=new Set("apa apakah itu fungsi beza perbezaan maksud bezakan bandingkan terangkan jelaskan kenalkan what is difference between and dengan dan antara vs versus secara ringkas detail lebih sikit sebenarnya tu ni ini tentang the dalam app aplikasi aksara kau".split(" "));
+ if(rest.trim().split(/\s+/).some(w=>w&&!allowed.has(w)))return null;
+ return (compare?"Bezanya terletak pada peranan masing-masing dalam ekosistem Aksara Android.\n\n":"")+hits.map(e=>"**"+e.title+"**\n"+e.facts.join(" ")).join("\n\n")+"\n\nFakta ini daripada registri projek, bukan ukuran status langsung. ⚙️📚";
+}
+function temporal(now=new Date()){
+ return new Intl.DateTimeFormat("ms-MY",{timeZone:"Asia/Kuala_Lumpur",day:"numeric",month:"long",year:"numeric",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(now)+" MYT (Asia/Kuala_Lumpur)";
+}
+function guidance(question,now=new Date(),history=[]){
+ const prior=Array.isArray(history)?history.slice(-4).map(m=>m.content||"").join(" "):"";
+ const hits=matching(question);
+ const related=hits.length?hits:matching(prior);
+ const own=/\b(?:aksara|bilik antara)\b/i.test(question);
+ const selected=own&&!related.length?entries:related;
+ return "\nMASA SERVER SEMASA: "+temporal(now)+". Gunakan masa ini untuk tafsiran hari ini/esok; tarikh sumber tidak sama dengan tarikh semakan. Jangan reka maklumat live.\n"+
+ (selected.length?"REGISTRI PROJEK RASMI (fakta reka bentuk Android, bukan bukti pemasangan atau runtime):\n"+selected.map(e=>e.title+": "+e.facts.join(" ")).join("\n")+"\nJangan menafikan modul tersenarai atau menganggap projek pihak luar. Bezakan web daripada APK Android. Jika diminta status hidup, perlukan metadata sebenar.":"");
+}
+function failedNews(diagnostic,now=new Date()){
+ return "Aku belum mendapat hasil berita dengan sumber yang dapat disahkan. Status Groq: "+diagnostic+". Tarikh semakan: "+temporal(now)+". Carian semasa gagal; aku tak akan mereka tajuk atau pautan.";
+}
+module.exports={entries,matching,answer,temporal,guidance,failedNews};
