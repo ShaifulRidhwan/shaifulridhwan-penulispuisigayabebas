@@ -32,6 +32,8 @@ internal object DeepResearchEngine {
     fun report(topic:String,findings:List<Finding>,synthesis:ChatEvent.Done?,failures:List<String>):String=buildString {
         append("# AKSARA DEEP RESEARCH\n\n").append(topic).append("\n\n")
         if(synthesis!=null)append("## Sintesis backend (perlu semakan terhadap bukti di bawah)\n").append(synthesis.reply).append("\n\n")
+        val hosts=findings.flatMap{it.answer.sources}.mapNotNull{(_,url)->runCatching{java.net.URI(url).host?.lowercase()?.removePrefix("www.")}.getOrNull()}.distinct()
+        append("Domain sumber berbeza: ").append(hosts.size).append(" (bukan bukti kebebasan editorial atau kebenaran).\n\n")
         findings.forEach { f ->
             append("## ").append(f.angle).append("\n").append(f.answer.reply).append("\n\n")
             append("Provider: ").append(f.answer.provider.ifBlank{"Tidak dilaporkan"})
