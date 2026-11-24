@@ -121,7 +121,7 @@ object ContextPolicy {
             val related=conceptTokens(topic).count{it in target}
             val semantic=semanticTopics.indexOfFirst{it.equals(topic,true)}
             val record=active[topic.lowercase(Locale.ROOT)]
-            if((related==0&&semantic<0&&!topic.equals(question.trim(),true))||record!=null&&record.negative>=2&&record.negative>record.positive)null
+            if((related==0&&semantic<0&&!topic.equals(question.trim(),true))||record!=null&&(record.retired||record.negative>=2&&record.negative>record.positive))null
             else line to (exact*20+related*4+(if(semantic>=0)12-semantic*3 else 0)+(record?.let{(it.positive-it.negative).coerceIn(-4,4)}?:0))
         }.sortedByDescending{it.second}.distinctBy{it.first.substringBefore(" => ").trim().lowercase(Locale.ROOT)}.take(2).map{it.first}
         val facts=lines.filter{it.startsWith(factMarker)&&

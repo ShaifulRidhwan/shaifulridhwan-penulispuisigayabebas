@@ -51,7 +51,7 @@ import my.aksara.nativeapp.core.design.*
         AksaraGlassSurface(Modifier.fillMaxWidth(),radius=12.dp){
             Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                 AksaraText(s.topic+" · v"+s.revision,size=12f,weight=600)
-                AksaraText("Digunakan: ${s.uses} · Baik: ${s.positive} · Buruk: ${s.negative}"+if(s.stale)" · Perlu semakan usia" else "",size=10f,line=14f,color=AksaraColors.muted)
+                AksaraText("Digunakan: ${s.uses} · Baik: ${s.positive} · Buruk: ${s.negative}"+if(s.retired)" · Tidak aktif" else if(s.stale)" · Perlu semakan usia" else "",size=10f,line=14f,color=AksaraColors.muted)
             }
         }
     }
@@ -60,7 +60,7 @@ import my.aksara.nativeapp.core.design.*
     AksaraText("Learning audit · 8 peristiwa terakhir",size=12f,weight=650,color=AksaraColors.gold)
     if(m.events.isEmpty())AksaraText("Belum ada peristiwa.",size=10f,color=AksaraColors.muted)
     m.events.forEach{AksaraText(it,size=10f,line=15f,color=AksaraColors.muted)}
-    AksaraText("Arahan Chat: uji kemahiran: topik · banding versi: topik · pilihan kekal: bahasa => Melayu · graf bukti · semantik on/off · benchmark model · analitik pembelajaran",size=10f,line=16f,color=AksaraColors.muted)
+    AksaraText("Arahan Chat: uji kemahiran: topik · banding versi: topik · pilihan kekal: bahasa => Melayu · graf bukti · semantik on/off · ulang pengalaman terakhir · benchmark model · analitik pembelajaran",size=10f,line=16f,color=AksaraColors.muted)
     }
 }
 @Composable private fun LearningBar(label:String,value:Int,max:Int){
@@ -98,6 +98,8 @@ import my.aksara.nativeapp.core.design.*
                 LearningBar("Respons dengan retrieval",samples.count{it.retrieved>0},samples.size)
                 LearningBar("Jurang bukti",samples.count{it.gap},samples.size)
                 LearningBar("Kegagalan",samples.count{it.failed},samples.size)
+                LearningBar("Semakan model dilaporkan",samples.count{it.reviewed},samples.size)
+                LearningBar("Konteks sejarah terakhir (aksara)",samples.last().contextChars,28000)
             }
             if(m.skillChecks>0) LearningBar("Ujian kontrak lulus",m.skillPasses,m.skillChecks)
             AksaraText("Metrik setempat; maksimum 96 sampel. Bukan ketepatan model.",size=10f,color=muted)

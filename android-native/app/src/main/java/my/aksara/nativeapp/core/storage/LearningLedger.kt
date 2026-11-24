@@ -6,7 +6,7 @@ import org.json.JSONObject
 data class SkillRecord(
     val topic:String, val lesson:String, val revision:Int=1, val uses:Int=0,
     val positive:Int=0, val negative:Int=0, val updatedAt:Long=0,
-    val previous:List<String> = emptyList(), val origin:String="owner"
+    val previous:List<String> = emptyList(), val origin:String="owner",val retired:Boolean=false
 )
 data class EvidenceLink(val at:Long,val title:String,val url:String,val level:String,val batch:String)
 data class LearningSample(val at:Long,val latencyMs:Long,val retrieved:Int,val contextChars:Int,val gap:Boolean,val failed:Boolean=false,val reviewed:Boolean=false)
@@ -29,7 +29,7 @@ data class LearningLedger(
         .put("skills",JSONArray().apply{skills.take(40).forEach{s->
             put(JSONObject().put("topic",s.topic).put("lesson",s.lesson).put("revision",s.revision)
                 .put("uses",s.uses).put("positive",s.positive).put("negative",s.negative)
-                .put("updatedAt",s.updatedAt).put("origin",s.origin)
+                .put("updatedAt",s.updatedAt).put("origin",s.origin).put("retired",s.retired)
                 .put("previous",JSONArray().apply{s.previous.takeLast(3).forEach{put(it.take(500))}}))
         }})
     companion object{
@@ -45,7 +45,7 @@ data class LearningLedger(
                     if(topic.isBlank()||lesson.isBlank())null else SkillRecord(topic,lesson,
                         s.optInt("revision",1).coerceAtLeast(1),s.optInt("uses").coerceAtLeast(0),
                         s.optInt("positive").coerceAtLeast(0),s.optInt("negative").coerceAtLeast(0),
-                        s.optLong("updatedAt"),strings(s.optJSONArray("previous"),3,500),s.optString("origin","owner").take(30))
+                        s.optLong("updatedAt"),strings(s.optJSONArray("previous"),3,500),s.optString("origin","owner").take(30),s.optBoolean("retired"))
                 }},
                 events=strings(o.optJSONArray("events"),60,180),reviews=o.optInt("reviews").coerceAtLeast(0),
                 failures=o.optInt("failures").coerceAtLeast(0),attempts=o.optInt("attempts").coerceAtLeast(0),

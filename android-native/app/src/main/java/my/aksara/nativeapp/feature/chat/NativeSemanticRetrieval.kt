@@ -12,7 +12,7 @@ internal object NativeSemanticRetrieval{
     fun isPrivate(q:String):Boolean=privatePattern.containsMatchIn(q)
     suspend fun rank(api:ChatApi,q:String,l:LearningLedger):List<String>{
         if(q.length !in 4..240||privatePattern.containsMatchIn(q))return emptyList()
-        val topics=l.skills.filter{it.negative<2||it.positive>=it.negative}.filter{NativeLearningQuality.safeLesson(it.topic,it.lesson)&&!privatePattern.containsMatchIn(it.topic)}.map{it.topic}.distinct().take(16)
+        val topics=l.skills.filter{!it.retired&&(it.negative<2||it.positive>=it.negative)}.filter{NativeLearningQuality.safeLesson(it.topic,it.lesson)&&!privatePattern.containsMatchIn(it.topic)}.map{it.topic}.distinct().take(16)
         if(topics.isEmpty())return emptyList()
         val result=api.post(BackendRoutes.CHAT,JSONObject().put("semanticQuery",q).put("semanticTopics",JSONArray(topics)))
         val matches=result.optJSONArray("matches")?:return emptyList()

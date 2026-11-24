@@ -39,10 +39,10 @@ internal object AksaraContinuousLearning {
     fun snapshot(s:SavedConversationContext,now:Long=System.currentTimeMillis()):LearningSnapshot{
         if(!s.memoryEnabled)return LearningSnapshot()
         val l=s.learning
-        return LearningSnapshot(l.skills.size,s.adaptiveDrafts.size,l.reviews,l.failures,l.attempts,l.proposals,
+        return LearningSnapshot(l.skills.count{!it.retired},s.adaptiveDrafts.size,l.reviews,l.failures,l.attempts,l.proposals,
             l.evolutions,l.rollbacks,l.skills.sumOf{it.uses},l.skills.sumOf{it.positive},l.skills.sumOf{it.negative},
             l.skills.count{it.updatedAt>0&&now-it.updatedAt>staleMs},s.memoryNotes.length,l.events.takeLast(8).reversed(),
-            l.skills.map{SkillMetric(it.topic,it.revision,it.uses,it.positive,it.negative,it.updatedAt>0&&now-it.updatedAt>staleMs)},
+            l.skills.map{SkillMetric(it.topic,it.revision,it.uses,it.positive,it.negative,it.updatedAt>0&&now-it.updatedAt>staleMs,it.retired)},
             l.samples.filter{it.at in (now-86_400_000L)..now},l.skillChecks,l.skillPasses)
     }
     fun canReview(s:SavedConversationContext,now:Long=System.currentTimeMillis()):Boolean =
@@ -96,7 +96,7 @@ internal object AksaraContinuousLearning {
             if(enabled&&!my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED)return AksaraReflection.Command("Native Gateway belum aktif. Semantik awan tidak tersedia.")
             return AksaraReflection.Command(if(enabled)"Semantik aktif: soalan bukan sensitif dan topik kemahiran yang diluluskan boleh dihantar ke Gemini Embedding, tanpa nota penuh atau sejarah." else "Semantik awan dimatikan.",state.copy(learning=state.learning.copy(semanticEnabled=enabled)))
         }
-        val modes=listOf("maklum balas baik:","maklum balas buruk:","undur kemahiran:","ingat fakta:","lupakan fakta:")
+        val modes=listOf("maklum balas baik:","maklum balas buruk:","undur kemahiran:","ingat fakta:","lupakan fakta:","nyahaktif kemahiran:","aktifkan kemahiran:")
         val mode=modes.firstOrNull{name.startsWith(it)}
         if(mode==null&&name !in setOf("analitik pembelajaran","replay pengalaman","konsolidasi memori","peta pengetahuan","fakta tersimpan","uji pembelajaran"))return null
         if(!state.memoryEnabled)return AksaraReflection.Command("Memori dimatikan.")
@@ -138,6 +138,11 @@ internal object AksaraContinuousLearning {
         }
         val topic=text.substringAfter(':').trim()
         val skill=l.skills.firstOrNull{key(it.topic)==key(topic)}?:return AksaraReflection.Command("Topik kemahiran tidak ditemui.")
+        if(mode in setOf("nyahaktif kemahiran:","aktifkan kemahiran:")){
+            val retire=mode=="nyahaktif kemahiran:"
+            if(!retire&&(!NativeLearningQuality.safeLesson(skill.topic,skill.lesson)||skill.negative>=2&&skill.negative>skill.positive))return AksaraReflection.Command("Kemahiran masih gagal penapis keselamatan atau maklum balas; betulkan dahulu.")
+            return AksaraReflection.Command(if(retire)"Kemahiran dinyahaktifkan; sejarah versi dikekalkan." else "Kemahiran diaktifkan semula.",s.copy(learning=event(l.copy(skills=l.skills.map{if(key(it.topic)==key(topic))it.copy(retired=retire)else it}),if(retire)"skill-retired" else "skill-reactivated")))
+        }
         if(mode=="undur kemahiran:"){
             val previous=skill.previous.lastOrNull()?:return AksaraReflection.Command("Tiada versi lama.")
             val notes=AksaraAdaptiveLearning.command("belajar: ${skill.topic} => $previous",true,s.memoryNotes)?.notes
@@ -151,7 +156,7 @@ internal object AksaraContinuousLearning {
         return AksaraReflection.Command("Maklum balas direkodkan untuk versi semasa.",s.copy(learning=event(l.copy(skills=next),if(good)"feedback-positive" else "feedback-negative")))
     }
 }
-data class SkillMetric(val topic:String,val revision:Int,val uses:Int,val positive:Int,val negative:Int,val stale:Boolean)
+data class SkillMetric(val topic:String,val revision:Int,val uses:Int,val positive:Int,val negative:Int,val stale:Boolean,val retired:Boolean=false)
 data class LearningSnapshot(
     val skills:Int=0,val drafts:Int=0,val reviews:Int=0,val failures:Int=0,val attempts:Int=0,val proposals:Int=0,
     val evolutions:Int=0,val rollbacks:Int=0,val uses:Int=0,val positive:Int=0,val negative:Int=0,

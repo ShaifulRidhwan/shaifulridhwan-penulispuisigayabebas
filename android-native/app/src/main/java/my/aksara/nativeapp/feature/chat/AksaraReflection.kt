@@ -15,6 +15,7 @@ internal object AksaraReflection {
     fun audit(question:String,event:ChatEvent.Done):Audit {
         val problems=mutableListOf<String>()
         if(event.reply.isBlank())problems.add("jawapan kosong")
+        if(Regex("""\b(terkini|latest|berita hari ini|sekarang)\b""",RegexOption.IGNORE_CASE).containsMatchIn(question)&&event.sources.isEmpty()&&event.toolsUsed.isEmpty())problems.add("maklumat semasa tanpa bukti luaran")
         if(event.evidenceLevel=="links_only")problems.add("pautan sahaja, bukan bukti kandungan")
         if(event.researchStatus.contains("insufficient",true)||event.researchStatus in setOf("unverified","tavily-disabled","not-configured-or-ineligible","upstream-timeout","page-extract-failed"))problems.add("bukti tidak mencukupi")
         val summary="Semakan metadata: "+(if(problems.isEmpty())"tiada isu metadata dikesan; ketepatan fakta belum disahkan" else problems.joinToString("; "))+

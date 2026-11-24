@@ -300,6 +300,24 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     mutable.update { it.copy(responsePhase = "context") }
                 // Local, explicitly requested learning. Do not learn from untrusted documents,
                 // assistant-generated text or a partial response; persist before acknowledging.
+                if(question.trim().equals("ulang pengalaman terakhir",true)&&effective==null&&documentText.isBlank()){
+                    val priorAnswer=previous.lastOrNull{it.role=="assistant"&&!it.incomplete&&it.text.isNotBlank()}
+                    val priorQuestion=priorAnswer?.let{answer->previous.takeWhile{it.id!=answer.id}.lastOrNull{it.role=="user"}}
+                    val result=when{
+                        !savedContext.memoryEnabled->"Memori OFF."
+                        !BuildConfig.NATIVE_CORE_ENABLED->"Native Gateway belum aktif."
+                        priorAnswer==null||priorQuestion==null->"Tiada pengalaman lengkap untuk diuji semula."
+                        priorQuestion.text.length>1200||priorAnswer.text.length>4000||NativeSemanticRetrieval.isPrivate(priorQuestion.text)||NativeSemanticRetrieval.isPrivate(priorAnswer.text)->"Pengalaman ini tidak layak dihantar untuk semakan model kerana had panjang atau privasi."
+                        else->try{
+                            val report=withTimeout(12_000L){api.post(BackendRoutes.CHAT,NativeLearningQuality.replayPayload(priorQuestion.text,priorAnswer.text))}
+                            val raw=report.optString("reply").trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+                            val lesson=JSONObject(raw).optString("lesson").take(300)
+                            if(lesson.isBlank())"Semakan model tidak memberikan penilaian." else "Penilaian semula model: "+lesson+"\nTidak mengubah jawapan asal atau mengaktifkan kemahiran."
+                        }catch(e:TimeoutCancellationException){"Semakan pengalaman tamat masa."}catch(e:CancellationException){throw e}catch(_:Exception){"Semakan pengalaman tidak tersedia."}
+                    }
+                    mutable.update{value->value.copy(messages=value.messages.map{if(it.id==assistant.id)it.copy(text=result,incomplete=false,provider="aksara_local",model="native-experience-replay")else it},responsePhase="finalizing")}
+                    return@launch
+                }
                 if(question.trim().equals("benchmark model",true)&&effective==null&&documentText.isBlank()){
                     val result=if(!BuildConfig.NATIVE_CORE_ENABLED)"Native Gateway belum aktif. Benchmark model belum tersedia." else try{
                         val report=withTimeout(24_000L){api.post(BackendRoutes.CHAT,JSONObject().put("nativeBenchmark",true))}
