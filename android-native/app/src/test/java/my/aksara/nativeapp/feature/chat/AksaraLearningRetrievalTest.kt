@@ -6,7 +6,7 @@ import org.junit.Test
 
 class AksaraLearningRetrievalTest {
     @Test fun localChecksAreReal(){
-        assertTrue(AksaraContinuousLearning.localChecks().all{it.second})
+        AksaraContinuousLearning.localChecks().forEach{(name,passed)->assertTrue(name,passed)}
     }
     @Test fun ownerKnowledgeConflictAndRemoval(){
         val first=AksaraContinuousLearning.command("ingat fakta: Kotlin => versi satu",SavedConversationContext())!!.updated!!

@@ -113,15 +113,15 @@ object ContextPolicy {
     fun selectMemory(notes:String,question:String,ledger:my.aksara.nativeapp.core.storage.LearningLedger?=null):String {
         val target=conceptTokens(question)
         val lines=notes.trim().take(8000).lines().map{it.trim()}.filter{it.isNotEmpty()}
-        val active=ledger?.skills?.associateBy{it.topic.lowercase(Locale.ROOT)}.orEmpty()
+        val active=ledger?.skills?.associateBy{it.topic.trim().lowercase(Locale.ROOT)}.orEmpty()
         val ranked=lines.filter{it.startsWith(skillMarker)}.mapNotNull{line->
-            val topic=line.removePrefix(skillMarker).substringBefore(" => ")
+            val topic=line.removePrefix(skillMarker).substringBefore(" => ").trim()
             val exact=tokens(topic).count{it in tokens(question)}
             val related=conceptTokens(topic).count{it in target}
             val record=active[topic.lowercase(Locale.ROOT)]
             if(related==0||record!=null&&record.negative>=2&&record.negative>record.positive)null
             else line to (exact*20+related*4+(record?.let{(it.positive-it.negative).coerceIn(-4,4)}?:0))
-        }.sortedByDescending{it.second}.distinctBy{it.first.substringBefore(" => ").lowercase(Locale.ROOT)}.take(2).map{it.first}
+        }.sortedByDescending{it.second}.distinctBy{it.first.substringBefore(" => ").trim().lowercase(Locale.ROOT)}.take(2).map{it.first}
         val facts=lines.filter{it.startsWith(factMarker)&&
             conceptTokens(it.removePrefix(factMarker).substringBefore(" => ")).any{it in target}}.takeLast(2)
         val ordinary=lines.filterNot{it.startsWith(skillMarker)||it.startsWith(factMarker)}
