@@ -28,7 +28,7 @@ test("gateway health does not use Web handler",async()=>{
  const data=JSON.parse(result.body);
  assert.equal(data.nativeProtocol,1);
  assert.equal(data.nativeCore,true);
- assert.equal(data.nativePatch,"context-routing-v5.1");
+ assert.equal(data.nativePatch,"context-routing-v5.2");
  assert.equal(data.providers.length,4);
 });
 
@@ -73,4 +73,13 @@ test("ordinary history can use native fallback only with explicit consent; tools
  for(const extra of [{contextFallback:false},{memoryNotes:"owner note"},{summary:"session summary"},{history:[{role:"user",content:"kata laluan"}]}]){
   assert.deepEqual(G.validate(req({history,nativePlan:plan,contextFallback:true,...extra})).providers,["gemini"]);
  }
+});
+
+test("native reserve and quota cooldown are bounded",()=>{
+ assert.equal(G.providerWindow(24000,true),16000);assert.equal(G.providerWindow(24000,false),18000);assert.equal(G.providerWindow(800,false),800);
+ const R=require("../netlify/functions/aksara-native-runtime-v5").createRuntime();R.observe("gemini",false,5,429,1000,300);assert.equal(R.get("gemini",1001).until,301000);assert.deepEqual(R.order(["gemini","groq"],"low",1001),["groq"]);assert.deepEqual(R.order(["gemini"],"low",301001),["gemini"]);
+});
+test("native fallback never forwards detected identifiers from old turns",()=>{
+ const plan={purpose:"chat",task:"general",effort:"low",providers:["gemini","groq"],contextFallback:true,private:true};
+ for(const content of ["OTP 123456","private key","kad pengenalan","hello 123456789"]){const r=G.validate(req({history:[{role:"assistant",content}],nativePlan:plan,contextFallback:true}));assert.deepEqual(r.providers,["gemini"]);}
 });
