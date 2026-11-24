@@ -31,7 +31,7 @@ data class ChatState(val messages: List<Message> = emptyList(), val archive: Lis
     val modelRegistry: List<P3Intelligence.ModelInfo> = emptyList(),
     val pendingDrafts: List<PendingDraft> = emptyList(),
     val completedRequests: Int = 0, val failedRequests: Int = 0,
-    val responsePhase: String = "idle")
+    val responsePhase: String = "idle", val lastRequestMs:Long?=null, val lastFirstTokenMs:Long?=null, val healthRoundTripMs:Long?=null)
 
 /** Real request stages only; no simulated provider connection or fake progress %. */
 internal object ChatResponseLifecycle {
@@ -129,7 +129,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private fun clearAnswerDiagnostics(value: ChatState) = value.copy(
         lastProvider = "", lastModel = "", lastResearchStatus = "",
         lastToolsUsed = emptyList(), lastEvidenceLevel = "not_checked",
-        lastReviewApplied = null
+        lastReviewApplied = null, lastRequestMs=null,lastFirstTokenMs=null
     )
     fun dismissError() { mutable.update { it.copy(error = null) } }
     fun restore() { if (!state.value.busy) {
@@ -158,7 +158,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         providerRefreshJob?.cancel()
         return viewModelScope.launch {
         try {
+            val started=android.os.SystemClock.elapsedRealtime()
             val response = api.post(BackendRoutes.CHAT, JSONObject().put("providerStatus", true))
+            val healthMs=android.os.SystemClock.elapsedRealtime()-started
             val capabilities = P3Intelligence.inventory(response)
             val modelRegistry = P3Intelligence.models(response)
             val providerHealth = ProviderHealthParser.parse(response)
@@ -180,14 +182,14 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             if (providerRefreshGate.isCurrent(requestId)) mutable.update { it.copy(
                 providers = statuses, providerDetails = details,
                 capabilities = capabilities, modelRegistry = modelRegistry,
-                providerHealth = providerHealth) }
+                providerHealth = providerHealth, healthRoundTripMs=healthMs) }
         } catch (e: Exception) {
             if (e !is CancellationException && providerRefreshGate.isCurrent(requestId)) mutable.update {
                 val reason = if (e.message?.startsWith("Backend unreachable") == true) "Backend unreachable"
                     else "Backend error: " + (e.message ?: "unavailable").take(90)
                 // Do not retain old model/capability metadata beside an unreachable backend.
                 it.copy(providers = listOf("backend" to reason), providerDetails = mapOf("backend" to reason),
-                    capabilities = emptyList(), modelRegistry = emptyList(), providerHealth = null)
+                    capabilities = emptyList(), modelRegistry = emptyList(), providerHealth = null, healthRoundTripMs=null)
             }
         }
         }.also { providerRefreshJob = it }
@@ -273,6 +275,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             var renderer: Job? = null
+            var checkpoint: Job? = null
             try {
                 // Persist the user's prompt before any summarization or inference.
                 // Cancellation, process death or upstream failure must not erase this turn.
@@ -344,13 +347,26 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (activeRequestId == requestId)
                     mutable.update { it.copy(responsePhase = "connecting") }
+                val inferenceStarted=android.os.SystemClock.elapsedRealtime()
+                checkpoint=launch {
+                    var savedChars=0
+                    while(isActive){
+                        delay(5000)
+                        if(activeRequestId!=requestId)break
+                        val current=state.value.messages.lastOrNull{it.id==assistant.id}
+                        if(current!=null&&current.incomplete&&current.text.length>savedChars){
+                            try{persistArchive();savedChars=current.text.length}
+                            catch(e:CancellationException){throw e}catch(_:Exception){} // final save retains visible text
+                        }
+                    }
+                }
                 var sawFirstDelta = false
                 api.chat(payload).collect { event ->
                     if (activeRequestId != requestId) return@collect
                     if (event is ChatEvent.Delta) {
                         if (!sawFirstDelta) {
                             sawFirstDelta = true
-                            mutable.update { it.copy(responsePhase = "streaming") }
+                            mutable.update { it.copy(responsePhase = "streaming",lastFirstTokenMs=android.os.SystemClock.elapsedRealtime()-inferenceStarted) }
                         }
                         pending.append(event.text)
                         return@collect
@@ -380,6 +396,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         lastEvidenceLevel = if(event is ChatEvent.Done) event.evidenceLevel else value.lastEvidenceLevel,
                         lastReviewApplied = if(event is ChatEvent.Done) event.reviewApplied else value.lastReviewApplied,
                         completedRequests = if(event is ChatEvent.Done) value.completedRequests+1 else value.completedRequests,
+                        lastRequestMs = if(event is ChatEvent.Done) android.os.SystemClock.elapsedRealtime()-inferenceStarted else value.lastRequestMs,
                         responsePhase = if(event is ChatEvent.Done) "finalizing" else value.responsePhase) }
                 }
             } catch (e: CancellationException) {
@@ -392,6 +409,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 mutable.update { it.copy(error = message) }
             } finally {
                 renderer?.cancel()
+                checkpoint?.cancel()
                 pending.flush() // Stop/error must never discard the last streamed token.
                 if (activeRequestId == requestId) {
                     activeRequestId = null
