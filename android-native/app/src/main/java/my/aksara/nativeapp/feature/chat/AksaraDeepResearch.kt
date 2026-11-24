@@ -24,7 +24,8 @@ internal object DeepResearchEngine {
         val payload=WebBrainBridge.chatPayload(question,emptyList(),"gelap","",false,"",emptyList())
         var done:ChatEvent.Done?=null
         api.chat(payload).collect { if(it is ChatEvent.Done) done=it }
-        return checkNotNull(done){"Backend tidak memberikan laporan lengkap."}
+        val result=checkNotNull(done){"Backend tidak memberikan laporan lengkap."}
+        return result.copy(reply=AksaraIntelligenceV8.repairLegacyGuard(result.reply,result.sources))
     }
     fun prompt(topic:String,angle:String)=
         "Cari web dan buat penyelidikan bagi topik berikut: "+topic.take(1800)+". Fokus: "+angle+
@@ -109,13 +110,15 @@ internal fun AksaraDeepResearch() {
                 status="Mengumpul sumber · maksimum dua permintaan serentak"
                 if(notify)runCatching{ResearchNotifications.status(context,"Kajian sedang berjalan",true)}
                 saveProgress()
-                val pending=DeepResearchEngine.angles.filter{angle->findings.none{it.angle==angle}}
+                val pending=DeepResearchEngine.angles.filter{angle->findings.none{it.angle==angle&&it.answer.sources.isNotEmpty()&&it.answer.evidenceLevel !in setOf("no_external_evidence","links_only")}}
+                if(retry)findings=findings.filterNot{it.angle in pending}
                 for(batch in pending.chunked(2)){
                     supervisorScope {
                         batch.map { angle -> async {
                             try {
                                 val result=withTimeout(150_000){DeepResearchEngine.query(api,DeepResearchEngine.prompt(input,angle))}
                                 findings=findings+DeepResearchEngine.Finding(angle,result)
+                                if(result.sources.isEmpty()||result.evidenceLevel in setOf("no_external_evidence","links_only")) failures=failures+(angle+": bukti luar belum mencukupi")
                             }catch(e:CancellationException){
                                 if(e is TimeoutCancellationException)failures=failures+(angle+": timeout") else throw e
                             }catch(e:Exception){failures=failures+(angle+": permintaan gagal")}
