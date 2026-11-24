@@ -41,12 +41,20 @@ internal object NativeRequestPolicy {
         }
         val effort=if(task in setOf("research","technical","critical") && (q.length>100||detail.containsMatchIn(q)||hypothesis.containsMatchIn(q)||out.optString("thoughtMode")=="gelap"))"high" else if(task in setOf("technical","critical","creative","research"))"medium" else "low"
         val strategy=NativeCognitivePlan.plan(q,out.optJSONArray("history"),effort)
-        val providers=if(privateContext||purpose in setOf("summary","reflection","semantic","benchmark"))listOf("gemini") else listOf("gemini","groq","workers_ai","openrouter")
+        val history=out.optJSONArray("history")
+        val protectedContext=privateWords.containsMatchIn(q)||out.optString("memoryNotes").isNotBlank()||
+            out.optString("summary").isNotBlank()||out.optString("documentText").isNotBlank()||
+            (out.optJSONArray("thoughtLedger")?.length()?:0)>0||
+            (out.optJSONArray("media")?.length()?:0)>0||(out.optJSONArray("fileUploads")?.length()?:0)>0||
+            (0 until (history?.length()?:0)).any { privateWords.containsMatchIn(history?.optJSONObject(it)?.optString("content").orEmpty()) }
+        // Explicit owner consent permits ordinary session turns only, never protected payloads.
+        val contextFallback=out.optBoolean("contextFallback")&&purpose=="chat"&&!protectedContext
+        val providers=if((privateContext&&!contextFallback)||purpose in setOf("summary","reflection","semantic","benchmark"))listOf("gemini") else listOf("gemini","groq","workers_ai","openrouter")
         return out.put("nativeProtocol",VERSION).put("nativePlan",JSONObject()
             .put("purpose",purpose).put("task",task).put("effort",effort)
             .put("search",task=="research"&&!privateContext&&purpose=="chat"&&!NativeCognitivePlan.deniesSearch(q))
             .put("publicQuery",if(purpose=="chat"&&out.optString("documentText").isBlank()&&(out.optJSONArray("media")?.length()?:0)==0&&(out.optJSONArray("fileUploads")?.length()?:0)==0)strategy.publicQuery else JSONObject.NULL)
-            .put("reasoning",strategy.reasoning).put("outputBudget",strategy.budget)
+            .put("contextFallback",contextFallback).put("reasoning",strategy.reasoning).put("outputBudget",strategy.budget)
             .put("url",url&&!privateContext&&purpose=="chat"&&!NativeCognitivePlan.deniesSearch(q)).put("private",privateContext||purpose in setOf("summary","reflection","semantic","benchmark"))
             .put("hypothesis",purpose=="chat"&&hypothesis.containsMatchIn(q))
             .put("verify",purpose=="chat"&&!privateContext&&effort=="high"&&task in setOf("technical","critical"))

@@ -63,3 +63,13 @@ test("V5 observed routing and excerpt audit are not truth scores",()=>{
  const R=require("../netlify/functions/aksara-native-runtime-v5").createRuntime();R.observe("gemini",false,10,429,1000);assert.deepEqual(R.order(["gemini","groq"],"low",1001),["groq"]);
  const E=require("../netlify/functions/aksara-native-research-v5");const refs=E.rank("komputer",[{title:"komputer",url:"https://example.org/a",extract:"komputer"},{title:"lain",url:"https://example.com/b",extract:"lain"}]);assert.equal(refs[0].title,"komputer");assert.equal(E.coverage("https://example.org/a https://fake.test/",refs).unmatchedCitations,1);
 });
+
+test("ordinary history can use native fallback only with explicit consent; tools remain private",()=>{
+ const history=[{role:"user",content:"Concurrency Kotlin"},{role:"assistant",content:"Coroutines"}];
+ const plan={purpose:"chat",task:"general",effort:"low",providers:["gemini","groq"],contextFallback:true,private:true,search:true,verify:true};
+ const allowed=G.validate(req({question:"Pendekkan kepada tiga ayat",history,nativePlan:plan,contextFallback:true}));
+ assert.deepEqual(allowed.providers,["gemini","groq"]);assert.equal(allowed.privateContext,true);assert.equal(allowed.search,false);assert.equal(allowed.verify,false);
+ for(const extra of [{contextFallback:false},{memoryNotes:"owner note"},{summary:"session summary"},{history:[{role:"user",content:"kata laluan"}]}]){
+  assert.deepEqual(G.validate(req({history,nativePlan:plan,contextFallback:true,...extra})).providers,["gemini"]);
+ }
+});

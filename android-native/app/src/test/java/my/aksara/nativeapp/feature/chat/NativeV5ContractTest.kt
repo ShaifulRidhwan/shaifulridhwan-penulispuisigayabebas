@@ -15,5 +15,7 @@ class NativeV5ContractTest{
   assertNull(NativeCognitivePlan.plan("cari sumber awam: kata laluan",null,"low").publicQuery)
   assertEquals("sejarah komputer",NativeCognitivePlan.plan("cari sumber awam: sejarah komputer",null,"low").publicQuery)
   assertEquals(1000,NativeCognitivePlan.plan("jawapan ringkas",null,"high").budget)
+  val short=NativeCognitivePlan.plan("Pendekkan penerangan tadi kepada tiga ayat.",JSONArray().put("turn"),"low")
+  assertEquals("continuity",short.reasoning);assertEquals(1000,short.budget)
  }
 }

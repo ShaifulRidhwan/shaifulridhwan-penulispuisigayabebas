@@ -440,6 +440,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     fileUploads = effective?.let { JSONArray(it.receiptsJson) },
                     learningLedger=savedContext.learning,semanticTopics=semanticTopics
                 )
+                if(BuildConfig.NATIVE_CORE_ENABLED) payload.put("contextFallback",getApplication<Application>().getSharedPreferences("aksara_native_routing",android.content.Context.MODE_PRIVATE).getBoolean("context_fallback",false))
                 // Share only ~1 km rounded coordinates when Android location
                 // permission is already granted. Never request permission from chat,
                 // and never attach location to unrelated model prompts or summaries.
@@ -511,7 +512,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                                 evidenceLevel = event.evidenceLevel,
                                 reviewApplied = event.reviewApplied)
                         }
-                    }, lastProvider = if(event is ChatEvent.Done) event.provider else value.lastProvider,
+                    }, providers = if(event is ChatEvent.Done && event.provider in setOf("gemini","groq","workers_ai","openrouter")) value.providers.map { (id,status) -> id to if(id==event.provider) "online" else status } else value.providers,
+                        providerHealth = if(event is ChatEvent.Done && event.provider in setOf("gemini","groq","workers_ai","openrouter")) value.providerHealth?.let { snapshot -> snapshot.copy(providers=snapshot.providers.map { row -> if(row.id==event.provider) row.copy(status="online",model=event.model.ifBlank{row.model},reason="Inferens berjaya pada sesi ini") else row }) } else value.providerHealth,
+                        lastProvider = if(event is ChatEvent.Done) event.provider else value.lastProvider,
                         lastModel = if(event is ChatEvent.Done) event.model else value.lastModel,
                         lastResearchStatus = if(event is ChatEvent.Done) event.researchStatus else value.lastResearchStatus,
                         lastToolsUsed = if(event is ChatEvent.Done) event.toolsUsed else value.lastToolsUsed,

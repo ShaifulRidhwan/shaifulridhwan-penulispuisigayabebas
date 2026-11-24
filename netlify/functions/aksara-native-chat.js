@@ -48,7 +48,10 @@ function validate(p){
  const ideas=Array.isArray(p.thoughtLedger)?p.thoughtLedger.slice(-8).map(x=>boundedText(x?.idea,170)).filter(Boolean):[];
  const privateContext=n.private===true||PRIVATE.test(q)||!!(history.length||notes||summary||doc||ideas.length||media.length||files.length||purpose==="summary"||purpose==="reflection"||purpose==="semantic"||purpose==="benchmark");
  const requested=Array.isArray(n.providers)?[...new Set(n.providers.filter(x=>PROVIDERS.includes(x)))]:[];
- const providers=privateContext?["gemini"]:requested;
+ const protectedContext=PRIVATE.test(q)||history.some(m=>PRIVATE.test(m.content))||!!(notes||summary||doc||ideas.length||media.length||files.length)||purpose!=="chat";
+ // Both client consent and validated plan must agree. History remains private for tools/review.
+ const contextFallback=p.contextFallback===true&&n.contextFallback===true&&!protectedContext;
+ const providers=privateContext&&!contextFallback?["gemini"]:requested;
  if(!providers.length)throw fail(400,"Tiada provider native dipilih.");
  const deny=/\b(jangan cari|tanpa carian|jangan guna web|tak perlu cari|jangan buka|no search|do not browse)\b/i.test(q);
  const publicMatch=q.match(/^cari sumber awam:\s*(.+)$/i);
@@ -206,7 +209,9 @@ async function handler(event){
   const tools=flags.toolExecutionEnabled&&r.url&&process.env.ENABLE_URL_CONTEXT!=="false"?[{url_context:{}}]:[];
   const allowed=Router.configured(ai).map(x=>x.id);
   let answer=null,lastStatus=503;
-  for(const provider of Runtime.order(r.providers,r.effort)){
+  const attempted=[];
+  const order=Runtime.order(r.providers,r.effort);
+  for(const provider of order){
    const started=Date.now();
    if(control.signal.aborted||deadline-Date.now()<800)break;
    try{
@@ -215,10 +220,16 @@ async function handler(event){
      answer=await Router.complete({cloudflareAI:ai,system,history:r.history,question,maxTokens:Math.min(3500,r.outputBudget||2500),only:[provider],nativeTransport:true,deadline,timeoutMs:Math.min(8000,Math.max(1,deadline-Date.now())),signal:control.signal,onDelta:emit,reasoningLevel:r.effort,task:r.task==="critical"?"critique":r.task,webIntent:flags.toolExecutionEnabled?{question:r.q,search:r.search,hasLink:!!r.url,privateContext:r.privateContext}:null});
     }
     if(answer?.reply){Runtime.observe(provider,true,Date.now()-started);break;}
-   }catch(e){lastStatus=e.status||502;if(!control.signal.aborted)Runtime.observe(provider,false,Date.now()-started,lastStatus);if(emitted)throw e;}
+    const failed=answer?.attempts?.find(a=>a.provider===provider);
+    if(failed){lastStatus=Number(failed.status)||503;attempted.push({provider,status:lastStatus});Runtime.observe(provider,false,Date.now()-started,lastStatus);}
+   }catch(e){lastStatus=e.status||502;attempted.push({provider,status:lastStatus});if(!control.signal.aborted)Runtime.observe(provider,false,Date.now()-started,lastStatus);if(emitted)throw e;}
    answer=null;
   }
-  if(!answer?.reply)return response(lastStatus===429?429:503,{error:"Tiada provider Native berjaya. Web Brain tidak digunakan."});
+  if(!answer?.reply){
+   const restricted=r.privateContext&&r.providers.length===1;
+   const details=attempted.map(a=>a.provider+" HTTP "+a.status).join(", ");
+   return response(lastStatus===429?429:503,{error:(restricted?"Gemini sahaja dibenarkan oleh polisi privasi konteks. ":"Tiada provider Native berjaya. ")+(details?details+". ":"Provider sedang cooldown atau tidak dikonfigurasi. ")+"Web Brain tidak digunakan.",attempts:attempted});
+  }
   recent.set(answer.provider,{at:Date.now(),model:answer.model});
   if(r.purpose==="summary")return response(200,{summary:answer.reply.slice(0,4000)});
   const sources=ctx.refs.map(({title,url})=>({title,url}));

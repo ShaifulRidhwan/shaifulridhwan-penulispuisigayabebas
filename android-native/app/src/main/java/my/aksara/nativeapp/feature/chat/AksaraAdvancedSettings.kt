@@ -36,16 +36,17 @@ internal object AksaraTechRegistry {
     const val CAPABILITIES = "Capabilities & Integrations"
     const val DIAGNOSTICS = "Diagnostics & Runtime"
     val groups = listOf(
-        Triple(SYSTEM, "brain", "Context, reasoning, routing dan recovery"),
+        Triple(SYSTEM, "code", "Context, reasoning, routing dan recovery"),
         Triple(CAPABILITIES, "network", "Chat, Voice, Studio, Tools dan Memory"),
         Triple(DIAGNOSTICS, "activity", "Android, prestasi dan sambungan backend")
     )
+    val moduleIcons=mapOf("intelligence-v8" to "brain","context" to "book","router" to "network","thinking" to "moon","recovery" to "activity","chat" to "chat","voice" to "voice","studio" to "image","research" to "research","memory" to "shield","compose" to "grid","network" to "external","metrics" to "clock")
     // Each reference is relative to android-native/app/src/main/java/my/aksara/nativeapp.
     val modules = listOf(
-        AksaraTechModule("intelligence-v8", SYSTEM, "Aksara Intelligence V8", "Shared project registry · Temporal Engine",
+        AksaraTechModule("intelligence-v8", SYSTEM, if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED)"Aksara Native Intelligence V5" else "Aksara Intelligence V8", "Native cognitive policy · context dan runtime",
             "Fakta projek yang sama digunakan pada soalan modul native dan backend. Jawapan fakta mudah boleh menggunakan APK tanpa model awan.",
             listOf("User intent", "Known project facts", "Local answer or backend", "Provider metadata"),
-            listOf("feature/chat/AksaraIntelligenceV8.kt", "feature/chat/ChatViewModel.kt"),
+            listOf("core/network/NativeCognitivePlan.kt", "core/network/NativeRequestPolicy.kt", "feature/chat/ChatViewModel.kt"),
             "Registri ialah fakta reka bentuk, bukan status runtime. Backend versi baharu perlu dideploy."),
         AksaraTechModule("context", SYSTEM, "Context & Session Pipeline", "Request-local context",
             "Penyediaan konteks menggabungkan sejarah dan maklumat relevan sebelum request.",
@@ -161,7 +162,7 @@ internal object AksaraTechRegistry {
             group.isNotBlank() -> {
                 AksaraText(group,size=16f,weight=700,family=AksaraTypography.heading)
                 AksaraTechRegistry.modules.filter{it.group==group}.forEach { module ->
-                    AdvancedCard("brain",module.title,module.subtitle){moduleId=module.id}
+                    AdvancedCard(AksaraTechRegistry.moduleIcons.getValue(module.id),module.title,module.subtitle){moduleId=module.id}
                 }
                 if(group==AksaraTechRegistry.DIAGNOSTICS) {
                     // Single owner for the former Settings > Sistem & Diagnostik tools.
@@ -211,9 +212,9 @@ internal object AksaraTechRegistry {
                 }
             }
             else -> {
-                AdvancedCard("brain","Intelligence Laboratory","Pembelajaran & kemahiran"){laboratory=true}
-                AksaraTechRegistry.groups.forEach { (name,icon,_) ->
-                    AdvancedCard(icon,name,""){group=name}
+                AdvancedCard("research","Intelligence Laboratory","Pembelajaran & kemahiran"){laboratory=true}
+                AksaraTechRegistry.groups.forEach { (name,icon,description) ->
+                    AdvancedCard(icon,name,description){group=name}
                 }
             }
         }

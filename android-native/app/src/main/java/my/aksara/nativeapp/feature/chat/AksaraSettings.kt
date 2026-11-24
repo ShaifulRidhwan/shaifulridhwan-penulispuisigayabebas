@@ -57,18 +57,20 @@ internal fun AksaraSettings(
         preferences.getString("language_style","Bahasa Santai") ?: "Bahasa Santai") }
     var captions by rememberSaveable { mutableStateOf(preferences.getBoolean("captions_visible",true)) }
     var pushToTalk by rememberSaveable { mutableStateOf(preferences.getBoolean("push_to_talk",false)) }
+    val routingPrefs=remember(context){context.getSharedPreferences("aksara_native_routing",android.content.Context.MODE_PRIVATE)}
+    var contextFallback by rememberSaveable { mutableStateOf(routingPrefs.getBoolean("context_fallback",false)) }
     val tabs=listOf(
-        Triple("Kecerdasan & Model","Thinking dan model",SettingsCategoryIcons.getValue("Kecerdasan & Model")),
-        Triple("Chat & Lampiran","Sesi, lampiran dan draf",SettingsCategoryIcons.getValue("Chat & Lampiran")),
-        Triple("Voice & Audio","Bahasa dan peranti audio",SettingsCategoryIcons.getValue("Voice & Audio")),
-        Triple("Memori & Privasi","Memori, kunci dan data",SettingsCategoryIcons.getValue("Memori & Privasi")),
+        Triple("Kecerdasan & Model","Thinking, model dan laluan inferens",SettingsCategoryIcons.getValue("Kecerdasan & Model")),
+        Triple("Chat & Lampiran","Konteks sesi, fail, eksport dan draf",SettingsCategoryIcons.getValue("Chat & Lampiran")),
+        Triple("Voice & Audio","Gemini Live, bahasa dan peranti audio",SettingsCategoryIcons.getValue("Voice & Audio")),
+        Triple("Memori & Privasi","Pembelajaran, kunci dan perlindungan data",SettingsCategoryIcons.getValue("Memori & Privasi")),
         Triple("Tentang Aksara","Versi, identiti dan maklumat sistem",SettingsCategoryIcons.getValue("Tentang Aksara"))
     )
 
     fun back(){notice="";when{privacyPage->privacyPage=false;advancedPage->advancedPage=false;expanded.isNotBlank()->expanded="";else->onClose()}}
     androidx.activity.compose.BackHandler(expanded.isNotBlank()||advancedPage||privacyPage){back()}
     AksaraGlassModal(onClose = onClose,
-        preferredHeight = if(expanded.isBlank() && !advancedPage && !privacyPage) 450.dp else 665.dp) {
+        preferredHeight = if(expanded.isBlank() && !advancedPage && !privacyPage) 570.dp else 665.dp) {
         Column(Modifier.fillMaxSize().padding(16.dp)) {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     if(expanded.isNotBlank()||advancedPage||privacyPage){
@@ -95,10 +97,10 @@ internal fun AksaraSettings(
                     } else if(advancedPage) {
                         AksaraAdvancedSettings(state,onBack={advancedPage=false},onRefresh=onRefresh)
                     } else if(expanded.isBlank()) {
-                        tabs.forEach { (name,_,icon) ->
-                            SettingsGroup(name,"",icon,false,{notice="";expanded=name}) {}
+                        tabs.forEach { (name,description,icon) ->
+                            SettingsGroup(name,description,icon,false,{notice="";expanded=name}) {}
                         }
-                        SettingsGroup("Advanced Settings","","settings",false,{notice="";expanded="";advancedPage=true}) {}
+                        SettingsGroup("Advanced Settings","Seni bina, integrasi dan diagnostik runtime","settings",false,{notice="";expanded="";advancedPage=true}) {}
                     } else {
                         when(expanded) {
                                 "Kecerdasan & Model" -> {
@@ -113,7 +115,20 @@ internal fun AksaraSettings(
                                     }
                                     Spacer(Modifier.height(7.dp))
                                     SettingsFact("Model respons terakhir",state.lastModel.ifBlank{"Belum dilaporkan"})
-                                    AksaraText("Model dipilih automatik.",size=10.5f,color=AksaraColors.muted)
+                                    AksaraText("Model dipilih automatik mengikut tugasan, kuota dan kesihatan provider.",size=10.5f,color=AksaraColors.muted)
+                                    SettingsFact("Provider terakhir",state.lastProvider.ifBlank{"Belum disahkan"})
+                                    SettingsFact("Gateway",if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED)"Native Core V5" else "Web Gateway")
+                                    AksaraText("Cahaya: jawapan jelas dan praktikal. Gelap: analisis kritikal apabila relevan.",size=11f,line=16f,color=AksaraColors.muted)
+                                    SettingsLabel("Multi-AI · konteks sesi biasa")
+                                    if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED){
+                                        AksaraText("Apabila ON, sejarah chat biasa boleh dihantar kepada Groq, Cloudflare Workers AI atau OpenRouter jika diperlukan. Nota memori, ringkasan terlindung, lampiran dan teks yang dikenal pasti sensitif kekal pada Gemini. Tiada fallback Web Brain.",size=11f,line=16f,color=AksaraColors.muted)
+                                        AksaraButton(if(contextFallback)"Fallback konteks: ON" else "Fallback konteks: OFF",{
+                                            contextFallback=!contextFallback
+                                            routingPrefs.edit().putBoolean("context_fallback",contextFallback).apply()
+                                        },Modifier.fillMaxWidth(),height=38.dp,size=11f,enabled=!state.busy)
+                                    }
+                                    AksaraButton("Semak Provider Health",onRefresh,Modifier.fillMaxWidth(),height=36.dp,size=10.5f)
+                                    state.providers.forEach { (id,status) -> SettingsFact(id,status) }
                                 }
                                 "Chat & Lampiran" -> {
                                     SettingsFact("Sesi tersulit",state.sessionStarts.size.toString())
@@ -127,6 +142,7 @@ internal fun AksaraSettings(
                                     AksaraText("JSON eksport ialah teks biasa. Lampiran asal dan memori tidak termasuk.",
                                         size=10f,color=AksaraColors.muted)
                                     Spacer(Modifier.height(10.dp))
+                                    AksaraText("Chat menghantar sejarah terpilih dalam sesi, bukan keseluruhan arkib. Lampiran dihantar apabila pengguna menekan Hantar. Aliran separa dikekalkan jika sambungan gagal.",size=11f,line=16f,color=AksaraColors.muted)
                                     SettingsLabel("Draf offline · disulitkan")
                                     AksaraText("Draf hanya dihantar apabila kau tekan Hantar.",
                                         size=10f,color=AksaraColors.muted)
@@ -158,6 +174,7 @@ internal fun AksaraSettings(
                                     }
                                 }
                                 "Voice & Audio" -> {
+                                    AksaraText("Gemini Live menggunakan sesi audio dupleks dan laluan input/output Android. Pilih peranti daripada skrin Voice.",size=11f,line=16f,color=AksaraColors.muted)
                                     SettingsLabel("Peranti komunikasi")
                                     Spacer(Modifier.height(5.dp))
                                     AksaraButton("Buka Voice & pilih peranti",onVoice,
@@ -192,7 +209,7 @@ internal fun AksaraSettings(
                                     AksaraButton(if(state.memoryEnabled)"Matikan memori" else "Aktifkan memori",{
                                         onMemory(!state.memoryEnabled,state.memoryNotes)
                                     },Modifier.fillMaxWidth(),height=38.dp,size=11f,enabled=canEdit)
-                                    SettingsGroup("Nota memori","", "file-text",false,{showNotes=!showNotes}) {}
+                                    SettingsGroup("Nota memori","Arahan dan maklumat pilihan pemilik", "file-text",false,{showNotes=!showNotes}) {}
                                     if(showNotes){
                                         AksaraGlassSurface(Modifier.fillMaxWidth().height(110.dp),radius=13.dp) {
                                             BasicTextField(notes,{notes=it.take(8000)},
@@ -213,14 +230,17 @@ internal fun AksaraSettings(
                                         AksaraButton("Tetapan kunci",{activity?.toggleVault()},Modifier.weight(1f),height=36.dp,enabled=activity!=null)
                                         AksaraButton("Kunci sekarang",{activity?.lockVault()},Modifier.weight(1f),height=36.dp,enabled=activity!=null)
                                     }
-                                    SettingsGroup("Privasi & Data","","shield",false,{privacyPage=true}) {}
+                                    SettingsGroup("Privasi & Data","Eksport dan pemadaman data setempat","book",false,{privacyPage=true}) {}
                                 }
                                 "Tentang Aksara" -> {
                                     AksaraText("AKSARA A.I.",size=20f,weight=700,color=AksaraColors.gold,family=AksaraTypography.heading)
                                     AksaraText("oleh Shaiful Ridhwan",size=12f,color=AksaraColors.muted)
                                     Spacer(Modifier.height(12.dp))
                                     SettingsFact("Versi APK",my.aksara.nativeapp.BuildConfig.VERSION_NAME)
-                                    SettingsFact("Intelligence","V8 · Continuous Learning V3")
+                                    SettingsFact("Intelligence",if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED)"Native V5" else "V8 · Continuous Learning V3")
+                                    SettingsFact("Source commit",my.aksara.nativeapp.BuildConfig.SOURCE_COMMIT_SHA.ifBlank{"Tidak dilaporkan"})
+                                    SettingsFact("API origin",if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED)my.aksara.nativeapp.BuildConfig.NATIVE_API_ORIGIN else my.aksara.nativeapp.BuildConfig.API_ORIGIN)
+                                    AksaraText("Android Native mengurus UI, konteks, penyimpanan dan runtime setempat. Inferens model awan menggunakan gateway yang dinyatakan. Status fungsi memerlukan ujian sebenar.",size=11f,line=16f,color=AksaraColors.muted)
                                 }
                         }
                     }

@@ -7,6 +7,16 @@ import org.junit.Test
 
 /** Regression for missing Chat & Lampiran artwork and duplicate category symbols. */
 class SettingsIconContractTest {
+    @Test fun advancedCatalogueIconsAreDistinctAndKnown(){
+        val registry=my.aksara.nativeapp.feature.chat.AksaraTechRegistry
+        val icons=registry.moduleIcons
+        assertEquals(registry.modules.map{it.id}.toSet(),icons.keys)
+        assertEquals(icons.size,icons.values.toSet().size)
+        assertTrue(icons.values.all{isKnownAksaraIcon(it)})
+        val root=registry.groups.map{it.second}+"research"
+        assertEquals(root.size,root.toSet().size)
+        assertTrue(root.all{isKnownAksaraIcon(it)})
+    }
     @Test fun everySettingsCategoryHasADistinctDrawableIcon() {
         assertEquals(5, SettingsCategoryIcons.size)
         assertEquals(5, SettingsCategoryIcons.values.toSet().size)
