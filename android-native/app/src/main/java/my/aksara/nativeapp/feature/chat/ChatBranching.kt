@@ -29,7 +29,8 @@ internal object ChatBranching {
         val answerIndex = conversation.indexOfFirst { it.id == answerId }
         if (answerIndex <= 0) return null
         val answer = conversation[answerIndex]
-        if (answer.role != "assistant" || answer.incomplete) return null
+        if (answer.role != "assistant") return null
+        // Interrupted responses are replayed as a new branch, never spliced onto a partial answer.
         val prompt = conversation.subList(0, answerIndex).lastOrNull { it.role == "user" }
         return prompt?.takeIf(::editable)
     }
