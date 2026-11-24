@@ -7,7 +7,7 @@ const entries=registry.entries.filter(e=>ids.has(e.id));
 function normalize(value){return String(value||"").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();}
 function matching(question){
  const q=" "+normalize(question)+" ";
- return entries.filter(e=>[e.title, ...(["monitor","research","media"].includes(e.id)?[e.title.replace(/^Aksara /,"")]:[])].some(n=>q.includes(" "+normalize(n)+" ")));
+ return entries.filter(e=>[e.title, ...(["monitor","research","media"].includes(e.id)?[e.title.replace(/^Aksara /,"")]:[])].some(n=>q.includes(" "+normalize(n)+" "))).sort((a,b)=>{const pos=e=>{const i=q.indexOf(normalize(e.title));return i>=0?i:q.indexOf(normalize(e.title.replace(/^Aksara /,"")));};return pos(a)-pos(b);});
 }
 function answer(question){
  const q=String(question||"").trim();
@@ -34,7 +34,16 @@ function guidance(question,now=new Date(),history=[]){
  return "\nMASA SERVER SEMASA: "+temporal(now)+". Gunakan masa ini untuk tafsiran hari ini/esok; tarikh sumber tidak sama dengan tarikh semakan. Jangan reka maklumat live.\n"+
  (selected.length?"REGISTRI PROJEK RASMI (fakta reka bentuk Android, bukan bukti pemasangan atau runtime):\n"+selected.map(e=>e.title+": "+e.facts.join(" ")).join("\n")+"\nJangan menafikan modul tersenarai atau menganggap projek pihak luar. Bezakan web daripada APK Android. Jika diminta status hidup, perlukan metadata sebenar.":"");
 }
+function clockAnswer(question,now=new Date()){
+ const q=String(question||"").toLowerCase().trim().replace(/[?!.]+$/,"");
+ const date=/^(?:apa tarikh hari (?:ini|ni)|tarikh hari (?:ini|ni)|hari (?:ini|ni) (?:hari|tarikh) apa|hari apa sekarang|sekarang hari apa|what is today's date)$/.test(q);
+ const time=/^(?:pukul berapa sekarang|jam berapa sekarang|sekarang pukul berapa|sekarang jam berapa|what time is it)$/.test(q);
+ if(!date&&!time)return null;
+ const options=date?{weekday:"long",day:"numeric",month:"long",year:"numeric"}:{hour:"2-digit",minute:"2-digit",hourCycle:"h23"};
+ const value=new Intl.DateTimeFormat("ms-MY",{timeZone:"Asia/Kuala_Lumpur",...options}).format(now);
+ return date?"Hari ini "+value+" (waktu Malaysia). 📅🕒":"Sekarang pukul "+value+" MYT (waktu Malaysia). 🕒📍";
+}
 function failedNews(diagnostic,now=new Date()){
  return "Aku belum mendapat hasil berita dengan sumber yang dapat disahkan. Status Groq: "+diagnostic+". Tarikh semakan: "+temporal(now)+". Carian semasa gagal; aku tak akan mereka tajuk atau pautan.";
 }
-module.exports={entries,matching,answer,temporal,guidance,failedNews};
+module.exports={entries,matching,answer,temporal,clockAnswer,guidance,failedNews};
