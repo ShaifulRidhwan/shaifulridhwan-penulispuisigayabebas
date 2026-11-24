@@ -3,7 +3,7 @@ package my.aksara.nativeapp.feature.chat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
@@ -11,6 +11,7 @@ import my.aksara.nativeapp.core.design.*
 
 @Composable internal fun AksaraLearningLaboratory(state:ChatState){
     val m=state.learning
+    var checks by remember { mutableStateOf<List<Pair<String,Boolean>>>(emptyList()) }
     AksaraText("INTELLIGENCE LABORATORY",size=16f,weight=700,family=AksaraTypography.heading)
     AksaraText("Continuous Learning · V3",size=11f,color=AksaraColors.gold)
     if(!state.memoryEnabled){
@@ -48,6 +49,8 @@ import my.aksara.nativeapp.core.design.*
             }
         }
     }
+    AksaraButton("Jalankan ujian pembelajaran setempat",{checks=AksaraContinuousLearning.localChecks()},Modifier.fillMaxWidth(),height=38.dp,size=11f)
+    checks.forEach{(label,ok)->AksaraText((if(ok)"LULUS · " else "GAGAL · ")+label,size=10.5f,color=if(ok)AksaraColors.gold else AksaraColors.muted)}
     AksaraText("Learning audit · 8 peristiwa terakhir",size=12f,weight=650,color=AksaraColors.gold)
     if(m.events.isEmpty())AksaraText("Belum ada peristiwa.",size=10f,color=AksaraColors.muted)
     m.events.forEach{AksaraText(it,size=10f,line=15f,color=AksaraColors.muted)}

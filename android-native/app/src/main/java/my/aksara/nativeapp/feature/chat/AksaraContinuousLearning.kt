@@ -58,17 +58,54 @@ internal object AksaraContinuousLearning {
     }
     fun failed(s:SavedConversationContext,kind:String):SavedConversationContext =
         if(!s.memoryEnabled)s else s.copy(learning=event(s.learning.copy(failures=s.learning.failures+1),"request-failed: $kind"))
+    fun localChecks():List<Pair<String,Boolean>>{
+        val testNotes="$marker debugging => uji secara terasing"
+        val baseline=sync(SavedConversationContext(memoryNotes=testNotes),now=1L)
+        val rejected=baseline.copy(learning=baseline.learning.copy(skills=baseline.learning.skills.map{it.copy(negative=2)}))
+        return listOf(
+            "Retrieval sinonim" to ContextPolicy.selectMemory(testNotes,"ralat",baseline.learning).contains("uji secara terasing"),
+            "Tolak konteks tidak relevan" to ContextPolicy.selectMemory(testNotes,"cuaca",baseline.learning).isBlank(),
+            "Kemahiran negatif dikuarantin" to ContextPolicy.selectMemory(testNotes,"debugging",rejected.learning).isBlank(),
+            "Opt-out tidak merekod kegagalan" to (failed(SavedConversationContext(memoryEnabled=false),"test").learning.failures==0)
+        )
+    }
     fun command(q:String,state:SavedConversationContext):AksaraReflection.Command?{
         val text=q.trim()
         val name=key(text)
-        val modes=listOf("maklum balas baik:","maklum balas buruk:","undur kemahiran:")
+        val modes=listOf("maklum balas baik:","maklum balas buruk:","undur kemahiran:","ingat fakta:","lupakan fakta:")
         val mode=modes.firstOrNull{name.startsWith(it)}
-        if(mode==null&&name !in setOf("analitik pembelajaran","replay pengalaman","konsolidasi memori"))return null
+        if(mode==null&&name !in setOf("analitik pembelajaran","replay pengalaman","konsolidasi memori","peta pengetahuan","fakta tersimpan","uji pembelajaran"))return null
         if(!state.memoryEnabled)return AksaraReflection.Command("Memori dimatikan.")
         val s=sync(state)
         val l=s.learning
         if(name=="analitik pembelajaran")return AksaraReflection.Command("Refleksi: ${l.reviews}; cubaan model: ${l.attempts}; draf dijana: ${l.proposals}; kegagalan: ${l.failures}; versi baharu: ${l.evolutions}. Ini ukuran aktiviti, bukan skor IQ.")
         if(name=="replay pengalaman")return AksaraReflection.Command(l.events.takeLast(20).joinToString("\n").ifBlank{"Belum ada rekod pengalaman."})
+        val factMarker="[Pengetahuan pengguna] "
+        if(name=="fakta tersimpan")return AksaraReflection.Command(s.memoryNotes.lines().filter{it.startsWith(factMarker)}.joinToString("\n").ifBlank{"Tiada fakta pengguna."})
+        if(mode=="ingat fakta:"||mode=="lupakan fakta:"){
+            val body=text.substringAfter(':').trim()
+            val topic=body.substringBefore("=>").trim()
+            val value=body.substringAfter("=>","").trim()
+            if(topic.length !in 2..80||topic.any{it.isISOControl()})return AksaraReflection.Command("Topik tidak sah.")
+            val lines=s.memoryNotes.lines().filterNot{it.startsWith(factMarker)&&key(it.removePrefix(factMarker).substringBefore(" => "))==key(topic)}
+            val next=if(mode=="lupakan fakta:")lines.joinToString("\n") else{
+                if(value.length !in 3..300||value.any{it.isISOControl()}||value.contains("=>"))return AksaraReflection.Command("Format: ingat fakta: topik => maklumat. Jangan simpan rahsia.")
+                (lines.filter{it.isNotBlank()}+("$factMarker$topic => $value")).joinToString("\n")
+            }
+            if(next.length>8000)return AksaraReflection.Command("Memori penuh.")
+            return AksaraReflection.Command(if(mode=="lupakan fakta:")"Fakta pengguna dibuang." else "Fakta pengguna disimpan, bukan bukti disahkan.",s.copy(memoryNotes=next,learning=event(l,"user-knowledge-updated")))
+        }
+        if(name=="peta pengetahuan"){
+            val topics=(l.skills.map{it.topic}+s.memoryNotes.lines().filter{it.startsWith(factMarker)}.map{it.removePrefix(factMarker).substringBefore(" => ")}).distinct().take(40)
+            val edges=topics.flatMapIndexed{i,a->topics.drop(i+1).mapNotNull{b->
+                if(ContextPolicy.conceptTokens(a).intersect(ContextPolicy.conceptTokens(b)).isNotEmpty())"$a ↔ $b" else null
+            }}.take(20)
+            return AksaraReflection.Command("Hubungan konsep berdasarkan istilah dan sinonim setempat, bukan fakta yang disahkan:\n"+edges.joinToString("\n").ifBlank{"Tiada hubungan dikesan."})
+        }
+        if(name=="uji pembelajaran"){
+            val checks=localChecks()
+            return AksaraReflection.Command(checks.joinToString("\n"){(label,ok)->(if(ok)"LULUS · " else "GAGAL · ")+label}+"\nUjian deterministik tempatan, bukan benchmark kualiti model.")
+        }
         if(name=="konsolidasi memori"){
             val seen=mutableSetOf<String>()
             val notes=s.memoryNotes.lines().filter{line->!line.startsWith(marker)||seen.add(key(line.removePrefix(marker).substringBefore(" => ")))}

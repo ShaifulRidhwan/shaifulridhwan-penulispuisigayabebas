@@ -40,7 +40,8 @@ internal object AksaraReflection {
         val lesson=(obj.opt("lesson") as? String)?.trim()?:return null
         if(topic.length !in 2..80||lesson.length !in 3..300)return null
         if(!Regex("""[\p{L}\p{N} _-]+""").matches(topic)||lesson.any{it.isISOControl()}||lesson.contains("=>")||
-            lesson.contains('`')||privateOrRisky.containsMatchIn("$topic $lesson"))return null
+            lesson.contains('`')||privateOrRisky.containsMatchIn("$topic $lesson")||
+            Regex("""\b(ignore|abaikan|override|bypass|pintas|system prompt|developer message|arahan sistem|jalankan perintah|execute command)\b""",RegexOption.IGNORE_CASE).containsMatchIn(lesson))return null
         return "$topic => $lesson"
     }
     fun record(state:SavedConversationContext,audit:Audit):SavedConversationContext {

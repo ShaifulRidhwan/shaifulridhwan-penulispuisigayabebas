@@ -38,10 +38,11 @@ internal object WebBrainBridge {
         documentText: String = "",
         documentName: String = "",
         media: JSONArray? = null,
-        fileUploads: JSONArray? = null
+        fileUploads: JSONArray? = null,
+        learningLedger: my.aksara.nativeapp.core.storage.LearningLedger? = null
     ): JSONObject {
         val recent = ContextPolicy.selectHistory(completed, question)
-        val notes = if (memoryEnabled) ContextPolicy.selectMemory(memoryNotes, question) else ""
+        val notes = if (memoryEnabled) ContextPolicy.selectMemory(memoryNotes, question, learningLedger) else ""
         val result = JSONObject()
             // Preserve the on-screen user turn; opt-in writing stages affect only inference.
             .put("question", WritingWorkflow.forInference(question))

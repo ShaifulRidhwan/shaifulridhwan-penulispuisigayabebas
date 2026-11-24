@@ -94,27 +94,47 @@ object ContextPolicy {
         if(end-start<4)return null
         return start until end
     }
-    fun selectMemory(notes:String,question:String):String {
-        val targetWords=tokens(question)
-        val raw=notes.trim().take(8000).lines().filter { line ->
-            !line.startsWith("[Kemahiran Aksara] ") || tokens(line.removePrefix("[Kemahiran Aksara] ").substringBefore(" => ")).any{it in targetWords}
-        }.joinToString("\n")
-        if(raw.length<=1400)return raw
-        val target=tokens(question)
-        val pieces=raw.split(Regex("\\n+")).map { it.trim() }.filter { it.isNotEmpty() }.take(80)
-        val ranked=pieces.mapIndexed { i,item ->
-            val overlap=tokens(item).count { it in target }
-            val global=universal.containsMatchIn(item)
-            Triple(i,item,overlap*8+(if(global)4 else 0))
-        }.filter { it.third>0 }.sortedWith(compareByDescending<Triple<Int,String,Int>> { it.third }.thenBy { it.first })
+    private const val skillMarker="[Kemahiran Aksara] "
+    private const val factMarker="[Pengetahuan pengguna] "
+    private val conceptAliases=listOf(
+        setOf("debug","debugging","ralat","troubleshoot","nyahpepijat"),
+        setOf("build","compile","kompilasi","compiler","binaan"),
+        setOf("research","kajian","penyelidikan"),
+        setOf("source","sources","sumber","rujukan","evidence","bukti"),
+        setOf("memory","memori","ingatan"),
+        setOf("test","tests","testing","ujian","menguji"),
+        setOf("workflow","prosedur","langkah"),
+        setOf("code","coding","kod","pengaturcaraan")
+    )
+    internal fun conceptTokens(text:String):Set<String>{
+        val base=tokens(text)
+        return base+conceptAliases.filter{group->group.any{it in base}}.flatten()
+    }
+    fun selectMemory(notes:String,question:String,ledger:my.aksara.nativeapp.core.storage.LearningLedger?=null):String {
+        val target=conceptTokens(question)
+        val lines=notes.trim().take(8000).lines().map{it.trim()}.filter{it.isNotEmpty()}
+        val active=ledger?.skills?.associateBy{it.topic.lowercase(Locale.ROOT)}.orEmpty()
+        val ranked=lines.filter{it.startsWith(skillMarker)}.mapNotNull{line->
+            val topic=line.removePrefix(skillMarker).substringBefore(" => ")
+            val exact=tokens(topic).count{it in tokens(question)}
+            val related=conceptTokens(topic).count{it in target}
+            val record=active[topic.lowercase(Locale.ROOT)]
+            if(related==0||record!=null&&record.negative>=2&&record.negative>record.positive)null
+            else line to (exact*20+related*4+(record?.let{(it.positive-it.negative).coerceIn(-4,4)}?:0))
+        }.sortedByDescending{it.second}.distinctBy{it.first.substringBefore(" => ").lowercase(Locale.ROOT)}.take(2).map{it.first}
+        val facts=lines.filter{it.startsWith(factMarker)&&
+            conceptTokens(it.removePrefix(factMarker).substringBefore(" => ")).any{it in target}}.takeLast(2)
+        val ordinary=lines.filterNot{it.startsWith(skillMarker)||it.startsWith(factMarker)}
+        val raw=ordinary.joinToString("\n")
+        val selected=mutableListOf<String>()
         var left=2800
-        val selection=mutableListOf<Pair<Int,String>>()
-        for((i,item,_) in ranked) {
-            if(item.length>left)continue
-            selection.add(i to item)
-            left -= item.length+2
-            if(selection.size>=8||left<80)break
-        }
-        return selection.sortedBy { it.first }.joinToString("\n\n") { it.second }
+        fun add(line:String){if(line.length+2<=left){selected.add(line);left-=line.length+2}}
+        ranked.forEach(::add);facts.forEach(::add)
+        if(raw.length<=1400){ordinary.forEach(::add)}
+        else ordinary.take(80).mapIndexed{i,item->
+            Triple(i,item,tokens(item).count{it in target}*8+if(universal.containsMatchIn(item))4 else 0)
+        }.filter{it.third>0}.sortedWith(compareByDescending<Triple<Int,String,Int>>{it.third}.thenBy{it.first})
+            .take(8).forEach{add(it.second)}
+        return selected.joinToString("\n")
     }
 }

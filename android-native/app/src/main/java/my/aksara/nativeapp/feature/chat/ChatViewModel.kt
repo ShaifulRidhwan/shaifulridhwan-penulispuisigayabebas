@@ -383,7 +383,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     documentText = effective?.documentText ?: documentText,
                     documentName = effective?.documentName ?: documentName,
                     media = effective?.let { JSONArray(it.mediaJson) },
-                    fileUploads = effective?.let { JSONArray(it.receiptsJson) }
+                    fileUploads = effective?.let { JSONArray(it.receiptsJson) },
+                    learningLedger=savedContext.learning
                 )
                 // Share only ~1 km rounded coordinates when Android location
                 // permission is already granted. Never request permission from chat,
