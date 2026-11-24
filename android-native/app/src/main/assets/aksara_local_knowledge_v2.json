@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-11-12",
+  "updated": "2026-11-24",
   "policy": {
     "scope": "bundled-offline-curated",
     "memory_default": false,
@@ -165,6 +165,58 @@
         "Aksara Local boleh menjawab topik dalam pengetahuan yang dibekalkan tanpa API awan.",
         "Ia tidak mempunyai akses automatik kepada web, status provider, harga atau cuaca semasa.",
         "Untuk soalan di luar corpus, sistem perlu menolak padanan yang tidak yakin daripada mereka jawapan."
+      ]
+    },
+    {
+      "id": "linux",
+      "title": "Aksara Linux",
+      "aliases": [
+        "alpine rootless",
+        "terminal linux",
+        "linux workstation"
+      ],
+      "facts": [
+        "Aksara Linux menggunakan Alpine ARM64 dan PRoot tanpa root Android. Full Linux preview memerlukan APK dengan bundle Alpine dan ujian peranti.",
+        "File Bridge menggunakan akses dokumen Android yang dipilih pengguna."
+      ]
+    },
+    {
+      "id": "explorer",
+      "title": "Aksara Explorer",
+      "aliases": [
+        "pengurus fail",
+        "file manager",
+        "explorer linux"
+      ],
+      "facts": [
+        "Kod Aksara Explorer menyediakan navigasi workspace, operasi fail, pemindahan dokumen dan folder SAF, checksum serta ZIP berbatas.",
+        "Kehadiran kod bukan bukti bahawa setiap operasi lulus pada peranti."
+      ]
+    },
+    {
+      "id": "monitor",
+      "title": "Aksara System Monitor",
+      "aliases": [
+        "system monitor",
+        "pemantau sistem",
+        "monitor ram"
+      ],
+      "facts": [
+        "System Monitor melaporkan metrik OS, proses aplikasi, statistik sesi PTY yang didaftarkan dan masa round-trip backend yang diukur.",
+        "Ia bukan pemantau semua proses telefon atau pengukur CPU seluruh telefon."
+      ]
+    },
+    {
+      "id": "research",
+      "title": "Aksara Deep Research",
+      "aliases": [
+        "deep research",
+        "kajian mendalam",
+        "penyelidikan aksara"
+      ],
+      "facts": [
+        "Kod Deep Research menyusun kajian berbilang sudut melalui backend, dengan sintesis, metadata sumber, stop, retry dan eksport Markdown.",
+        "Sumber dan tahap bukti bergantung pada alat backend sebenar. Pautan dan domain berlainan bukan jaminan kebenaran."
       ]
     }
   ]
