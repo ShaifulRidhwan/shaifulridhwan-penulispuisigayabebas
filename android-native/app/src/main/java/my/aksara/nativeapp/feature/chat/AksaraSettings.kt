@@ -286,8 +286,8 @@ internal fun AksaraSettings(
                                     AksaraButton("Media Engine",{nativePanel=if(nativePanel=="media")"" else "media"},Modifier.fillMaxWidth(),height=36.dp,size=10f)
                                     if(nativePanel=="media") AksaraMediaPanel()
                                     if(nativePanel=="research") AksaraDeepResearch()
-                                    if(nativePanel=="explorer") AksaraExplorerInitial()
-                                    if(nativePanel=="monitor") AksaraSystemMonitorInitial(state)
+                                    if(nativePanel=="explorer") AksaraExplorer()
+                                    if(nativePanel=="monitor") AksaraSystemMonitor(state)
                                     Spacer(Modifier.height(10.dp))
                                     AksaraText("Tool Executor, Research Workflow, Answer Verifier dan pertukaran model dikendalikan backend Netlify. Aplikasi hanya menunjukkan metadata alat yang benar-benar dilaporkan.",
                                         size=10.5f,line=16f,color=AksaraColors.muted)
