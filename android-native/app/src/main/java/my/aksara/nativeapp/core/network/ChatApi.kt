@@ -86,6 +86,10 @@ class ChatApi(val origin: String, private val client: OkHttpClient = OkHttpClien
             .header("Origin", origin).header("Accept", "application/x-ndjson, application/json")
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
     }
+    private fun verifyNative(data:JSONObject,path:String){
+        if(nativeCore && BackendRoutes.resolve(path,true) in setOf(BackendRoutes.NATIVE_CHAT,BackendRoutes.NATIVE_STREAM) && data.optInt("nativeProtocol")!=1)
+            throw IOException("Native Gateway protocol tidak sepadan. Web Brain tidak digunakan.")
+    }
     suspend fun post(path: String, payload: JSONObject): JSONObject = kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
         val call=client.newCall(request(path,payload))
         continuation.invokeOnCancellation { call.cancel() }
@@ -95,6 +99,7 @@ class ChatApi(val origin: String, private val client: OkHttpClient = OkHttpClien
                 val result=runCatching {response.use { res ->
                     val data=try{JSONObject(res.body?.string().orEmpty())}catch(_:Exception){JSONObject()}
                     if(!res.isSuccessful)throw ApiFailure(res.code,if(nativeCore && BackendRoutes.resolve(path,true)==BackendRoutes.NATIVE_CHAT && res.code==404) "Native Gateway belum dideploy. Web Brain tidak digunakan." else data.optString("error","HTTP ${res.code}"),retryAfter(res,data))
+                    verifyNative(data,path)
                     data
                 }}
                 if(continuation.isActive)continuation.resumeWith(result)
@@ -121,6 +126,7 @@ class ChatApi(val origin: String, private val client: OkHttpClient = OkHttpClien
                         val data=runCatching { JSONObject(res.body?.string().orEmpty()) }
                             .getOrElse { throw IOException("Pelayan tidak memulangkan NDJSON atau JSON yang sah.") }
                         if(data.optString("reply").isBlank())throw IOException("Pelayan memulangkan respons tanpa jawapan.")
+                        verifyNative(data,BackendRoutes.STREAM)
                         send(Ndjson.parse(data.put("type","done").toString())!!)
                         close(); return@launchSafely
                     }
@@ -134,6 +140,10 @@ class ChatApi(val origin: String, private val client: OkHttpClient = OkHttpClien
                         // readUtf8LineStrict bounds a malformed or unbounded frame.
                         val line = try { source.readUtf8LineStrict(500_000) } catch(e: java.io.EOFException) {
                             if(source.buffer.size in 1..500_000) source.buffer.readUtf8() else throw e
+                        }
+                        if(nativeCore && line.isNotBlank()){
+                            val frame=JSONObject(line)
+                            if(frame.optString("type")=="done")verifyNative(frame,BackendRoutes.STREAM)
                         }
                         val event = Ndjson.parse(line)
                         if (event is ChatEvent.Delta) { chars += event.text.length; if (chars > 40_000) throw IOException("Jawapan melebihi had.") }

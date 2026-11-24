@@ -16,7 +16,7 @@ internal object NativeRequestPolicy {
         val out=JSONObject(payload.toString())
         val q=out.optString("question")
         val url=Regex("""https://[^\s<>]+""").containsMatchIn(q)
-        val private=privateWords.containsMatchIn(q)||out.optString("memoryNotes").isNotBlank()||
+        val privateContext=privateWords.containsMatchIn(q)||out.optString("memoryNotes").isNotBlank()||
             out.optString("summary").isNotBlank()||out.optString("documentText").isNotBlank()||
             (out.optJSONArray("history")?.length()?:0)>0||
             (out.optJSONArray("thoughtLedger")?.length()?:0)>0||
@@ -36,11 +36,11 @@ internal object NativeRequestPolicy {
             else->"general"
         }
         val effort=if(task in setOf("research","technical","critical") && (q.length>100||out.optString("thoughtMode")=="gelap"))"high" else if(task in setOf("technical","critical","creative","research"))"medium" else "low"
-        val providers=if(private||purpose in setOf("summary","reflection"))listOf("gemini") else if(task=="research")listOf("gemini","groq","workers_ai","openrouter")else listOf("gemini","groq","workers_ai","openrouter")
+        val providers=if(privateContext||purpose in setOf("summary","reflection"))listOf("gemini") else listOf("gemini","groq","workers_ai","openrouter")
         return out.put("nativeProtocol",VERSION).put("nativePlan",JSONObject()
             .put("purpose",purpose).put("task",task).put("effort",effort)
-            .put("search",task=="research"&&!private&&purpose=="chat")
-            .put("url",url&&!private&&purpose=="chat").put("private",private||purpose in setOf("summary","reflection"))
+            .put("search",task=="research"&&!privateContext&&purpose=="chat")
+            .put("url",url&&!privateContext&&purpose=="chat").put("private",privateContext||purpose in setOf("summary","reflection"))
             .put("providers",JSONArray(providers)))
     }
 }

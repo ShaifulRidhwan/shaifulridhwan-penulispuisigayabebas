@@ -142,7 +142,7 @@ async function handler(event){
    try{
     if(provider==="gemini")answer=await gemini(actual,system,question,tools,{signal:control.signal,onDelta:emit,deadline});
     else if(allowed.includes(provider)){
-     answer=await Router.complete({cloudflareAI:ai,system,history:r.history,question,maxTokens:r.effort==="high"?3500:2500,only:[provider],deadline,timeoutMs:Math.min(8000,Math.max(1,deadline-Date.now())),signal:control.signal,onDelta:emit,reasoningLevel:r.effort,task:r.task==="critical"?"critique":r.task,webIntent:flags.toolExecutionEnabled?{question:r.q,search:r.search,hasLink:!!r.url,privateContext:r.privateContext}:null});
+     answer=await Router.complete({cloudflareAI:ai,system,history:r.history,question,maxTokens:r.effort==="high"?3500:2500,only:[provider],nativeTransport:true,deadline,timeoutMs:Math.min(8000,Math.max(1,deadline-Date.now())),signal:control.signal,onDelta:emit,reasoningLevel:r.effort,task:r.task==="critical"?"critique":r.task,webIntent:flags.toolExecutionEnabled?{question:r.q,search:r.search,hasLink:!!r.url,privateContext:r.privateContext}:null});
     }
     if(answer?.reply)break;
    }catch(e){lastStatus=e.status||502;if(emitted)throw e;}
@@ -154,7 +154,10 @@ async function handler(event){
   const sources=ctx.refs.map(({title,url})=>({title,url}));
   const used=Array.isArray(answer.toolsUsed)?answer.toolsUsed.slice(0,12):[];
   if(research.status==="page-read"&&sources.length)used.push("tavily_extract");
-  else if(research.status==="search-snippets"&&sources.length)used.push("tavily_search");
+  else if(research.status==="search-snippets"&&sources.length){
+   if(research.sources.every(s=>s.kind==="tavily-search"))used.push("tavily_search");
+   // Do not attribute generic snippet search to a provider without metadata.
+  }
   else if(research.status==="encyclopedia"&&sources.length)used.push("wikipedia_summary");
   const trace=r.url?Cap.urlTrace(answer.data,tools,r.url):null;
   if(trace?.status==="success"){used.push("url_context");if(!sources.some(x=>x.url===r.url))sources.push({title:"Halaman dibaca melalui URL Context",url:r.url});}
