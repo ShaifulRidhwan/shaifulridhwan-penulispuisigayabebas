@@ -50,6 +50,7 @@ internal fun AksaraSettings(
     var expanded by rememberSaveable { mutableStateOf("") }
     var advancedPage by rememberSaveable { mutableStateOf(false) }
     var privacyPage by rememberSaveable { mutableStateOf(false) }
+    var nativePanel by rememberSaveable { mutableStateOf("") }
     var confirmErase by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
     var notes by remember(state.memoryNotes) { mutableStateOf(state.memoryNotes) }
@@ -272,6 +273,13 @@ internal fun AksaraSettings(
                                     }
                                 }
                                 "Tools & Research" -> {
+                                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                        AksaraButton("Explorer",{nativePanel=if(nativePanel=="explorer")"" else "explorer"},Modifier.weight(1f),height=36.dp,size=10f)
+                                        AksaraButton("System Monitor",{nativePanel=if(nativePanel=="monitor")"" else "monitor"},Modifier.weight(1f),height=36.dp,size=10f)
+                                    }
+                                    if(nativePanel=="explorer") AksaraExplorerInitial()
+                                    if(nativePanel=="monitor") AksaraSystemMonitorInitial()
+                                    Spacer(Modifier.height(10.dp))
                                     AksaraText("Tool Executor, Research Workflow, Answer Verifier dan pertukaran model dikendalikan backend Netlify. Aplikasi hanya menunjukkan metadata alat yang benar-benar dilaporkan.",
                                         size=10.5f,line=16f,color=AksaraColors.muted)
                                     Spacer(Modifier.height(8.dp))
