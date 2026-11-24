@@ -95,9 +95,7 @@ const VOICE_CREATOR_PROMPT=[
 ].join("\n");
 
 const TECH="Aku Aksara A.I. dalam "+ROOM+". Enjin sembang teks boleh bertukar antara Gemini dan penyedia sandaran yang tersedia; Voice Live menggunakan Gemini. "+CREATOR+" membina pengalaman ini melalui arahan, reka bentuk, kod, integrasi alat dan antara muka, bukannya melatih semula model asas penyedia.";
-const PROJECT_ANDROID_FACTS=typeof module!=="undefined"&&module.exports&&typeof require==="function"?require("./android-native/app/src/main/assets/aksara_local_knowledge_v2.json").entries.filter(e=>["linux","explorer","monitor","research","media","today"].includes(e.id)).map(e=>e.title+": "+e.facts.join(" ")).join("\n"):"";
 const CORE_PROMPT=[
- PROJECT_ANDROID_FACTS,
  MODE_FACTS,
  TECH_STYLE,
  PROVIDER_FACTS,
@@ -118,7 +116,6 @@ const VOICE_CORE_PROMPT=CORE_PROMPT.split("\n")
 // Stable identity facts for unrelated text turns; the full dossier is still
 // supplied when identity/creator information is actually requested.
 const RUNTIME_PROMPT=[
- PROJECT_ANDROID_FACTS,
  MODE_FACTS,
  TECH_STYLE,
  PROVIDER_FACTS,
@@ -131,7 +128,6 @@ function needsDetail(question){
   return /(?:aksara|shaiful|ridhwan|bilik antara|identiti|pencipta|modifikasi|ubah suai|pengasas|asal.usul|siapa (?:kau|awak)|kau siapa|awak siapa|model (?:kau|ai ini)|siapa (?:yang )?buat kau)/i.test(String(question||""));
 }
 const PROMPT=[
- PROJECT_ANDROID_FACTS,
  MODE_FACTS,
  TECH_STYLE,
  PROVIDER_FACTS,
