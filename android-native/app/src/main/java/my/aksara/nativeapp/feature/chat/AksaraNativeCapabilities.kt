@@ -264,7 +264,8 @@ internal fun AksaraExplorerInitial() {
 /** OS-reported measurements only. This is not a device-wide process/CPU profiler. */
 internal object AksaraRuntimeSampler {
     data class Sample(val memory: String, val storage: String, val heap: String,
-        val thermal: String, val battery: String, val network: String, val cpuMs: Long, val elapsedMs: Long)
+        val thermal: String, val battery: String, val network: String, val cpuMs: Long, val elapsedMs: Long,
+        val pssKiB:Long?=null,val rxBytes:Long?=null,val txBytes:Long?=null)
     fun sample(context: Context): Sample {
         val am = requireNotNull(context.getSystemService(ActivityManager::class.java))
         val mem = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
@@ -300,7 +301,10 @@ internal object AksaraRuntimeSampler {
             bytesLabel(storage.availableBytes)+" tersedia / "+bytesLabel(storage.totalBytes),
             bytesLabel(runtime.totalMemory()-runtime.freeMemory())+" / "+bytesLabel(runtime.maxMemory()),
             thermal, battery + if (temperature != Int.MIN_VALUE) " · ${temperature / 10.0} °C (bateri)" else "",
-            transport, Process.getElapsedCpuTime(), SystemClock.elapsedRealtime())
+            transport, Process.getElapsedCpuTime(), SystemClock.elapsedRealtime(),
+            android.os.Debug.getPss().takeIf{it>=0},
+            android.net.TrafficStats.getUidRxBytes(Process.myUid()).takeIf{it>=0},
+            android.net.TrafficStats.getUidTxBytes(Process.myUid()).takeIf{it>=0})
     }
     fun processCpuPercent(previous: Sample?, current: Sample): Double? {
         if (previous == null) return null
@@ -341,6 +345,8 @@ internal fun AksaraSystemMonitorInitial(state:ChatState) {
         listOf("RAM fizikal (OS)" to sample.memory, "Storan app" to sample.storage,
             "Java heap proses" to sample.heap, "Thermal OS" to sample.thermal,
             "Bateri" to sample.battery, "Rangkaian aktif" to sample.network,
+            "PSS proses" to (sample.pssKiB?.let{bytesLabel(it*1024)}?:"Tidak tersedia"),
+            "Trafik UID sejak boot" to ((sample.rxBytes?.let(::bytesLabel)?:"?")+" RX / "+(sample.txBytes?.let(::bytesLabel)?:"?")+" TX"),
             "CPU proses Aksara" to (cpu?.let { String.format(Locale.ROOT,"%.1f%% (100%% = 1 teras)",it) } ?: "Menunggu sampel kedua"))
             .forEach { (label,value) ->
                 AksaraText(label,size=10f,color=AksaraColors.muted)
@@ -350,7 +356,30 @@ internal fun AksaraSystemMonitorInitial(state:ChatState) {
     val sessions by my.aksara.nativeapp.core.linux.LinuxMonitorSnapshot.sessions.collectAsState()
     AksaraText("Linux PTY · sesi milik aplikasi",size=12f,weight=650,color=AksaraColors.gold)
     if(sessions.isEmpty())AksaraText("Tiada sesi didaftarkan; Monitor tidak memulakan Linux.",size=10f,color=AksaraColors.muted)
-    sessions.forEach{AksaraText(it,size=11f,line=15f)}
+    var confirmPid by remember{mutableIntStateOf(0)}
+    sessions.forEach{session->
+        AksaraText(session.name+" · PID "+(if(session.pid>0)session.pid.toString() else "belum mula")+
+            " · "+(if(session.ended)"Tamat (exit "+(session.exitCode?.toString()?:"?")+")" else if(session.running)"Aktif" else "Belum aktif"),size=11f,line=15f)
+        if(session.running&&session.pid>0)AksaraButton(if(confirmPid==session.pid)"Sahkan hentikan sesi" else "Hentikan PTY",{
+            if(confirmPid!=session.pid)confirmPid=session.pid
+            else {my.aksara.nativeapp.core.linux.LinuxMonitorSnapshot.stop(session.pid);confirmPid=0}
+        },Modifier.fillMaxWidth(),height=32.dp,size=10f)
+    }
+    var exits by remember{mutableStateOf(emptyList<String>())}
+    LaunchedEffect(context){
+        exits=withContext(Dispatchers.IO){
+            runCatching{
+                val manager=requireNotNull(context.getSystemService(ActivityManager::class.java))
+                manager.getHistoricalProcessExitReasons(context.packageName,0,5).map{exit->
+                    java.text.DateFormat.getDateTimeInstance().format(java.util.Date(exit.timestamp))+
+                        " · sebab OS "+exit.reason+" · status "+exit.status
+                }
+            }.getOrDefault(emptyList())
+        }
+    }
+    AksaraText("Rekod exit proses Android",size=12f,weight=650,color=AksaraColors.gold)
+    if(exits.isEmpty())AksaraText("Tiada rekod yang tersedia.",size=10f,color=AksaraColors.muted)
+    else exits.forEach{AksaraText(it,size=10f,line=14f)}
     AksaraText("A.I. & diagnostik",size=12f,weight=650,color=AksaraColors.gold)
     AksaraText("Backend health RTT: "+(state.healthRoundTripMs?.let{"$it ms"}?:"Tidak diukur"),size=11f)
     AksaraText("Respons terakhir: "+(state.lastProvider.ifBlank{"Tidak dilaporkan"})+" · "+(state.lastModel.ifBlank{"Model tidak dilaporkan"}),size=11f)
