@@ -41,6 +41,7 @@ import dev.chrisbanes.haze.*
 import io.noties.markwon.Markwon
 import io.noties.markwon.ext.tables.TablePlugin
 import my.aksara.nativeapp.R
+import my.aksara.nativeapp.NativeLaunch
 import my.aksara.nativeapp.feature.today.TodayScreen
 import my.aksara.nativeapp.core.linux.AksaraLinuxScreen
 import my.aksara.nativeapp.core.design.*
@@ -78,7 +79,7 @@ internal fun overlayNeedsImeSpace(kind:String):Boolean = kind in setOf(
 )
 
 const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam bentuk, LUAS dalam pemikiran."
-@Composable fun AksaraApp(vm: ChatViewModel = viewModel()) {
+@Composable internal fun AksaraApp(vm: ChatViewModel = viewModel(), nativeRequest:NativeLaunch?=null, onNativeConsumed:(String)->Unit={}) {
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var attachments by remember { mutableStateOf<List<Attachment>>(emptyList()) }
@@ -183,6 +184,20 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
         }
     }
     val pagerState = rememberPagerState(initialPage=1,pageCount={3})
+    LaunchedEffect(nativeRequest?.id) {
+        val request=nativeRequest?:return@LaunchedEffect
+        when(request.target){
+            "today"->{pagerState.scrollToPage(0);onNativeConsumed(request.id)}
+            "linux"->{pagerState.scrollToPage(2);onNativeConsumed(request.id)}
+            else -> {
+                pagerState.scrollToPage(1)
+                if(request.uris.isNotEmpty()){
+                    if(!attachmentLoading && pendingRemoteSelection.isEmpty() && attachments.size+request.uris.size<=4) pendingRemoteSelection=request.uris
+                    else attachmentError="Lampiran kongsi tidak dimuatkan; selesaikan pilihan semasa dahulu."
+                }
+            }
+        }
+    }
     var overlayVisible by remember { mutableStateOf(false) }
     var todayDialogVisible by remember { mutableStateOf(false) }
     var linuxDialogVisible by remember { mutableStateOf(false) }
@@ -267,7 +282,9 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
         onCancelUpload = { uploadJob?.cancel() },
         onPickAttachment = { category -> picker.launch(AttachmentSendPolicy.mimeTypes(category)) },
         onDismissError = { attachmentError = null; vm.dismissError() },
-        onOverlayVisibilityChange = { overlayVisible=it })
+        onOverlayVisibilityChange = { overlayVisible=it },
+        externalRequest=nativeRequest?.takeIf{it.target !in setOf("today","linux")&&pagerState.currentPage==1},
+        onExternalConsumed=onNativeConsumed)
       }
     }
 
@@ -279,7 +296,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
             CompositionLocalProvider(LocalBackdrop provides localBackdrop) {
                 AksaraGlassSurface(Modifier.fillMaxWidth(),radius=22.dp,blur=18.dp) {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                        AksaraText("Muat naik fail besar",size=17f,weight=650)
+                        AksaraText("Semak lampiran",size=17f,weight=650)
                         Spacer(Modifier.height(8.dp))
                         AksaraText("Fail yang dipilih mungkin dihantar ke Gemini Files untuk dianalisis. Ia tidak akan dimuat naik sehingga kau benarkan. Jangan pilih dokumen sensitif tanpa keperluan.",
                             size=12f,line=19f,color=AksaraColors.muted)
@@ -300,7 +317,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
     }
 }
 
-@Composable fun AksaraScreen(state: ChatState, onSend: (String)->Boolean = {true}, onStop: ()->Unit = {}, onRefresh: ()->Unit = {},
+@Composable internal fun AksaraScreen(state: ChatState, onSend: (String)->Boolean = {true}, onStop: ()->Unit = {}, onRefresh: ()->Unit = {},
     onJourney: (String)->Unit = { onSend(it); Unit }, onMode: (String)->Unit = {}, onRestore: ()->Unit = {}, onRestoreSession: (String)->Unit = {}, onClear: ()->Unit = {}, attachmentName: String? = null,
     onPickAttachment: (String)->Unit = {}, onDismissError: ()->Unit = {}, onMemory: (Boolean,String)->Unit = {_,_->}, onClearAttachment: ()->Unit = {}, initialOverlay: String? = null,
     attachmentLoading: Boolean = false,
@@ -313,7 +330,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
     onRemoveDraft: suspend(String)->Boolean = { false },
     onEraseLocal: suspend()->Boolean = { false },
     fixedTimestamp: Long? = null, onVoiceTurns:(List<my.aksara.engine.voice.VoiceContextTurn>)->Unit = {},
-    onOverlayVisibilityChange:(Boolean)->Unit = {}) {
+    onOverlayVisibilityChange:(Boolean)->Unit = {}, externalRequest:NativeLaunch?=null, onExternalConsumed:(String)->Unit={}) {
     val backdrop = remember { HazeState() }; val scene = remember { HazeState() }
     var overlay by rememberSaveable { mutableStateOf(initialOverlay) }
     LaunchedEffect(overlay) { onOverlayVisibilityChange(overlay!=null) }
@@ -412,6 +429,19 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
         focus.clearFocus(); keyboard?.hide()
         if(value=="voice") voiceIndicator=VoiceLinkState.CONNECTING
         overlay = value
+    }
+    LaunchedEffect(externalRequest?.id) {
+        val request=externalRequest?:return@LaunchedEffect
+        if(request.text.isNotBlank()){
+            draft=(listOf(draft,request.text).filter{it.isNotBlank()}.joinToString("\n\n")).take(20000)
+            editingId=null
+        }
+        when(request.target){
+            "voice"->open("voice-permission")
+            "settings"->open("settings")
+            else->overlay=null
+        }
+        onExternalConsumed(request.id)
     }
     BackHandler(overlay != null) {
         if(overlay=="voice") voiceIndicator=VoiceLinkState.IDLE
