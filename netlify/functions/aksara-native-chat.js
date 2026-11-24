@@ -16,8 +16,8 @@ const GlobalGuard=require("./aksara-global-guard-v5");
 const ORIGIN="https://shaifulridhwan-penulispuisigayabebas.netlify.app";
 const MODELS=new Set(["gemini-3.6-flash","gemini-3.8-flash","gemini-3.5-flash-lite","gemini-3.1-flash-lite"]);
 const PROVIDERS=["gemini","groq","workers_ai","openrouter"];
-const PURPOSES=new Set(["health","summary","reflection","chat"]);
-const TASKS=new Set(["health","summary","reflection","research","creative","technical","critical","general"]);
+const PURPOSES=new Set(["health","summary","reflection","chat","semantic"]);
+const TASKS=new Set(["health","summary","reflection","research","creative","technical","critical","general","semantic"]);
 const EFFORT=new Set(["low","medium","high"]);
 const MIME=new Set(["application/pdf","image/jpeg","image/png","image/webp","image/gif","audio/mpeg","audio/wav","audio/mp4","audio/ogg","audio/webm","video/mp4","video/webm"]);
 const PRIVATE=/\b(password|kata laluan|secret|api key|token|medical|kesihatan|diagnosis|alamat|nombor telefon|peribadi|bank|credential)\b|[\w.+-]+@[\w.-]+\.[a-z]{2,}/i;
@@ -29,10 +29,10 @@ function validate(p){
  if(!p||p.nativeProtocol!==1||!p.nativePlan||typeof p.nativePlan!=="object")throw fail(400,"Native protocol tidak disokong.");
  const n=p.nativePlan;
  if(!PURPOSES.has(n.purpose)||!TASKS.has(n.task)||!EFFORT.has(n.effort))throw fail(400,"Native plan tidak sah.");
- const purpose=p.providerStatus===true||p.probe===true?"health":p.summarize===true?"summary":n.purpose==="reflection"?"reflection":"chat";
+ const purpose=typeof p.semanticQuery==="string"?"semantic":p.providerStatus===true||p.probe===true?"health":p.summarize===true?"summary":n.purpose==="reflection"?"reflection":"chat";
  if(n.purpose!==purpose||purpose!=="chat"&&n.task!==purpose)throw fail(400,"Native purpose tidak sepadan.");
  const q=typeof p.question==="string"?p.question.trim():"";
- if(q.length>32000||purpose!=="health"&&purpose!=="summary"&&!q)throw fail(400,"Soalan tidak sah.");
+ if(q.length>32000||!["health","summary","semantic"].includes(purpose)&&!q)throw fail(400,"Soalan tidak sah.");
  if(p.history!=null&&!Array.isArray(p.history))throw fail(400,"Sejarah tidak sah.");
  const raw=Array.isArray(p.history)?p.history:[];
  if(raw.length>24||raw.some(m=>!m||!["user","assistant"].includes(m.role)||typeof m.content!=="string"||m.content.length>32000)||raw.reduce((a,m)=>a+m.content.length,0)>120000)throw fail(400,"Had konteks native dilanggar.");
@@ -44,7 +44,7 @@ function validate(p){
  let files;try{files=Upload.parseReceipts(p.fileUploads);}catch(_){throw fail(400,"Resit lampiran besar tidak sah.");}
  const notes=boundedText(p.memoryNotes,8000),summary=boundedText(p.summary,4000),doc=boundedText(p.documentText,40000);
  const ideas=Array.isArray(p.thoughtLedger)?p.thoughtLedger.slice(-8).map(x=>boundedText(x?.idea,170)).filter(Boolean):[];
- const privateContext=n.private===true||PRIVATE.test(q)||!!(history.length||notes||summary||doc||ideas.length||media.length||files.length||purpose==="summary"||purpose==="reflection");
+ const privateContext=n.private===true||PRIVATE.test(q)||!!(history.length||notes||summary||doc||ideas.length||media.length||files.length||purpose==="summary"||purpose==="reflection"||purpose==="semantic");
  const requested=Array.isArray(n.providers)?[...new Set(n.providers.filter(x=>PROVIDERS.includes(x)))]:[];
  const providers=privateContext?["gemini"]:requested;
  if(!providers.length)throw fail(400,"Tiada provider native dipilih.");
@@ -99,6 +99,30 @@ async function gemini(r,system,question,tools,{signal,onDelta,deadline,fetchFn=f
   return {reply:reply.trim(),provider:"gemini",model,data,candidate};
  }catch(e){if(slot)Pool.failure(slot.slot,e,{model});throw e;}finally{control.close();}
 }
+async function semanticRank(p,signal,fetchFn=fetch){
+ const q=typeof p.semanticQuery==="string"?p.semanticQuery.trim():"";
+ const topics=Array.isArray(p.semanticTopics)?p.semanticTopics:[];
+ const blocked=/(?:https?:\/\/|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\d{6,})/i;
+ if(q.length<4||q.length>240||PRIVATE.test(q)||blocked.test(q)||!topics.length||topics.length>16||
+    topics.some(t=>typeof t!=="string"||t.length<2||t.length>80||PRIVATE.test(t)||blocked.test(t)))throw fail(400,"Input semantik tidak layak.");
+ if(process.env.AKSARA_NATIVE_EMBEDDINGS!=="true")throw fail(503,"Gemini Embedding belum diaktifkan oleh pemilik.");
+ const key=process.env.GEMINI_API_KEY;if(!key)throw fail(503,"Gemini Embedding tidak tersedia.");
+ const model="models/gemini-embedding-001";
+ const control=requestControl(3500,signal);
+ try{
+  const requests=[q,...topics].map((text,i)=>({model,content:{parts:[{text}]},taskType:i===0?"RETRIEVAL_QUERY":"RETRIEVAL_DOCUMENT",outputDimensionality:256}));
+  const res=await fetchFn("https://generativelanguage.googleapis.com/v1beta/"+model+":batchEmbedContents",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({requests}),signal:control.signal});
+  if(!res.ok)throw fail(res.status,"Embedding upstream tidak tersedia.");
+  const data=await res.json(),v=data?.embeddings?.map(e=>e.values);
+  if(!Array.isArray(v)||v.length!==requests.length||v.some(a=>!Array.isArray(a)||a.length!==256||a.some(n=>!Number.isFinite(n))))throw fail(502,"Embedding tidak sah.");
+  const matches=topics.map((topic,i)=>({topic,similarity:cosine(v[0],v[i+1])})).filter(x=>x.similarity>=0.62).sort((a,b)=>b.similarity-a.similarity).slice(0,2);
+  return {model:"gemini-embedding-001",matches};
+ }finally{control.close();}
+}
+function cosine(a,b){
+ const dot=a.reduce((s,x,i)=>s+x*b[i],0),na=Math.sqrt(a.reduce((s,x)=>s+x*x,0)),nb=Math.sqrt(b.reduce((s,x)=>s+x*x,0));
+ return na&&nb?Math.max(-1,Math.min(1,dot/(na*nb))):0;
+}
 function response(status,data){return {statusCode:status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Access-Control-Allow-Origin":process.env.ALLOWED_ORIGIN||ORIGIN,"Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type"},body:status===204?"":JSON.stringify({...data,nativeProtocol:1})};}
 function throttle(ip){const now=Date.now();for(const [k,v] of rate)if(now-v.start>60000)rate.delete(k);if(rate.size>1500&&!rate.has(ip))return true;
  const slot=rate.get(ip)||{start:now,count:0};slot.count++;rate.set(ip,slot);return slot.count>12;}
@@ -124,6 +148,7 @@ async function handler(event){
  if(process.env.AKSARA_V5_GLOBAL_GUARD==="true"){try{await GlobalGuard.reserve({ip,signal:event.signal});}catch(e){return response(e.status===429?429:503,{error:"Had atau kawalan kuota tidak tersedia.",retryAfterSeconds:e.retryAfterSeconds||60});}}
  const control=requestControl(24500,event.signal),deadline=Date.now()+24500;
  let emitted=false;
+ if(r.purpose==="semantic"){try{return response(200,await semanticRank(p,control.signal));}catch(e){return response(e.status||503,{error:"Semantik native tidak tersedia."});}finally{control.close();}}
  const emit=typeof event.onDelta==="function"&&!r.search&&!r.url&&r.purpose==="chat"?text=>{emitted=true;event.onDelta(text);}:null;
  try{
   if(r.purpose==="chat"&&flags.researchEnabled&&!r.media.length&&!r.files.length&&!r.doc&&Facts.classify(r.q)){
@@ -175,5 +200,5 @@ async function handler(event){
  }catch(e){return response(event.signal?.aborted?499:emitted?502:503,{code:emitted?"STREAM_INTERRUPTED":"NATIVE_UNAVAILABLE",error:emitted?"Aliran native terputus. Teks separa dikekalkan.":"Native Gateway belum berjaya menjawab."});}
  finally{control.close();}
 }
-module.exports={handler,validate,systemFor,contextFor};
+module.exports={handler,validate,systemFor,contextFor,cosine,semanticRank};
 module.exports.config={path:"/.netlify/functions/aksara-native-chat",rateLimit:{windowLimit:30,windowSize:60,aggregateBy:["ip","domain"]}};

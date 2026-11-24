@@ -110,7 +110,7 @@ object ContextPolicy {
         val base=tokens(text)
         return base+conceptAliases.filter{group->group.any{it in base}}.flatten()
     }
-    fun selectMemory(notes:String,question:String,ledger:my.aksara.nativeapp.core.storage.LearningLedger?=null):String {
+    fun selectMemory(notes:String,question:String,ledger:my.aksara.nativeapp.core.storage.LearningLedger?=null,semanticTopics:List<String> = emptyList()):String {
         val target=conceptTokens(question)
         val lines=notes.trim().take(8000).lines().map{it.trim()}.filter{it.isNotEmpty()}
         val active=ledger?.skills?.associateBy{it.topic.trim().lowercase(Locale.ROOT)}.orEmpty()
@@ -119,9 +119,10 @@ object ContextPolicy {
             if(!NativeLearningQuality.safeLesson(topic,line.substringAfter(" => ","")))return@mapNotNull null
             val exact=tokens(topic).count{it in tokens(question)}
             val related=conceptTokens(topic).count{it in target}
+            val semantic=semanticTopics.indexOfFirst{it.equals(topic,true)}
             val record=active[topic.lowercase(Locale.ROOT)]
-            if(related==0||record!=null&&record.negative>=2&&record.negative>record.positive)null
-            else line to (exact*20+related*4+(record?.let{(it.positive-it.negative).coerceIn(-4,4)}?:0))
+            if((related==0&&semantic<0&&!topic.equals(question.trim(),true))||record!=null&&record.negative>=2&&record.negative>record.positive)null
+            else line to (exact*20+related*4+(if(semantic>=0)12-semantic*3 else 0)+(record?.let{(it.positive-it.negative).coerceIn(-4,4)}?:0))
         }.sortedByDescending{it.second}.distinctBy{it.first.substringBefore(" => ").trim().lowercase(Locale.ROOT)}.take(2).map{it.first}
         val facts=lines.filter{it.startsWith(factMarker)&&
             conceptTokens(it.removePrefix(factMarker).substringBefore(" => ")).any{it in target}}.takeLast(2)

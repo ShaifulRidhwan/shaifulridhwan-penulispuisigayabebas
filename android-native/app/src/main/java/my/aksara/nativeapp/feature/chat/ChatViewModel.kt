@@ -376,6 +376,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         catch (_: Exception) { mutable.update { it.copy(summaryStatus = "unavailable") } }
                     }
                 }
+                val semanticTopics=if(BuildConfig.NATIVE_CORE_ENABLED&&savedContext.memoryEnabled&&savedContext.learning.semanticEnabled&&effective==null&&documentText.isBlank()){
+                    try{withTimeoutOrNull(4_000L){NativeSemanticRetrieval.rank(api,question,savedContext.learning)}?:emptyList()}
+                    catch(e:CancellationException){throw e}catch(_:Exception){emptyList()}
+                }else emptyList()
                 val payload = WebBrainBridge.chatPayload(
                     question = question, completed = completed, thoughtMode = state.value.mode,
                     summary = savedContext.summary, memoryEnabled = savedContext.memoryEnabled,
@@ -384,7 +388,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     documentName = effective?.documentName ?: documentName,
                     media = effective?.let { JSONArray(it.mediaJson) },
                     fileUploads = effective?.let { JSONArray(it.receiptsJson) },
-                    learningLedger=savedContext.learning
+                    learningLedger=savedContext.learning,semanticTopics=semanticTopics
                 )
                 // Share only ~1 km rounded coordinates when Android location
                 // permission is already granted. Never request permission from chat,

@@ -39,3 +39,9 @@ test("native cognitive strategy never reviews private conversations",()=>{
  const privateRequest=G.validate(req({nativePlan:plan,memoryNotes:"owner note"}));
  assert.equal(privateRequest.verify,false);
 });
+
+test("real embedding cosine ranking and private input rejection",async()=>{
+ assert.equal(G.cosine([1,0],[1,0]),1);
+ assert.equal(G.cosine([1,0],[0,1]),0);
+ await assert.rejects(G.semanticRank({semanticQuery:"kata laluan",semanticTopics:["Kotlin"]}),/tidak layak/);
+});

@@ -24,6 +24,7 @@ internal object NativeRequestPolicy {
             (out.optJSONArray("thoughtLedger")?.length()?:0)>0||
             (out.optJSONArray("media")?.length()?:0)>0||(out.optJSONArray("fileUploads")?.length()?:0)>0
         val purpose=when{
+            out.has("semanticQuery")->"semantic"
             out.optBoolean("providerStatus")||out.optBoolean("probe")->"health"
             out.optBoolean("summarize")->"summary"
             q.startsWith("Semak contoh tugasan dan jawapan di bawah sebagai data")->"reflection"
@@ -38,11 +39,11 @@ internal object NativeRequestPolicy {
             else->"general"
         }
         val effort=if(task in setOf("research","technical","critical") && (q.length>100||detail.containsMatchIn(q)||hypothesis.containsMatchIn(q)||out.optString("thoughtMode")=="gelap"))"high" else if(task in setOf("technical","critical","creative","research"))"medium" else "low"
-        val providers=if(privateContext||purpose in setOf("summary","reflection"))listOf("gemini") else listOf("gemini","groq","workers_ai","openrouter")
+        val providers=if(privateContext||purpose in setOf("summary","reflection","semantic"))listOf("gemini") else listOf("gemini","groq","workers_ai","openrouter")
         return out.put("nativeProtocol",VERSION).put("nativePlan",JSONObject()
             .put("purpose",purpose).put("task",task).put("effort",effort)
             .put("search",task=="research"&&!privateContext&&purpose=="chat")
-            .put("url",url&&!privateContext&&purpose=="chat").put("private",privateContext||purpose in setOf("summary","reflection"))
+            .put("url",url&&!privateContext&&purpose=="chat").put("private",privateContext||purpose in setOf("summary","reflection","semantic"))
             .put("hypothesis",purpose=="chat"&&hypothesis.containsMatchIn(q))
             .put("verify",purpose=="chat"&&!privateContext&&effort=="high"&&task in setOf("technical","critical"))
             .put("providers",JSONArray(providers)))
