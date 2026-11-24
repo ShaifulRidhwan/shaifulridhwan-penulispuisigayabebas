@@ -40,11 +40,14 @@ internal object NativeRequestPolicy {
             else->"general"
         }
         val effort=if(task in setOf("research","technical","critical") && (q.length>100||detail.containsMatchIn(q)||hypothesis.containsMatchIn(q)||out.optString("thoughtMode")=="gelap"))"high" else if(task in setOf("technical","critical","creative","research"))"medium" else "low"
+        val strategy=NativeCognitivePlan.plan(q,out.optJSONArray("history"),effort)
         val providers=if(privateContext||purpose in setOf("summary","reflection","semantic","benchmark"))listOf("gemini") else listOf("gemini","groq","workers_ai","openrouter")
         return out.put("nativeProtocol",VERSION).put("nativePlan",JSONObject()
             .put("purpose",purpose).put("task",task).put("effort",effort)
-            .put("search",task=="research"&&!privateContext&&purpose=="chat")
-            .put("url",url&&!privateContext&&purpose=="chat").put("private",privateContext||purpose in setOf("summary","reflection","semantic","benchmark"))
+            .put("search",task=="research"&&!privateContext&&purpose=="chat"&&!NativeCognitivePlan.deniesSearch(q))
+            .put("publicQuery",if(purpose=="chat"&&out.optString("documentText").isBlank()&&(out.optJSONArray("media")?.length()?:0)==0&&(out.optJSONArray("fileUploads")?.length()?:0)==0)strategy.publicQuery else JSONObject.NULL)
+            .put("reasoning",strategy.reasoning).put("outputBudget",strategy.budget)
+            .put("url",url&&!privateContext&&purpose=="chat"&&!NativeCognitivePlan.deniesSearch(q)).put("private",privateContext||purpose in setOf("summary","reflection","semantic","benchmark"))
             .put("hypothesis",purpose=="chat"&&hypothesis.containsMatchIn(q))
             .put("verify",purpose=="chat"&&!privateContext&&effort=="high"&&task in setOf("technical","critical"))
             .put("providers",JSONArray(providers)))

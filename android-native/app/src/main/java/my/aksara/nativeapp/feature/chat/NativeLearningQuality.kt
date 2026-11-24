@@ -42,7 +42,7 @@ internal object NativeLearningQuality {
             return evaluated(s,result,"Draf diuji; belum diaktifkan.")
         }
         val skill=s.learning.skills.firstOrNull{it.topic.equals(topic,true)}?:return AksaraReflection.Command("Kemahiran tidak ditemui.")
-        val result=checks(skill.topic,skill.lesson)
+        val result=checks(skill.topic,skill.lesson)+listOf("Tidak bocor ke topik luar" to ContextPolicy.selectMemory("[Kemahiran Aksara] "+skill.topic+" => "+skill.lesson,"__unrelated_fixture_98173__",s.learning).isBlank())
         if(q.startsWith("banding versi:",true)){
             val old=skill.previous.lastOrNull()?:return AksaraReflection.Command("Tiada versi sebelumnya.")
             val prior=checks(skill.topic,old)

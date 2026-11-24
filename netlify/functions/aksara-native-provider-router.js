@@ -6,7 +6,7 @@
  * Groq requires explicit confirmation of an account's free tier.
  */
 const {boundedHistory,boundedText,requestControl,readSSE}=require("./lib/aksara-transport");
-const Registry=require("./aksara-model-registry");
+const Registry=require("./aksara-native-model-registry-v5");
 const CircuitV7=require("./aksara-circuit-breaker-v7").create();
 const Capabilities=require("./aksara-capabilities");
 const cooldown=new Map();
