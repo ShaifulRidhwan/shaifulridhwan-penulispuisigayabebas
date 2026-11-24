@@ -113,48 +113,10 @@ internal fun AksaraSettings(
                                             Modifier.weight(1f),height=35.dp,size=11f,
                                             contentColor=if(state.mode=="gelap")AksaraColors.gold else AksaraColors.text)
                                     }
-                                    Spacer(Modifier.height(10.dp))
-                                    SettingsLabel("Model Capability Registry")
-                                    if(state.modelRegistry.isEmpty())AksaraText("Model aktif belum dilaporkan.",size=10f,color=AksaraColors.muted)
-                                    state.modelRegistry.forEach { info ->
-                                        SettingsFact(info.provider+" · "+info.model,info.status)
-                                    }
                                     Spacer(Modifier.height(7.dp))
-                                    AksaraText("Berdasarkan manifest konfigurasi backend, bukan jaminan model berjaya menjawab.",
-                                        size=10f,color=AksaraColors.muted)
-                                    Spacer(Modifier.height(5.dp))
-                                    if(state.capabilities.isEmpty())AksaraText("Belum ada manifest. Tekan Semak semula.",size=10.5f)
-                                    state.capabilities.take(18).forEach {
-                                        SettingsFact(it.provider+" · "+it.name,
-                                            if(it.configured)"Dikonfigurasi" else "Dimatikan")
-                                    }
-                                    Spacer(Modifier.height(8.dp))
-                                    SettingsLabel("Task Planner · pratonton sahaja")
-                                    val lastRequest=state.messages.lastOrNull{it.role=="user"}?.text.orEmpty()
-                                    val plan=P3Intelligence.previewPlan(lastRequest)
-                                    if(plan.isEmpty())AksaraText("Tiada permintaan berbilang langkah untuk dipratonton.",
-                                        size=10.5f,color=AksaraColors.muted)
-                                    else plan.forEachIndexed { index,step ->
-                                        AksaraText((index+1).toString()+". "+step.label,
-                                            size=11f,line=16f)
-                                    }
-                                    AksaraText("Langkah ini tidak dijalankan secara automatik. Planner, alat dan verifikasi sebenar berada pada backend Web.",
-                                        size=10f,color=AksaraColors.muted)
-                                    Spacer(Modifier.height(8.dp))
-                                    SettingsLabel("Pengesahan jawapan terkini")
-                                    AksaraText(P3Intelligence.reviewLabel(state.lastReviewApplied,state.lastEvidenceLevel),
-                                        size=10.5f,line=15f)
-                                    Spacer(Modifier.height(8.dp))
-                                    SettingsLabel("Peta kaitan topik · setempat")
-                                    val links=P3Intelligence.topicLinks(state.archive+state.messages)
-                                    if(links.isEmpty())AksaraText("Tiada kaitan topik eksplisit dikesan.",
-                                        size=10f,color=AksaraColors.muted)
-                                    links.take(6).forEach { edge ->
-                                        SettingsFact(edge.first+" + "+edge.second,
-                                            edge.mentions.toString()+" sebutan bersama")
-                                    }
-                                    AksaraText("Hanya mengira sebutan bersama dalam mesej pengguna. Bukan pengetahuan yang terbukti.",
-                                        size=9.5f,color=AksaraColors.muted)
+                                    SettingsFact("Model respons terakhir",state.lastModel.ifBlank{"Belum dilaporkan"})
+                                    AksaraText("Mod mengubah gaya pemikiran; provider dipilih oleh backend mengikut keupayaan sebenar.",size=11f,line=17f,color=AksaraColors.muted)
+                                    AksaraButton("Butiran kecerdasan & diagnostik",{expanded="";advancedPage=true},Modifier.fillMaxWidth(),height=38.dp,size=11f)
                                 }
                                 "Chat & Lampiran" -> {
                                     SettingsFact("Sesi tersulit",state.sessionStarts.size.toString())
@@ -344,4 +306,50 @@ private fun SettingsGroup(name:String,description:String,icon:String,open:Boolea
             }
         }
     }
+}
+
+@Composable
+internal fun AksaraIntelligenceDiagnostics(state:ChatState){
+    Spacer(Modifier.height(10.dp))
+    SettingsLabel("Model Capability Registry")
+    if(state.modelRegistry.isEmpty())AksaraText("Model aktif belum dilaporkan.",size=10f,color=AksaraColors.muted)
+    state.modelRegistry.forEach { info ->
+        SettingsFact(info.provider+" · "+info.model,info.status)
+    }
+    Spacer(Modifier.height(7.dp))
+    AksaraText("Berdasarkan manifest konfigurasi backend, bukan jaminan model berjaya menjawab.",
+        size=10f,color=AksaraColors.muted)
+    Spacer(Modifier.height(5.dp))
+    if(state.capabilities.isEmpty())AksaraText("Belum ada manifest. Tekan Semak semula.",size=10.5f)
+    state.capabilities.take(18).forEach {
+        SettingsFact(it.provider+" · "+it.name,
+            if(it.configured)"Dikonfigurasi" else "Dimatikan")
+    }
+    Spacer(Modifier.height(8.dp))
+    SettingsLabel("Task Planner · pratonton sahaja")
+    val lastRequest=state.messages.lastOrNull{it.role=="user"}?.text.orEmpty()
+    val plan=P3Intelligence.previewPlan(lastRequest)
+    if(plan.isEmpty())AksaraText("Tiada permintaan berbilang langkah untuk dipratonton.",
+        size=10.5f,color=AksaraColors.muted)
+    else plan.forEachIndexed { index,step ->
+        AksaraText((index+1).toString()+". "+step.label,
+            size=11f,line=16f)
+    }
+    AksaraText("Langkah ini tidak dijalankan secara automatik. Planner, alat dan verifikasi sebenar berada pada backend Web.",
+        size=10f,color=AksaraColors.muted)
+    Spacer(Modifier.height(8.dp))
+    SettingsLabel("Pengesahan jawapan terkini")
+    AksaraText(P3Intelligence.reviewLabel(state.lastReviewApplied,state.lastEvidenceLevel),
+        size=10.5f,line=15f)
+    Spacer(Modifier.height(8.dp))
+    SettingsLabel("Peta kaitan topik · setempat")
+    val links=P3Intelligence.topicLinks(state.archive+state.messages)
+    if(links.isEmpty())AksaraText("Tiada kaitan topik eksplisit dikesan.",
+        size=10f,color=AksaraColors.muted)
+    links.take(6).forEach { edge ->
+        SettingsFact(edge.first+" + "+edge.second,
+            edge.mentions.toString()+" sebutan bersama")
+    }
+    AksaraText("Hanya mengira sebutan bersama dalam mesej pengguna. Bukan pengetahuan yang terbukti.",
+        size=9.5f,color=AksaraColors.muted)
 }
