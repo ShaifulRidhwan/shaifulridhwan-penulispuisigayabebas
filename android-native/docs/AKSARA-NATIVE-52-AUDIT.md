@@ -28,7 +28,7 @@ Source review only; no claim of live QA or model training. Existing foundations 
 | 24 | Learning evaluation | Existing contract/benchmark, not IQ |
 | 25 | Query decomposition | Existing three research angles |
 | 26 | Source intelligence | Existing excerpt ranking; no credibility scoring |
-| 27 | Evidence graph | Not implemented: existing source metadata only |
+| 27 | Evidence graph | Added source-to-research-angle map; claim-level graph not implemented |
 | 28 | Contradiction detection | Existing research prompt; no independent validator |
 | 29 | Citation verification | Existing URL alignment, not entailment |
 | 30 | Research synthesis | Explicit no new search during synthesis |
@@ -48,10 +48,10 @@ Source review only; no claim of live QA or model training. Existing foundations 
 | 44 | Capability registry | Existing source catalogue; no universal runtime capability broker |
 | 45 | Event bus | Not implemented; avoid shared-state coupling |
 | 46 | Architecture inspector | Existing module detail flow now open by default |
-| 47 | Provider observatory | Existing health and observed runtime; persistent per-provider statistics pending |
+| 47 | Provider observatory | Added observed runtime statistics to Android provider detail; persistent/global statistics pending |
 | 48 | Intelligence inspector | Added actual request-plan metadata, not hidden reasoning |
 | 49 | Memory inspector | Existing notes/laboratory; retrieval explanation not complete |
-| 50 | Diagnostics | Added clipboard report without conversation content |
+| 50 | Diagnostics | Added clipboard and TXT export without conversation content |
 | 51 | Module registry | Existing source-backed catalogue |
 | 52 | UI consistency | Existing unique icon contract retained; device QA pending |
 No installation gate, Task Engine, Novel & Library changes or Alpine packaging changes.

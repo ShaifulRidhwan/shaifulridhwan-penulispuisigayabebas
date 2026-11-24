@@ -119,6 +119,9 @@ internal object AksaraTechRegistry {
     var technicalDetails by rememberSaveable(moduleId) { mutableStateOf(true) }
     var diagnosticDetails by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
+    val exportReport=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/plain")){ uri ->
+        if(uri!=null)runCatching{context.contentResolver.openOutputStream(uri,"wt")?.use{it.write(NativeRequestTrace.report(state).toByteArray(Charsets.UTF_8))}}
+    }
     val selected = AksaraTechRegistry.modules.firstOrNull { it.id == moduleId }
     BackHandler {
         when {
@@ -185,6 +188,12 @@ internal object AksaraTechRegistry {
                         val clipboard=context.getSystemService(android.content.ClipboardManager::class.java)
                         clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("AKSARA diagnostics",NativeRequestTrace.report(state)))
                     },Modifier.fillMaxWidth(),height=36.dp,size=11f)
+                    AksaraButton("Eksport laporan TXT",{exportReport.launch("aksara-diagnostics.txt")},Modifier.fillMaxWidth(),height=36.dp,size=11f)
+                    AdvancedHeading("Provider Observatory")
+                    val observed=state.providerHealth?.runtime.orEmpty()
+                    if(observed.isEmpty())AksaraText("Belum ada sampel runtime dilaporkan.",size=10f,color=AksaraColors.muted)
+                    observed.forEach{r->AdvancedFact(r.id,"${r.successes} OK · ${r.failures} gagal · "+(r.averageMs?.let{"$it ms"}?:"—"))}
+                    AksaraText("Sampel warm instance, bukan statistik global atau jaminan kuota.",size=10f,color=AksaraColors.muted)
                     AdvancedFact("RAM heap digunakan",usedHeapMb.toString()+" MB")
                     AdvancedFact("Bateri",batteryLevel)
                     AdvancedFact("Penjimatan kuasa",if(power?.isPowerSaveMode==true)"Aktif" else "OFF")

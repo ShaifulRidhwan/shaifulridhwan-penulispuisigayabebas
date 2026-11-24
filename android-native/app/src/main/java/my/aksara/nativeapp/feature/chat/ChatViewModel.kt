@@ -567,9 +567,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 }
             } catch (e: TimeoutCancellationException) {
                 if(contextReadable && savedContext.memoryEnabled && effective==null && !finishedAnswer(state.value.messages,assistant.id))savedContext=AksaraContinuousLearning.failed(savedContext,"watchdog-timeout")
-                mutable.update { it.copy(failedRequests=it.failedRequests+1,learning=AksaraContinuousLearning.snapshot(savedContext),error="Had masa respons dicapai. Teks separa dikekalkan; guna Retry jika perlu.") }
+                mutable.update { it.copy(nativeTrace=it.nativeTrace?.copy(outcome="timeout"),failedRequests=it.failedRequests+1,learning=AksaraContinuousLearning.snapshot(savedContext),error="Had masa respons dicapai. Teks separa dikekalkan; guna Retry jika perlu.") }
             } catch (e: CancellationException) {
-                mutable.update { it.copy(error = if(finishedAnswer(state.value.messages,assistant.id)) null else "Penjanaan dihentikan. Teks separa dikekalkan.") }
+                mutable.update { it.copy(nativeTrace=if(finishedAnswer(it.messages,assistant.id))it.nativeTrace else it.nativeTrace?.copy(outcome="cancelled"),error = if(finishedAnswer(it.messages,assistant.id)) null else "Penjanaan dihentikan. Teks separa dikekalkan.") }
             } catch (e: Exception) {
                 if(contextReadable && savedContext.memoryEnabled && effective==null && !finishedAnswer(state.value.messages,assistant.id)){
                     savedContext=AksaraContinuousLearning.failed(savedContext,if(e is ApiFailure)"backend" else "transport-or-storage")

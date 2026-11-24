@@ -93,6 +93,11 @@ import java.util.Date
                                 if(detail.http!=null) HealthDetailLine("HTTP",detail.http.toString())
                                 if(detail.latencyMs!=null) HealthDetailLine("Respons", "${detail.latencyMs} ms")
                                 if(detail.reason.isNotBlank()) HealthDetailLine("Butiran",detail.reason)
+                                snapshot?.runtime?.firstOrNull{it.id==id}?.let{r->
+                                    HealthDetailLine("Runtime window","${r.successes} berjaya · ${r.failures} gagal")
+                                    r.averageMs?.let{HealthDetailLine("Latensi terlaras","$it ms")}
+                                    r.cooldownSeconds?.takeIf{it>0}?.let{HealthDetailLine("Cooldown ketika semakan","$it saat")}
+                                }
                                 if(id=="openrouter") {
                                     AksaraText(if(snapshot?.catalogStatus.isNullOrBlank())"Katalog model belum dilaporkan oleh gateway." else "Katalog: ${snapshot?.catalogTotal ?: 0} model disenaraikan. Listed bukan Connected.",
                                         size=10f,line=14f,color=AksaraColors.muted)

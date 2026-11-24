@@ -43,6 +43,12 @@ internal object DeepResearchEngine {
         val hosts=findings.flatMap{it.answer.sources}.mapNotNull{(_,url)->runCatching{java.net.URI(url).host?.lowercase()?.removePrefix("www.")}.getOrNull()}.distinct()
         val distinctSources=findings.flatMap{it.answer.sources}.distinctBy{it.second}
         append("Pautan unik daripada metadata: ").append(distinctSources.size).append("\n\n")
+        append("## Peta hubungan sumber dan sudut kajian\n")
+        distinctSources.take(20).forEach { (title,url)->
+            val angles=findings.filter{f->f.answer.sources.any{it.second==url}}.map{it.angle}.distinct()
+            append("- ").append(title).append(" → ").append(angles.joinToString(" / ")).append("\n")
+        }
+        append("Hubungan ini berdasarkan metadata pautan, bukan pengesahan bahawa sumber menyokong setiap dakwaan.\n\n")
         append("Domain sumber berbeza: ").append(hosts.size).append(" (bukan bukti kebebasan editorial atau kebenaran).\n\n")
         findings.forEach { f ->
             append("## ").append(f.angle).append("\n").append(f.answer.reply).append("\n\n")
