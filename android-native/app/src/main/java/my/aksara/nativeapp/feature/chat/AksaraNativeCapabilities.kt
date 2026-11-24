@@ -14,6 +14,9 @@ import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
 import kotlinx.coroutines.launch
@@ -134,6 +137,8 @@ internal fun AksaraExplorerInitial() {
     var notice by remember { mutableStateOf("Membaca workspace…") }
     var actionNotice by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf("") }
+    var moving by remember { mutableStateOf<Pair<List<String>,String>?>(null) }
+    var previewBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var search by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -222,6 +227,15 @@ internal fun AksaraExplorerInitial() {
     AksaraGlassSurface(Modifier.fillMaxWidth(),radius=10.dp){
         BasicTextField(name,{name=it.take(200)},Modifier.fillMaxWidth().padding(10.dp),textStyle=AksaraTypography.style(12f,17f),cursorBrush=SolidColor(AksaraColors.gold))
     }
+    moving?.let{source->
+        AksaraText("Pindah: "+source.second+" → folder semasa",size=10f,color=AksaraColors.gold)
+        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+            AksaraButton("Pindah ke sini",{val folder=parts;val n=name.ifBlank{source.second};perform{
+                Files.move(WorkspaceOperations.regular(root,source.first,source.second).toPath(),WorkspaceOperations.child(root,folder,n).toPath());"Fail dipindahkan."
+            };moving=null},Modifier.weight(1f),height=35.dp,enabled=!busy)
+            AksaraButton("Batal",{moving=null},Modifier.weight(1f),height=35.dp,enabled=!busy)
+        }
+    }
     AksaraButton("Folder baharu",{val folder=parts;val n=name;perform{
         Files.createDirectory(WorkspaceOperations.child(root,folder,n).toPath());"Folder dicipta."
     }},Modifier.fillMaxWidth(),height=35.dp,enabled=!busy&&name.isNotBlank())
@@ -229,11 +243,38 @@ internal fun AksaraExplorerInitial() {
     if(selected.isNotBlank()){
         AksaraText("Fail: "+selected,size=11f,color=AksaraColors.gold)
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-            AksaraButton("Preview",{val folder=parts;val n=selected;perform{
-                val file=WorkspaceOperations.regular(root,folder,n)
-                val bytes=Files.newInputStream(file.toPath(),NOFOLLOW_LINKS).use { it.readNBytes(16384) }
-                require(bytes.none{it==0.toByte()}){"Format binari; preview teks tidak tersedia."}
-                String(bytes,Charsets.UTF_8)
+            AksaraButton("Preview",{val folder=parts;val n=selected;busy=true;previewBitmap=null;scope.launch{
+                try{
+                    val result=withContext(Dispatchers.IO){
+                        val file=WorkspaceOperations.regular(root,folder,n)
+                        val ext=n.substringAfterLast('.',"").lowercase(Locale.ROOT)
+                        if(ext in setOf("jpg","jpeg","png","webp","gif","bmp")){
+                            val opts=android.graphics.BitmapFactory.Options().apply{inJustDecodeBounds=true}
+                            android.graphics.BitmapFactory.decodeFile(file.absolutePath,opts)
+                            require(opts.outWidth>0&&opts.outHeight>0){"Imej tidak sah."}
+                            var sample=1
+                            while(opts.outWidth/sample>1024||opts.outHeight/sample>1024)sample*=2
+                            val bitmap=android.graphics.BitmapFactory.decodeFile(file.absolutePath,android.graphics.BitmapFactory.Options().apply{inSampleSize=sample})
+                                ?:error("Imej tidak boleh dibaca.")
+                            ("Imej "+opts.outWidth+" × "+opts.outHeight) to bitmap
+                        }else if(ext in setOf("mp3","wav","ogg","m4a","mp4","webm","mkv","flac")){
+                            val meta=android.media.MediaMetadataRetriever()
+                            try{meta.setDataSource(file.absolutePath)
+                                val duration=meta.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                                val frame=if(ext in setOf("mp4","webm","mkv"))runCatching{meta.getScaledFrameAtTime(0L,android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC,320,180)}.getOrNull() else null
+                                ("Media · "+(duration?.let{"${it/1000} saat"}?:"tempoh tidak dilaporkan")) to frame
+                            }finally{meta.release()}
+                        }else{
+                            val buffer=ByteArray(16384)
+                            val count=Files.newInputStream(file.toPath(),NOFOLLOW_LINKS).use{it.read(buffer)}.coerceAtLeast(0)
+                            val bytes=buffer.copyOf(count)
+                            require(bytes.none{it==0.toByte()}){"Format binari; preview teks tidak tersedia."}
+                            String(bytes,Charsets.UTF_8) to null
+                        }
+                    }
+                    actionNotice=result.first;previewBitmap=result.second
+                }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){actionNotice=e.message?:"Preview gagal."}
+                finally{busy=false}
             }},Modifier.weight(1f),height=35.dp,enabled=!busy)
             AksaraButton("SHA-256",{val folder=parts;val n=selected;perform{WorkspaceOperations.inspect(WorkspaceOperations.regular(root,folder,n))}},Modifier.weight(1f),height=35.dp,enabled=!busy)
         }
@@ -245,6 +286,7 @@ internal fun AksaraExplorerInitial() {
                 Files.newInputStream(WorkspaceOperations.regular(root,folder,old).toPath(),NOFOLLOW_LINKS).use {WorkspaceOperations.importFile(root,folder,n,it)};"Salinan dicipta."
             }},Modifier.weight(1f),height=35.dp,enabled=!busy&&name!=selected&&name.isNotBlank())
         }
+        AksaraButton("Pilih untuk pindah folder",{moving=parts to selected;actionNotice="Pilih folder destinasi dan nama fail."},Modifier.fillMaxWidth(),height=35.dp,enabled=!busy)
         if(selected.endsWith(".zip",true))AksaraButton("Ekstrak ZIP",{val folder=parts;val n=selected;perform{WorkspaceArchives.unzip(context,root,folder,n)}},Modifier.fillMaxWidth(),height=35.dp,enabled=!busy)
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
             AksaraButton("Eksport",{exportFile=parts to selected;exporter.launch(selected)},Modifier.weight(1f),height=35.dp,enabled=!busy)
@@ -257,6 +299,7 @@ internal fun AksaraExplorerInitial() {
             },Modifier.weight(1f),height=35.dp,enabled=!busy)
         }
     }
+    previewBitmap?.let{Image(it.asImageBitmap(),contentDescription="Preview media",modifier=Modifier.fillMaxWidth().heightIn(max=220.dp),contentScale=ContentScale.Fit)}
     if(actionNotice.isNotBlank()) AksaraText(actionNotice,size=11f,line=16f)
     AksaraText("Had workspace sahaja, 256 MiB/fail. Tiada akses root, overwrite automatik atau symlink.",size=10f,color=AksaraColors.muted)
 }
