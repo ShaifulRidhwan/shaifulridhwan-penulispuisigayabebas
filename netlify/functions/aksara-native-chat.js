@@ -174,7 +174,7 @@ function statusSnapshot(ai){
  const pool=Pool.snapshot(process.env,modelFor("low"));
  const providers=PROVIDERS.map(id=>{const enabled=id==="gemini"?pool.length>0:available.includes(id);const old=recent.get(id);
   return {id,status:enabled?(old&&Date.now()-old.at<90000?"online":"ready"):"off",model:old?.model||(id==="gemini"?modelFor("low"):undefined),reason:enabled?"native_gateway_configured":"not_configured",...(id==="gemini"?{pool}:{})};});
- return {ok:true,providers,checkedAt:Date.now(),capabilities:Cap.manifest(),nativeCore:true,nativeRevision:5,runtime:Runtime.diagnostics()};
+ return {ok:true,providers,checkedAt:Date.now(),capabilities:Cap.manifest(),nativeCore:true,nativeRevision:5,nativePatch:"context-routing-v5.1",runtime:Runtime.diagnostics()};
 }
 async function handler(event){
  const origin=event.headers?.origin||event.headers?.Origin;
