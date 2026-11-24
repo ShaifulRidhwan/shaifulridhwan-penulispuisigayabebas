@@ -53,7 +53,7 @@ internal object AksaraTechRegistry {
             listOf("feature/chat/ContextPolicy.kt", "feature/chat/SessionTimeline.kt", "feature/chat/ChatViewModel.kt"),
             "Pemilihan topik bukan vector embedding. Tiada memori berterusan tanpa persetujuan."),
         AksaraTechModule("router", SYSTEM, "Multi-AI Orchestration", "Provider routing & provenance",
-            "Android menghantar request ke Web Brain dan membaca metadata model serta penyedia yang dilaporkan.",
+            if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED) "Android menggunakan Native Gateway berasingan; keputusan konteks dan pemilihan provider bermula di Native Core." else "Android menggunakan Web Gateway lama; Native Core belum diaktifkan.",
             listOf("Chat request", "Backend orchestration", "Provider result", "Metadata display"),
             listOf("core/network/ChatApi.kt", "feature/chat/ProviderIdentity.kt"),
             "Status konfigurasi bukan bukti provider online. Polisi fallback sebenar milik backend."),

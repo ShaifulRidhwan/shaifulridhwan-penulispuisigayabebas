@@ -27,6 +27,22 @@ class NativeGatewayContractTest {
             assertEquals(2,server.requestCount)
         }
     }
+    @Test fun dedicatedOriginKeepsOtherRoutesOnOriginalBackend()=runBlocking{
+        MockWebServer().use{web->MockWebServer().use{native->
+            web.start();native.start()
+            web.enqueue(MockResponse().setBody("""{"token":"mock"}"""))
+            native.enqueue(MockResponse().setBody("""{"reply":"native","provider":"gemini","nativeProtocol":1}"""))
+            val original=web.url("/").toString().removeSuffix("/")
+            val dedicated=native.url("/").toString().removeSuffix("/")
+            val api=ChatApi(original,OkHttpClient(),nativeCore=true,nativeOrigin=dedicated)
+            api.post(BackendRoutes.CHAT,JSONObject().put("question","hello"))
+            api.post(BackendRoutes.LIVE_TOKEN,JSONObject())
+            assertEquals(BackendRoutes.NATIVE_CHAT,native.takeRequest().path)
+            assertEquals(BackendRoutes.LIVE_TOKEN,web.takeRequest().path)
+            assertEquals(1,native.requestCount)
+            assertEquals(1,web.requestCount)
+        }}
+    }
     @Test fun privateNotesOnlySelectGemini(){
         val p=NativeRequestPolicy.prepare(JSONObject().put("question","cari sumber").put("memoryNotes","nota pemilik"))
         val plan=p.getJSONObject("nativePlan")
