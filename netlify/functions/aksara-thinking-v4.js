@@ -23,6 +23,7 @@ function planRequest({question="",mode="cahaya",intent={},profile={},basePlan={}
  const depth=V3.depth({question,mode,intent,profile,base:basePlan});
  const verbosity=answerDepth({question,intent,history});
  let effort=depth.plan.thinkingLevel;
+ if(intent.task==="research"&&intent.depth==="high"&&!intent.sensitive&&!intent.reaction)effort="high";
  // Carry over the old effective model effort, but report it consistently.
  if(effort==="low"&&["creative","explain","technical"].includes(intent.task)&&
    !intent.simpleCalculation&&!intent.reaction&&!intent.sensitive)effort="medium";
