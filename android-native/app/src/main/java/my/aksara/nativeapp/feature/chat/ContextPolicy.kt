@@ -95,7 +95,10 @@ object ContextPolicy {
         return start until end
     }
     fun selectMemory(notes:String,question:String):String {
-        val raw=notes.trim().take(8000)
+        val targetWords=tokens(question)
+        val raw=notes.trim().take(8000).lines().filter { line ->
+            !line.startsWith("[Kemahiran Aksara] ") || tokens(line.removePrefix("[Kemahiran Aksara] ").substringBefore(" => ")).any{it in targetWords}
+        }.joinToString("\n")
         if(raw.length<=1400)return raw
         val target=tokens(question)
         val pieces=raw.split(Regex("\\n+")).map { it.trim() }.filter { it.isNotEmpty() }.take(80)

@@ -21,9 +21,11 @@ data class SavedConversationContext(
     val sessionFirstId:String="",
     val summary:String="",
     val summarizedThrough:Int=0,
-    val memoryEnabled:Boolean=false,
+    val memoryEnabled:Boolean=true,
     val memoryNotes:String="",
-    val thoughtLedger:List<ThoughtEntry> = emptyList()
+    val thoughtLedger:List<ThoughtEntry> = emptyList(),
+    val adaptiveDrafts:List<String> = emptyList(),
+    val lastReflection:String = ""
 )
 class SessionContextStore(context:Context) {
     private val file=AtomicFile(File(context.noBackupFilesDir,"context-v1.enc"))
@@ -50,6 +52,10 @@ class SessionContextStore(context:Context) {
             summarizedThrough=obj.optInt("summarizedThrough",0).coerceAtLeast(0),
             memoryEnabled=obj.optBoolean("memoryEnabled",false),
             memoryNotes=obj.optString("memoryNotes").take(8000),
+            adaptiveDrafts=(obj.optJSONArray("adaptiveDrafts") ?: JSONArray()).let { rows ->
+                (0 until minOf(rows.length(),12)).mapNotNull { i -> (rows.opt(i) as? String)?.take(600) }
+            },
+            lastReflection=obj.optString("lastReflection").take(400),
             thoughtLedger=(obj.optJSONArray("thoughtLedger") ?: JSONArray()).let { rows ->
                 (0 until rows.length()).mapNotNull { i -> rows.optJSONObject(i)?.let { row ->
                     (row.opt("idea") as? String)?.trim()?.take(170)?.takeIf { it.isNotBlank() }
@@ -64,6 +70,8 @@ class SessionContextStore(context:Context) {
             .put("summarizedThrough",data.summarizedThrough.coerceAtLeast(0))
             .put("memoryEnabled",data.memoryEnabled)
             .put("memoryNotes",data.memoryNotes.take(8000))
+            .put("adaptiveDrafts",JSONArray().apply { data.adaptiveDrafts.takeLast(12).forEach { put(it.take(600)) } })
+            .put("lastReflection",data.lastReflection.take(400))
             .put("thoughtLedger",JSONArray().apply { data.thoughtLedger.takeLast(12).forEach {
                 put(JSONObject().put("idea",it.idea.take(170)).put("status",it.status.take(35)))
             } })

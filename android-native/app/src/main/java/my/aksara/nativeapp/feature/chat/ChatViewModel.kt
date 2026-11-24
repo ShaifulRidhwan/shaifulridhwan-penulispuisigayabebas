@@ -41,6 +41,7 @@ internal object ChatResponseLifecycle {
         "connecting" -> "Menghubungi backend"
         "streaming" -> "Menjana respons"
         "finalizing" -> "Menyimpan jawapan"
+        "reflecting" -> "Menilai pengalaman"
         else -> ""
     }
 }
@@ -115,11 +116,13 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     fun setMemory(enabled: Boolean, notes: String) {
-        if (!state.value.loaded || !contextReadable) {
+        if (!state.value.loaded || !contextReadable || state.value.busy) {
             mutable.update { it.copy(error = "Tetapan memori belum boleh disimpan. Fail asal dikekalkan.") }
             return
         }
-        savedContext = savedContext.copy(memoryEnabled = enabled, memoryNotes = notes.take(8000))
+        savedContext = savedContext.copy(memoryEnabled = enabled, memoryNotes = notes.take(8000),
+            adaptiveDrafts=if(!enabled&&notes.isBlank())emptyList() else savedContext.adaptiveDrafts,
+            lastReflection=if(!enabled&&notes.isBlank())"" else savedContext.lastReflection)
         mutable.update { it.copy(memoryEnabled = enabled, memoryNotes = savedContext.memoryNotes) }
         viewModelScope.launch {
             try { persistContext() }
@@ -292,6 +295,19 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     mutable.update { it.copy(responsePhase = "context") }
                 // Local, explicitly requested learning. Do not learn from untrusted documents,
                 // assistant-generated text or a partial response; persist before acknowledging.
+                val reviewCommand=if(effective==null&&documentText.isBlank()) AksaraReflection.command(question,savedContext) else null
+                if(reviewCommand!=null){
+                    var reply=reviewCommand.reply
+                    if(reviewCommand.updated!=null){
+                        check(contextReadable) { "Memori tersulit asal belum dapat dibaca." }
+                        val old=savedContext
+                        savedContext=reviewCommand.updated
+                        try { persistContext();mutable.update{it.copy(memoryNotes=savedContext.memoryNotes)} }
+                        catch(e:Exception){savedContext=old;if(e is CancellationException)throw e;reply="Perubahan kemahiran gagal disimpan."}
+                    }
+                    mutable.update{value->value.copy(messages=value.messages.map{if(it.id==assistant.id)it.copy(text=reply,incomplete=false,provider="aksara_local",model="adaptive-reflection-v2")else it},lastProvider="aksara_local",lastModel="adaptive-reflection-v2",completedRequests=value.completedRequests+1,responsePhase="finalizing")}
+                    return@launch
+                }
                 val learning = if(effective==null && documentText.isBlank())
                     AksaraAdaptiveLearning.command(question,savedContext.memoryEnabled,savedContext.memoryNotes) else null
                 if(learning!=null){
@@ -402,6 +418,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 var sawFirstDelta = false
+                var finishedEvent:ChatEvent.Done?=null
                 val newsFallbackEligible=effective==null&&documentText.isBlank()&&AksaraPublicNews.eligible(question)
                 val news=if(newsFallbackEligible)AksaraPublicNews.fetch()else null
                 val events=if(news!=null)kotlinx.coroutines.flow.flowOf<ChatEvent>(news)else api.chat(payload)
@@ -417,6 +434,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     pending.flush()
 
+                    if(event is ChatEvent.Done)finishedEvent=event
                     if(event is ChatEvent.Done && event.thoughtLedger.isNotEmpty()) {
                         savedContext = savedContext.copy(thoughtLedger = ContextPolicy.mergeThoughtLedger(savedContext.thoughtLedger,event.thoughtLedger))
                     }
@@ -443,8 +461,29 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         lastRequestMs = if(event is ChatEvent.Done) android.os.SystemClock.elapsedRealtime()-inferenceStarted else value.lastRequestMs,
                         responsePhase = if(event is ChatEvent.Done) "finalizing" else value.responsePhase) }
                 }
+                val finished=finishedEvent
+                if(finished!=null && savedContext.memoryEnabled && contextReadable && effective==null && documentText.isBlank() && news==null && activeRequestId==requestId){
+                    // Review is separate from the answer: no replacement of a successful reply.
+                    val audit=AksaraReflection.audit(question,finished)
+                    var updated=AksaraReflection.record(savedContext,audit)
+                    if(AksaraReflection.eligible(question,finished)){
+                        mutable.update{it.copy(responsePhase="reflecting")}
+                        try {
+                            val proposal=withTimeoutOrNull(8_000L){
+                                val result=api.post(BackendRoutes.CHAT,AksaraReflection.payload(question,finished.reply))
+                                AksaraReflection.parseProposal(result.optString("reply"))
+                            }
+                            if(proposal!=null)updated=AksaraReflection.record(updated,AksaraReflection.Audit(audit.summary+" · Draf model dijana",proposal))
+                        }catch(e:CancellationException){throw e}catch(_:Exception){ /* Review failure never changes the original answer. */ }
+                    }
+                    if(savedContext.memoryEnabled && activeRequestId==requestId){
+                        val old=savedContext
+                        savedContext=updated
+                        try{persistContext()}catch(e:CancellationException){savedContext=old;throw e}catch(_:Exception){savedContext=old}
+                    }
+                }
             } catch (e: CancellationException) {
-                mutable.update { it.copy(error = "Penjanaan dihentikan. Teks separa dikekalkan.") }
+                mutable.update { it.copy(error = if(finishedAnswer(state.value.messages,assistant.id)) null else "Penjanaan dihentikan. Teks separa dikekalkan.") }
             } catch (e: Exception) {
                 mutable.update { it.copy(failedRequests=it.failedRequests+1) }
                 val retry = (e as? ApiFailure)?.retryAfter?.toIntOrNull()
@@ -648,9 +687,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 contextMutex.withLock {
                     pendingMutex.withLock {
                         store.save(emptyList(),emptyList())
-                        contextStore.save(SavedConversationContext())
+                        contextStore.save(SavedConversationContext(memoryEnabled=false))
                         pendingStore.save(emptyList())
-                        savedContext=SavedConversationContext()
+                        savedContext=SavedConversationContext(memoryEnabled=false)
                         activeAttachment=null
                         mutable.update { current ->
                             clearAnswerDiagnostics(current.copy(messages=emptyList(),archive=emptyList(),
@@ -669,5 +708,6 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun finishedAnswer(messages:List<Message>,id:String)=messages.any{it.id==id&&!it.incomplete&&it.text.isNotBlank()}
     fun stop() { requestJob?.cancel() }
 }
