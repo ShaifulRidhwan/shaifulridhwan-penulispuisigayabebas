@@ -176,8 +176,8 @@
         "linux workstation"
       ],
       "facts": [
-        "Aksara Linux menggunakan Alpine ARM64 dan PRoot tanpa root Android. Full Linux preview memerlukan APK dengan bundle Alpine dan ujian peranti.",
-        "File Bridge menggunakan akses dokumen Android yang dipilih pengguna."
+        "Aksara Linux ialah persekitaran terminal Alpine ARM64 melalui PRoot, tanpa root Android. Ia menjalankan shell, compiler, bahasa pengaturcaraan dan utiliti Linux dalam APK Full Alpine.",
+        "Explorer mengurus fail workspace yang sama; Linux pula menjalankan arahan dan program. Ketersediaan runtime perlu disahkan pada peranti."
       ]
     },
     {
@@ -189,8 +189,8 @@
         "explorer linux"
       ],
       "facts": [
-        "Kod Aksara Explorer menyediakan navigasi workspace, operasi fail, pemindahan dokumen dan folder SAF, checksum serta ZIP berbatas.",
-        "Kehadiran kod bukan bukti bahawa setiap operasi lulus pada peranti."
+        "Aksara Explorer ialah pengurus fail native untuk workspace Aksara Linux. Ia menyediakan navigasi, carian, preview, copy, move, rename, delete, import/export melalui SAF, ZIP dan checksum.",
+        "Ia bukan terminal atau runtime Linux; operasi fail terhad kepada workspace dan dokumen yang dipilih pengguna."
       ]
     },
     {
@@ -217,6 +217,18 @@
       "facts": [
         "Kod Deep Research menyusun kajian berbilang sudut melalui backend, dengan sintesis, metadata sumber, stop, retry dan eksport Markdown.",
         "Sumber dan tahap bukti bergantung pada alat backend sebenar. Pautan dan domain berlainan bukan jaminan kebenaran."
+      ]
+    },
+    {
+      "id": "media",
+      "title": "Aksara Media Engine",
+      "aliases": [
+        "media engine",
+        "ffmpeg media"
+      ],
+      "facts": [
+        "Media Engine menggunakan FFmpeg dalam Alpine untuk ekstrak WAV dan klip MP4 daripada media dipilih pengguna, tanpa upload.",
+        "Codec, had input dan ketersediaan FFmpeg menentukan kejayaan operasi."
       ]
     }
   ]
