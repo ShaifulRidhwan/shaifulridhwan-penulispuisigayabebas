@@ -42,6 +42,11 @@ internal object AksaraTechRegistry {
     )
     // Each reference is relative to android-native/app/src/main/java/my/aksara/nativeapp.
     val modules = listOf(
+        AksaraTechModule("intelligence-v8", SYSTEM, "Aksara Intelligence V8", "Shared project registry · Temporal Engine",
+            "Fakta projek yang sama digunakan pada soalan modul native dan backend. Jawapan fakta mudah boleh menggunakan APK tanpa model awan.",
+            listOf("User intent", "Known project facts", "Local answer or backend", "Provider metadata"),
+            listOf("feature/chat/AksaraIntelligenceV8.kt", "feature/chat/ChatViewModel.kt"),
+            "Registri ialah fakta reka bentuk, bukan status runtime. Backend versi baharu perlu dideploy."),
         AksaraTechModule("context", SYSTEM, "Context & Session Pipeline", "Request-local context",
             "Penyediaan konteks menggabungkan sejarah dan maklumat relevan sebelum request.",
             listOf("Input pengguna", "Session & context", "Backend request", "Respons"),
@@ -181,6 +186,10 @@ internal object AksaraTechRegistry {
                     AksaraButton(if(showPerformance)"Tutup Prestasi A.I." else "Prestasi A.I.",
                         {showPerformance=!showPerformance},Modifier.fillMaxWidth(),height=37.dp,size=11f)
                     if(showPerformance) MetricsContent(state,onRefresh)
+                    AdvancedHeading("Research & Evidence")
+                    AdvancedFact("Alat terakhir",state.lastToolsUsed.joinToString().ifBlank{"Tidak dilaporkan"})
+                    AdvancedFact("Status research",state.lastResearchStatus.ifBlank{"Tidak dilaporkan"})
+                    AdvancedFact("Evidence",state.lastEvidenceLevel)
                     AdvancedHeading("Permission Manager")
                     val micGranted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED
                     val bluetoothGranted = Build.VERSION.SDK_INT<Build.VERSION_CODES.S ||
