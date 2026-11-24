@@ -33,7 +33,7 @@ internal object AksaraIntelligenceV8 {
             val name=LocalJourneyMatcher.normalize(entry.title)
             val short=when(entry.id){"monitor"->"system monitor";"research"->"deep research";"media"->"media engine";"explorer"->"aksara explorer";"linux"->"aksara linux";else->name}
             (" "+q+" ").contains(" "+name+" ")||(" "+q+" ").contains(" "+short+" ")
-        }
+        }.sortedBy{entry->val full=q.indexOf(LocalJourneyMatcher.normalize(entry.title));if(full>=0)full else q.indexOf(LocalJourneyMatcher.normalize(entry.title.removePrefix("Aksara ")))}
     }
     fun answer(question:String,raw:String):String?{
         val q=question.trim()
@@ -54,6 +54,23 @@ internal object AksaraIntelligenceV8 {
         if(rest.split(Regex("\\s+")).any{it.isNotBlank()&&it !in allowed})return null
         val intro=if(compare)"Bezanya terletak pada peranan masing-masing dalam ekosistem Aksara Android.\n\n" else ""
         return intro+hits.joinToString("\n\n"){e->"**"+e.title+"**\n"+e.facts.joinToString(" ")}+"\n\nMaklumat ini daripada registri projek dalam APK, bukan ukuran status langsung. ⚙️📚"
+    }
+    fun followUp(question:String,priorQuestion:String,raw:String):String?{
+        val q=LocalJourneyMatcher.normalize(question)
+        val m=Regex("^(?:(?:jelaskan|terangkan|hurai|huraikan) )?(?:yang |pilihan |nombor )?(pertama|kedua|ketiga|1|2|3)(?: tadi| tu| itu)?$").matchEntire(q)?:return null
+        if(answer(priorQuestion,raw)==null)return null
+        val index=when(m.groupValues[1]){"pertama","1"->0;"kedua","2"->1;else->2}
+        val entry=matching(priorQuestion,raw).getOrNull(index)?:return null
+        return "**"+entry.title+"**\n"+entry.facts.joinToString("\n\n")+"\n\nFakta daripada registri projek APK. ⚙️📚"
+    }
+    fun clockAnswer(question:String,now:ZonedDateTime=ZonedDateTime.now(ZoneId.of("Asia/Kuala_Lumpur"))):String?{
+        val q=question.lowercase().trim().trimEnd('?','!','.')
+        val date=now.withZoneSameInstant(ZoneId.of("Asia/Kuala_Lumpur"))
+        val ms=Locale.forLanguageTag("ms-MY")
+        val isDate=Regex("^(?:apa tarikh hari (?:ini|ni)|tarikh hari (?:ini|ni)|hari (?:ini|ni) (?:hari|tarikh) apa|hari apa sekarang|sekarang hari apa|what is today's date)$").matches(q)
+        val isTime=Regex("^(?:pukul berapa sekarang|jam berapa sekarang|sekarang pukul berapa|sekarang jam berapa|what time is it)$").matches(q)
+        if(!isDate&&!isTime)return null
+        return if(isDate)"Hari ini "+date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM uuuu",ms))+" (waktu Malaysia). 📅🕒" else "Sekarang pukul "+date.format(DateTimeFormatter.ofPattern("HH:mm",ms))+" MYT (waktu Malaysia). 🕒📍"
     }
     fun clock(now:ZonedDateTime=ZonedDateTime.now(ZoneId.of("Asia/Kuala_Lumpur"))):String =
         now.withZoneSameInstant(ZoneId.of("Asia/Kuala_Lumpur")).format(DateTimeFormatter.ofPattern("d MMMM uuuu, HH:mm z",Locale.forLanguageTag("ms-MY")))
