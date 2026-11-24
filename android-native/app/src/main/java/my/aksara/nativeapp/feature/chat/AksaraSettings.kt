@@ -204,8 +204,8 @@ internal fun AksaraSettings(
                                 "Memori & Privasi" -> {
                                     val activity=context as? my.aksara.nativeapp.MainActivity
                                     val canEdit=state.loaded&&!state.busy
-                                    SettingsFact("Continuous Learning",if(state.memoryEnabled)"ON" else "OFF")
-                                    AksaraText("Memori relevan boleh dihantar kepada AI cloud.",size=10.5f,color=AksaraColors.muted)
+                                    SettingsFact("Continuous Learning",if(!state.loaded)"Memuatkan" else if(state.memoryEnabled)"ON" else "OFF")
+                                    AksaraText("Memori ON secara lalai untuk pemasangan baharu. Nota relevan boleh dihantar kepada Gemini; pilihan OFF kekal dihormati.",size=10.5f,color=AksaraColors.muted)
                                     AksaraButton(if(state.memoryEnabled)"Matikan memori" else "Aktifkan memori",{
                                         onMemory(!state.memoryEnabled,state.memoryNotes)
                                     },Modifier.fillMaxWidth(),height=38.dp,size=11f,enabled=canEdit)
