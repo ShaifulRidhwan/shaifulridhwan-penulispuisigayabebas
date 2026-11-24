@@ -1,6 +1,10 @@
 package my.aksara.nativeapp
 
 import android.os.Bundle
+import android.content.Intent
+import kotlinx.coroutines.flow.MutableStateFlow
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.os.Build
 import android.view.animation.DecelerateInterpolator
 import android.animation.AnimatorSet
@@ -17,6 +21,12 @@ import androidx.core.view.WindowInsetsControllerCompat
 import my.aksara.nativeapp.feature.chat.AksaraApp
 
 class MainActivity : ComponentActivity() {
+    private val launchRequest = MutableStateFlow<NativeLaunch?>(null)
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        launchRequest.value=NativeEntry.parse(intent)
+    }
     private var perfStats: JankStats? = null
     // One-shot platform splash pulse; never hold the first application frame.
     private var startupPulse: AnimatorSet? = null
@@ -54,7 +64,12 @@ class MainActivity : ComponentActivity() {
             hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
-        setContent { AksaraApp() }
+        if(savedInstanceState==null) launchRequest.value=NativeEntry.parse(intent)
+        runCatching { NativeEntry.shortcuts(this) }
+        setContent {
+            val request by launchRequest.collectAsStateWithLifecycle()
+            AksaraApp(nativeRequest=request,onNativeConsumed={ id -> if(launchRequest.value?.id==id)launchRequest.value=null })
+        }
         // Debug-only, explicit opt-in. Never record personal content or location.
         if (BuildConfig.DEBUG && intent?.getBooleanExtra("aksara_perf_trace", false) == true) {
             perfStats = JankStats.createAndTrack(window) { frame ->
