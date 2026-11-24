@@ -10,4 +10,4 @@
 - Recovery: existing manual retry and bounded native provider routing.
 - Removed legacy reply repair and local public news fallback from native inference path.
 - Existing research reports show claim-link counts when received.
-Remaining: full document OCR and visual accuracy, independent evidence entailment/contradiction verification, persistent cross-session episodic retrieval, global orchestration and approved terminal action bridge. Existing 52-target audit remains the scope record. No claim of completed live QA. No Task Engine, Novel/Library or Alpine packaging changes.
+Remaining: full document OCR and visual accuracy, independent evidence entailment/contradiction verification, persistent cross-session episodic retrieval and approved terminal action bridge. Shared bounded inference lane now limits chat/research/summary requests to two at a time; no global task engine or event bus. Evidence links are displayed in live research reports; checkpoint persistence of new graph metadata not yet implemented. Existing 52-target audit remains the scope record. No claim of completed live QA. No Task Engine, Novel/Library or Alpine packaging changes.

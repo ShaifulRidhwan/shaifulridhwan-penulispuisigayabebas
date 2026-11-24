@@ -8,6 +8,8 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.emitAll
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -23,7 +25,7 @@ sealed interface ChatEvent {
         val model: String = "", val researchStatus: String = "", val toolsUsed: List<String> = emptyList(),
         val evidenceLevel: String = "no_external_evidence", val outputFormat: String = "",
         val thoughtLedger: List<ThoughtEntry> = emptyList(),
-        val reviewApplied: Boolean? = null, val nativeAudit: Map<String,String> = emptyMap()) : ChatEvent
+        val reviewApplied: Boolean? = null, val nativeAudit: Map<String,String> = emptyMap(), val evidenceLinks: List<NativeEvidenceLink> = emptyList()) : ChatEvent
 }
 class ApiFailure(val status: Int, message: String, val retryAfter: String? = null) : IOException(message)
 object Ndjson {
@@ -57,6 +59,7 @@ object Ndjson {
                         toolNames,urls.size),
                     outputFormat = item.optString("outputFormat").take(30),
                     nativeAudit = NativeResponseAudit.parse(item),
+                    evidenceLinks = NativeEvidenceLinks.parse(item),
                     reviewApplied = if(item.has("reviewApplied") && !item.isNull("reviewApplied"))
                         item.optBoolean("reviewApplied") else null,
                     thoughtLedger = (item.optJSONArray("thoughtLedger") ?: JSONArray()).let { ideas ->
@@ -93,7 +96,11 @@ class ChatApi(val origin: String, private val client: OkHttpClient = OkHttpClien
         if(nativeCore && BackendRoutes.resolve(path,true) in setOf(BackendRoutes.NATIVE_CHAT,BackendRoutes.NATIVE_STREAM) && data.optInt("nativeProtocol")!=1)
             throw IOException("Native Gateway protocol tidak sepadan. Web Brain tidak digunakan.")
     }
-    suspend fun post(path: String, payload: JSONObject): JSONObject = kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
+    suspend fun post(path: String, payload: JSONObject): JSONObject {
+        val scheduled=nativeCore&&BackendRoutes.resolve(path,true)==BackendRoutes.NATIVE_CHAT&&!payload.optBoolean("providerStatus")&&!payload.optBoolean("probe")
+        return if(scheduled)NativeInferenceScheduler.run{postRaw(path,payload)}else postRaw(path,payload)
+    }
+    private suspend fun postRaw(path: String, payload: JSONObject): JSONObject = kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
         val call=client.newCall(request(path,payload))
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object:Callback {
@@ -109,7 +116,10 @@ class ChatApi(val origin: String, private val client: OkHttpClient = OkHttpClien
             }
         })
     }
-    fun chat(payload: JSONObject): Flow<ChatEvent> = callbackFlow {
+    fun chat(payload: JSONObject): Flow<ChatEvent> = if(nativeCore)flow {
+        NativeInferenceScheduler.run { emitAll(chatUnscheduled(payload)) }
+    } else chatUnscheduled(payload)
+    private fun chatUnscheduled(payload: JSONObject): Flow<ChatEvent> = callbackFlow {
         // The call exists before the worker starts, so cancellation cannot race
         // with publishing its reference. The worker belongs to this flow's scope.
         val call = client.newCall(request(BackendRoutes.STREAM, payload))
@@ -120,7 +130,7 @@ class ChatApi(val origin: String, private val client: OkHttpClient = OkHttpClien
                 response.use { res ->
                     if (res.code in listOf(404, 405, 501)) {
                         // An explicit unsupported route can safely fall back before inference.
-                        val result = post(BackendRoutes.CHAT, payload)
+                        val result = postRaw(BackendRoutes.CHAT, payload)
                         send(Ndjson.parse(JSONObject(result.toString()).put("type","done").toString())!!)
                         close(); return@launchSafely
                     }

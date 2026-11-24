@@ -197,6 +197,10 @@ internal object AksaraTechRegistry {
                         AksaraButton(if(confirmQualityClear)"Sahkan padam penilaian" else "Padam penilaian",{if(confirmQualityClear){feedback.clear();ratings=emptyList();confirmQualityClear=false}else confirmQualityClear=true},Modifier.fillMaxWidth(),height=34.dp,enabled=ratings.isNotEmpty())
                     }
                     AdvancedHeading("Current Runtime Snapshot")
+                    if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED){
+                        val active by my.aksara.nativeapp.core.network.NativeInferenceScheduler.activeCount.collectAsState()
+                        AdvancedFact("Native inference lane","$active / 2 aktif")
+                    }
                     AdvancedFact("Context",state.summaryStatus)
                     AdvancedFact("Memori",if(state.memoryEnabled)"ON" else "OFF")
                     AdvancedFact("Nota tersimpan",state.memoryNotes.length.toString()+" aksara")

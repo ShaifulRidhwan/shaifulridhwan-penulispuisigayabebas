@@ -2,7 +2,7 @@
 /* Native analysis: deterministic, bounded request-local computations. No inference or storage. */
 const STOP=new Set("yang dan atau untuk dalam dengan pada dari kepada ini itu ialah adalah tidak boleh aku kau kerana sebagai juga akan suatu telah lebih mereka the and for with from that this are was were".split(" "));
 function terms(text){return new Set((String(text||"").toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)||[]).filter(x=>!STOP.has(x)).slice(0,1600));}
-const MOTIFS={cahaya:/\b(cahaya|sinar|mentari|terang|matahari)\b/giu,gelap:/\b(gelap|kelam|malam|bayang|suram)\b/giu,masa:/\b(masa|waktu|detik|semalam|esok|zaman)\b/giu,cinta:/\b(cinta|kasih|rindu|hati|sayang)\b/giu,akal:/\b(akal|logik|fikiran|fik ir|akal budi|fikir)\b/giu,iman:/\b(iman|tuhan|doa|percaya)\b/giu,kehilangan:/\b(hilang|kehilangan|pergi|sepi|sunyi)\b/giu};
+const MOTIFS={cahaya:/\b(cahaya|sinar|mentari|terang|matahari)\b/giu,gelap:/\b(gelap|kelam|malam|bayang|suram)\b/giu,masa:/\b(masa|waktu|detik|semalam|esok|zaman)\b/giu,cinta:/\b(cinta|kasih|rindu|hati|sayang)\b/giu,akal:/\b(akal|logik|fikiran|akal budi|fikir)\b/giu,iman:/\b(iman|tuhan|doa|percaya)\b/giu,kehilangan:/\b(hilang|kehilangan|pergi|sepi|sunyi)\b/giu};
 function literary(text){
  const s=String(text||"").slice(0,40000).trim();
  if(!s)return null;

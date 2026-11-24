@@ -780,6 +780,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         store.save(emptyList(),emptyList())
                         contextStore.save(SavedConversationContext(memoryEnabled=false))
                         pendingStore.save(emptyList())
+                        NativeQualityFeedback(getApplication<Application>()).clear()
                         savedContext=SavedConversationContext(memoryEnabled=false)
                         activeAttachment=null
                         mutable.update { current ->

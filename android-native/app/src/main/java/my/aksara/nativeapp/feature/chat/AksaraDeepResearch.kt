@@ -57,6 +57,10 @@ internal object DeepResearchEngine {
             append(" | Bukti backend: ").append(f.answer.evidenceLevel)
             append(" | Alat: ").append(f.answer.toolsUsed.joinToString().ifBlank{"Tiada dilaporkan"}).append("\n")
             f.answer.nativeAudit.filterKeys{it.startsWith("Claims ")}.forEach{(key,value)->append(key).append(": ").append(value).append("\n")}
+            if(f.answer.evidenceLinks.isNotEmpty()){
+                append("Pautan dakwaan → sumber (sitasi atau padanan kata, bukan bukti kebenaran):\n")
+                f.answer.evidenceLinks.take(12).forEach{link->append("- ").append(link.claim).append(" → ").append(link.sourceTitle).append(" (").append(link.relation).append(")\n")}
+            }
             f.answer.sources.distinctBy{it.second}.take(20).forEach { (title,url)->append("- ").append(title).append(": ").append(url).append("\n") }
             if(f.answer.sources.isEmpty())append("Tiada pautan sumber dilaporkan.\n")
             append("\n")

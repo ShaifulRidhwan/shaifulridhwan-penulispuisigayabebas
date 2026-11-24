@@ -105,8 +105,8 @@ function contextFor(r,research){
  const refs=ResearchV5.rank(r.publicQuery||r.q,research?.sources).map(x=>({title:boundedText(x.title,140),url:Evidence.safeUrl(x.url),extract:boundedText(x.extract,1200)})).filter(x=>x.url);
  const decisions=Analysis.decisionLedger(r.history);
  const docProfile=Analysis.document(r.q,r.doc);
- const literary=r.domain==="literature"&&r.doc?Analysis.literary(r.doc):null;
- const content=[Security.wrapUntrusted("NATIVE_DECISIONS",JSON.stringify(decisions),1800),Security.wrapUntrusted("DOCUMENT_OFFSETS",JSON.stringify(docProfile),1500),literary?Security.wrapUntrusted("LITERARY_PROFILE",JSON.stringify(literary),1500):"",Security.wrapUntrusted("NATIVE_MEMORY",r.notes),Security.wrapUntrusted("NATIVE_SUMMARY",r.summary,4000),Security.wrapUntrusted("NATIVE_IDEAS",r.ideas.join("\n"),1500),Security.wrapUntrusted("DOCUMENT",r.doc,40000),Security.wrapUntrusted("PUBLIC_REFERENCES",JSON.stringify(refs),10000)].filter(Boolean).join("\n");
+ const literary=r.domain==="literature"?(r.doc?Analysis.literary(r.doc):null):null;
+ const content=[decisions.length?Security.wrapUntrusted("NATIVE_DECISIONS",JSON.stringify(decisions),1800):"",docProfile.characters?Security.wrapUntrusted("DOCUMENT_OFFSETS",JSON.stringify(docProfile),1500):"",literary?Security.wrapUntrusted("LITERARY_PROFILE",JSON.stringify(literary),1500):"",Security.wrapUntrusted("NATIVE_MEMORY",r.notes),Security.wrapUntrusted("NATIVE_SUMMARY",r.summary,4000),Security.wrapUntrusted("NATIVE_IDEAS",r.ideas.join("\n"),1500),Security.wrapUntrusted("DOCUMENT",r.doc,40000),Security.wrapUntrusted("PUBLIC_REFERENCES",JSON.stringify(refs),10000)].filter(Boolean).join("\n");
  return {question:r.q+content,refs,docProfile,literary,decisionCount:decisions.length};
 }
 function providerWindow(remaining,pending){
