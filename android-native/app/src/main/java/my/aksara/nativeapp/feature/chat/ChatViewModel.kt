@@ -294,7 +294,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 val localAnswer=if(effective==null&&documentText.isBlank())withContext(Dispatchers.IO){
                     runCatching{
                         val facts=getApplication<Application>().assets.open("aksara_local_knowledge_v2.json").bufferedReader().use{it.readText()}
-                        AksaraIntelligenceV8.answer(question,facts)
+                        val priorAnswer=previous.lastOrNull()
+                        val priorQuestion=previous.lastOrNull{it.role=="user"}?.text.orEmpty()
+                        AksaraIntelligenceV8.clockAnswer(question)?:AksaraIntelligenceV8.answer(question,facts)?:
+                            if(priorAnswer?.model=="project-registry-v8")AksaraIntelligenceV8.followUp(question,priorQuestion,facts)else null
                     }.getOrNull()
                 }else null
                 if(localAnswer!=null){
