@@ -24,7 +24,7 @@ internal val SettingsCategoryIcons = mapOf(
     "Chat & Lampiran" to "chat",
     "Voice & Audio" to "voice",
     "Memori & Privasi" to "shield",
-    "Tools & Research" to "research"
+    "Tentang Aksara" to "home"
 )
 
 /** P3 + P4 user-facing settings. Controls here are wired to real storage/backend metadata. */
@@ -50,7 +50,6 @@ internal fun AksaraSettings(
     var expanded by rememberSaveable { mutableStateOf("") }
     var advancedPage by rememberSaveable { mutableStateOf(false) }
     var privacyPage by rememberSaveable { mutableStateOf(false) }
-    var nativePanel by rememberSaveable { mutableStateOf("") }
     var confirmErase by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
     var notes by remember(state.memoryNotes) { mutableStateOf(state.memoryNotes) }
@@ -59,21 +58,27 @@ internal fun AksaraSettings(
     var captions by rememberSaveable { mutableStateOf(preferences.getBoolean("captions_visible",true)) }
     var pushToTalk by rememberSaveable { mutableStateOf(preferences.getBoolean("push_to_talk",false)) }
     val tabs=listOf(
-        Triple("Kecerdasan & Model","Auto-routing, Thinking, verifikasi dan penggunaan model",SettingsCategoryIcons.getValue("Kecerdasan & Model")),
-        Triple("Chat & Lampiran","Konteks, fail, sejarah dan paparan jawapan",SettingsCategoryIcons.getValue("Chat & Lampiran")),
-        Triple("Voice & Audio","Mikrofon, output, bahasa dan pemulihan sesi",SettingsCategoryIcons.getValue("Voice & Audio")),
-        Triple("Memori & Privasi","Kawalan data peribadi dan penyimpanan",SettingsCategoryIcons.getValue("Memori & Privasi")),
-        Triple("Tools & Research","Kebenaran alat dan penggunaan sumber",SettingsCategoryIcons.getValue("Tools & Research"))
+        Triple("Kecerdasan & Model","Thinking dan model",SettingsCategoryIcons.getValue("Kecerdasan & Model")),
+        Triple("Chat & Lampiran","Sesi, lampiran dan draf",SettingsCategoryIcons.getValue("Chat & Lampiran")),
+        Triple("Voice & Audio","Bahasa dan peranti audio",SettingsCategoryIcons.getValue("Voice & Audio")),
+        Triple("Memori & Privasi","Memori, kunci dan data",SettingsCategoryIcons.getValue("Memori & Privasi")),
+        Triple("Tentang Aksara","Versi, identiti dan maklumat sistem",SettingsCategoryIcons.getValue("Tentang Aksara"))
     )
 
+    fun back(){when{privacyPage->privacyPage=false;advancedPage->advancedPage=false;expanded.isNotBlank()->expanded="";else->onClose()}}
+    androidx.activity.compose.BackHandler(expanded.isNotBlank()||advancedPage||privacyPage){back()}
     AksaraGlassModal(onClose = onClose,
         preferredHeight = if(expanded.isBlank() && !advancedPage && !privacyPage) 535.dp else 665.dp) {
         Column(Modifier.fillMaxSize().padding(16.dp)) {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    if(expanded.isNotBlank()||advancedPage||privacyPage){
+                        AksaraButton("‹",{back()},Modifier.width(40.dp),height=40.dp,size=22f)
+                        Spacer(Modifier.width(9.dp))
+                    }
                     Column(Modifier.weight(1f)){
-                        AksaraText("Settings",size=16f,weight=700,
+                        AksaraText(if(privacyPage)"Privasi & Data" else if(advancedPage)"Advanced Settings" else expanded.ifBlank{"Settings"},size=16f,weight=700,
                             family=AksaraTypography.heading)
-                        AksaraText(if(privacyPage)"Ketelusan data dan kawalan pengguna" else if(advancedPage)"Di Sebalik Aksara · Technical Architecture" else "Kawalan aplikasi dan diagnostik",size=10f,color=AksaraColors.muted)
+                        AksaraText(if(privacyPage)"Ketelusan data dan kawalan pengguna" else if(advancedPage)"Di Sebalik Aksara · Technical Architecture" else if(expanded.isNotBlank())"Tetapan aplikasi" else "Di Sebalik Aksara",size=10f,color=AksaraColors.muted)
                     }
                     AksaraButton("×",onClose,Modifier.width(44.dp),height=44.dp,size=20f,radius=13.dp)
                 }
@@ -89,13 +94,15 @@ internal fun AksaraSettings(
                         AksaraPrivacyDataControl(onBack={privacyPage=false},onExport=onExport,onErase=onErase)
                     } else if(advancedPage) {
                         AksaraAdvancedSettings(state,onBack={advancedPage=false},onRefresh=onRefresh)
-                    } else {
+                    } else if(expanded.isBlank()) {
                         SettingsGroup("Advanced Settings",
-                            "Di Sebalik Aksara · System Architecture, Capabilities & Runtime",
+                            "Architecture · Capabilities · Runtime",
                             "settings",false,{expanded="";advancedPage=true}) {}
                         tabs.forEach { (name,description,icon) ->
-                        SettingsGroup(name,description,icon,expanded==name,{expanded=if(expanded==name)"" else name}) {
-                            when(name) {
+                            SettingsGroup(name,description,icon,false,{expanded=name}) {}
+                        }
+                    } else {
+                        when(expanded) {
                                 "Kecerdasan & Model" -> {
                                     SettingsLabel("Mod Thinking")
                                     Row(horizontalArrangement=Arrangement.spacedBy(7.dp)) {
@@ -277,34 +284,17 @@ internal fun AksaraSettings(
                                         }
                                     }
                                 }
-                                "Tools & Research" -> {
-                                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                                        AksaraButton("Explorer",{nativePanel=if(nativePanel=="explorer")"" else "explorer"},Modifier.weight(1f),height=36.dp,size=10f)
-                                        AksaraButton("System Monitor",{nativePanel=if(nativePanel=="monitor")"" else "monitor"},Modifier.weight(1f),height=36.dp,size=10f)
-                                    }
-                                    AksaraButton("Deep Research",{nativePanel=if(nativePanel=="research")"" else "research"},Modifier.fillMaxWidth(),height=36.dp,size=10f)
-                                    AksaraButton("Media Engine",{nativePanel=if(nativePanel=="media")"" else "media"},Modifier.fillMaxWidth(),height=36.dp,size=10f)
-                                    if(nativePanel=="media") AksaraMediaPanel()
-                                    if(nativePanel=="research") AksaraDeepResearch()
-                                    if(nativePanel=="explorer") AksaraExplorer()
-                                    if(nativePanel=="monitor") AksaraSystemMonitor(state)
-                                    Spacer(Modifier.height(10.dp))
-                                    AksaraText("Tool Executor, Research Workflow, Answer Verifier dan pertukaran model dikendalikan backend Netlify. Aplikasi hanya menunjukkan metadata alat yang benar-benar dilaporkan.",
-                                        size=10.5f,line=16f,color=AksaraColors.muted)
-                                    Spacer(Modifier.height(8.dp))
-                                    SettingsFact("Alat pada jawapan terkini",
-                                        state.lastToolsUsed.take(7).joinToString().ifBlank{"Tidak dilaporkan"})
-                                    SettingsFact("Status kajian",state.lastResearchStatus.ifBlank{"Tidak dilaporkan"})
-                                    SettingsFact("Bukti",state.lastEvidenceLevel)
-                                    Spacer(Modifier.height(9.dp))
-                                    AksaraText("Kebenaran: lampiran hanya dihantar selepas pilihan fail dan tindakan Hantar. Eksport, import dan padam memerlukan tindakan pengguna. Tiada alat Android untuk mengubah fail/sistem secara senyap.",
-                                        size=10f,line=15f,color=AksaraColors.muted)
-                                    Spacer(Modifier.height(7.dp))
-                                    AksaraButton("Semak status alat backend",onRefresh,
-                                        Modifier.fillMaxWidth(),height=36.dp,size=10f)
+                                "Tentang Aksara" -> {
+                                    AksaraText("AKSARA A.I.",size=20f,weight=700,color=AksaraColors.gold,family=AksaraTypography.heading)
+                                    AksaraText("oleh Shaiful Ridhwan",size=12f,color=AksaraColors.muted)
+                                    Spacer(Modifier.height(12.dp))
+                                    SettingsFact("Versi APK",my.aksara.nativeapp.BuildConfig.VERSION_NAME)
+                                    SettingsFact("Intelligence","V8 · Project Registry")
+                                    SettingsFact("Platform","Android Native · Netlify · Alpine")
+                                    SettingsFact("Backend",my.aksara.nativeapp.BuildConfig.API_ORIGIN)
+                                    AksaraText("Status model dan alat sebenar boleh disemak di Advanced Settings. Explorer, Monitor, Deep Research dan Media Engine berada dalam Aksara Hub.",size=11f,line=17f,color=AksaraColors.muted)
+                                    AksaraButton("Advanced Settings",{expanded="";advancedPage=true},Modifier.fillMaxWidth(),height=39.dp)
                                 }
-                            }
-                        }
                         }
                     }
                     if(notice.isNotBlank()) {
