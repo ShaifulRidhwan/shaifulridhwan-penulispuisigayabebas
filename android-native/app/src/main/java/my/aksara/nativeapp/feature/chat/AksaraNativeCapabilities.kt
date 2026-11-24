@@ -299,7 +299,7 @@ internal object AksaraRuntimeSampler {
     }
 }
 @Composable
-internal fun AksaraSystemMonitorInitial() {
+internal fun AksaraSystemMonitorInitial(state:ChatState) {
     val context=LocalContext.current.applicationContext
     var current by remember { mutableStateOf<AksaraRuntimeSampler.Sample?>(null) }
     var cpu by remember { mutableStateOf<Double?>(null) }
@@ -335,5 +335,16 @@ internal fun AksaraSystemMonitorInitial() {
                 AksaraText(value,size=11f,line=15f)
             }
     }
-    AksaraText("Tidak termasuk CPU seluruh telefon atau proses guest Linux. Tiada pengukuran palsu.",size=10f,color=AksaraColors.muted)
+    val sessions by my.aksara.nativeapp.core.linux.LinuxMonitorSnapshot.sessions.collectAsState()
+    AksaraText("Linux PTY · sesi milik aplikasi",size=12f,weight=650,color=AksaraColors.gold)
+    if(sessions.isEmpty())AksaraText("Tiada sesi didaftarkan; Monitor tidak memulakan Linux.",size=10f,color=AksaraColors.muted)
+    sessions.forEach{AksaraText(it,size=11f,line=15f)}
+    AksaraText("A.I. & diagnostik",size=12f,weight=650,color=AksaraColors.gold)
+    AksaraText("Backend health RTT: "+(state.healthRoundTripMs?.let{"$it ms"}?:"Tidak diukur"),size=11f)
+    AksaraText("Respons terakhir: "+(state.lastProvider.ifBlank{"Tidak dilaporkan"})+" · "+(state.lastModel.ifBlank{"Model tidak dilaporkan"}),size=11f)
+    AksaraText("Masa inferens (RTT): "+(state.lastRequestMs?.let{"$it ms"}?:"Tidak diukur")+" · token pertama: "+(state.lastFirstTokenMs?.let{"$it ms"}?:"Tidak diukur"),size=11f)
+    AksaraText("Permintaan sesi proses: "+state.completedRequests+" selesai / "+state.failedRequests+" gagal",size=11f)
+    val frames=my.aksara.nativeapp.AksaraPerfFrames.snapshot()
+    AksaraText(if(frames.first>0)"Debug frames: "+frames.first+" · jank "+frames.second+" · max "+(frames.third/1_000_000L)+" ms" else "JankStats: tiada trace debug diaktifkan.",size=11f)
+    AksaraText("CPU hanya proses Aksara. Senarai PTY bukan senarai semua proses guest/telefon. RTT termasuk rangkaian, bukan latency model tulen.",size=10f,color=AksaraColors.muted)
 }
