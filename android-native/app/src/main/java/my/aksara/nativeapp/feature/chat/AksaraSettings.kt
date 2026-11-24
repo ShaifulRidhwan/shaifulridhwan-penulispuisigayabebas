@@ -277,6 +277,8 @@ internal fun AksaraSettings(
                                         AksaraButton("Explorer",{nativePanel=if(nativePanel=="explorer")"" else "explorer"},Modifier.weight(1f),height=36.dp,size=10f)
                                         AksaraButton("System Monitor",{nativePanel=if(nativePanel=="monitor")"" else "monitor"},Modifier.weight(1f),height=36.dp,size=10f)
                                     }
+                                    AksaraButton("Deep Research",{nativePanel=if(nativePanel=="research")"" else "research"},Modifier.fillMaxWidth(),height=36.dp,size=10f)
+                                    if(nativePanel=="research") AksaraDeepResearch()
                                     if(nativePanel=="explorer") AksaraExplorerInitial()
                                     if(nativePanel=="monitor") AksaraSystemMonitorInitial()
                                     Spacer(Modifier.height(10.dp))
