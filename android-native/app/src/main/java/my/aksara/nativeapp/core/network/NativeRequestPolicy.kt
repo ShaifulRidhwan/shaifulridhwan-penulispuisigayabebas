@@ -44,7 +44,7 @@ internal object NativeRequestPolicy {
         }
         val depth=NativeCognitivePlan.depth(q,out.optJSONArray("history"))
         val skills=if(purpose=="chat")NativeCognitivePlan.skills(q,task,out.optString("documentText").isNotBlank()||(out.optJSONArray("fileUploads")?.length()?:0)>0,(out.optJSONArray("media")?.length()?:0)>0)else emptyList()
-        val effort=if(purpose=="chat"&&depth=="deep")"high" else if(task in setOf("research","technical","critical") && (q.length>100||detail.containsMatchIn(q)||hypothesis.containsMatchIn(q)||out.optString("thoughtMode")=="gelap"))"high" else if(task in setOf("technical","critical","creative","research"))"medium" else "low"
+        val effort=if(purpose=="chat"&&depth=="deep"&&format=="default")"high" else if(task in setOf("research","technical","critical") && (q.length>100||detail.containsMatchIn(q)||hypothesis.containsMatchIn(q)||out.optString("thoughtMode")=="gelap"))"high" else if(task in setOf("technical","critical","creative","research"))"medium" else "low"
         val strategy=NativeCognitivePlan.plan(q,out.optJSONArray("history"),effort)
         val history=out.optJSONArray("history")
         val protectedContext=privateWords.containsMatchIn(q)||out.optString("memoryNotes").isNotBlank()||

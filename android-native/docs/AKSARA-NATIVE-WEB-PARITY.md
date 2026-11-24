@@ -1,17 +1,13 @@
-# Native parity audit — web main c5bbb673
-Independent implementation; no Web Brain imports. Scope: intelligence, provider and identity features, not copying web UI or unrelated tools.
-| Web capability | Android Native status |
-|---|---|
-| Identity/personality | V2 native local identity + native inference prompt |
-| Thinking V3/V4 | Native intent, depth, format, effort and critical guidance; no exact parity guarantee |
-| Context manager / consistency V6 | Native retrieval, corrections, summary, bounded context; decision ledger remains partial |
-| Skills V1 | Six independent request playbooks, up to two selected; not executable tools |
-| Knowledge Engine | Local project facts and optional semantic topic retrieval; document excerpt retrieval not equivalent |
-| Intelligence V5 | Domain, context, reasoning, evidence and literary guidance; no standalone motif analyzer yet |
-| Prompt optimizer | Bounded native system and structured fields; no equivalent optimizer diagnostics |
-| Quality Evidence V6 | Observed runtime + format audit and citation alignment; no human-reviewed model grade registry |
-| Recovery V6 | Native manual recovery and cooldown; no automatic retry of partial streams |
-| Model registry | Native runtime registry and free OpenRouter catalogue; live provider validation pending |
-| Research workflow | Shared infrastructure adapter, native policy and synthesis; claim-level evidence graph still pending |
-| Document intelligence | Existing media/file paths; OCR and accuracy parity not guaranteed |
-No Task Engine, Novel/Library, production web or Alpine packaging changes.
+# Native parity audit — V5.4 revision 2
+- Identity: independent Native identity and gateway prompt.
+- Thinking and skills: independent depth, format, six bounded playbooks.
+- Context: bounded selection and current-session decision ledger, newest category wins.
+- Literary analysis: deterministic line, stanza and motif counts for supplied document text; no interpretation score.
+- Document intelligence: character-offset relevant sections; full supplied text retained within existing 40k gateway cap; OCR/page extraction not newly implemented.
+- Evidence graph: source/claim nodes and citation or lexical links for public research only; not entailment or independent fact checking.
+- Prompt optimization: exact duplicate section removal and actual section/character diagnostics.
+- Quality: explicit local owner feedback per completed provider/model/task request, capped at 200, not automatically used for routing. No actual owner samples yet.
+- Recovery: existing manual retry and bounded native provider routing.
+- Removed legacy reply repair and local public news fallback from native inference path.
+- Existing research reports show claim-link counts when received.
+Remaining: full document OCR and visual accuracy, independent evidence entailment/contradiction verification, persistent cross-session episodic retrieval, global orchestration and approved terminal action bridge. Existing 52-target audit remains the scope record. No claim of completed live QA. No Task Engine, Novel/Library or Alpine packaging changes.

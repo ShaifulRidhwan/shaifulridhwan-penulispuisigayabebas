@@ -26,7 +26,7 @@ internal object DeepResearchEngine {
         var done:ChatEvent.Done?=null
         api.chat(payload).collect { if(it is ChatEvent.Done) done=it }
         val result=checkNotNull(done){"Backend tidak memberikan laporan lengkap."}
-        return result.copy(reply=AksaraIntelligenceV8.repairLegacyGuard(result.reply,result.sources))
+        return if(BuildConfig.NATIVE_CORE_ENABLED)result else result.copy(reply=AksaraIntelligenceV8.repairLegacyGuard(result.reply,result.sources))
     }
     fun prompt(topic:String,angle:String)=
         "Cari web dan buat penyelidikan bagi topik berikut: "+topic.take(1800)+". Fokus: "+angle+
@@ -56,6 +56,7 @@ internal object DeepResearchEngine {
             append(" | Model: ").append(f.answer.model.ifBlank{"Tidak dilaporkan"})
             append(" | Bukti backend: ").append(f.answer.evidenceLevel)
             append(" | Alat: ").append(f.answer.toolsUsed.joinToString().ifBlank{"Tiada dilaporkan"}).append("\n")
+            f.answer.nativeAudit.filterKeys{it.startsWith("Claims ")}.forEach{(key,value)->append(key).append(": ").append(value).append("\n")}
             f.answer.sources.distinctBy{it.second}.take(20).forEach { (title,url)->append("- ").append(title).append(": ").append(url).append("\n") }
             if(f.answer.sources.isEmpty())append("Tiada pautan sumber dilaporkan.\n")
             append("\n")

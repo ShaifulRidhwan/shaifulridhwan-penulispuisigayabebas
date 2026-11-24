@@ -23,7 +23,7 @@ sealed interface ChatEvent {
         val model: String = "", val researchStatus: String = "", val toolsUsed: List<String> = emptyList(),
         val evidenceLevel: String = "no_external_evidence", val outputFormat: String = "",
         val thoughtLedger: List<ThoughtEntry> = emptyList(),
-        val reviewApplied: Boolean? = null) : ChatEvent
+        val reviewApplied: Boolean? = null, val nativeAudit: Map<String,String> = emptyMap()) : ChatEvent
 }
 class ApiFailure(val status: Int, message: String, val retryAfter: String? = null) : IOException(message)
 object Ndjson {
@@ -56,6 +56,7 @@ object Ndjson {
                         item.optJSONObject("evidenceProfile")?.optString("level").orEmpty(),
                         toolNames,urls.size),
                     outputFormat = item.optString("outputFormat").take(30),
+                    nativeAudit = NativeResponseAudit.parse(item),
                     reviewApplied = if(item.has("reviewApplied") && !item.isNull("reviewApplied"))
                         item.optBoolean("reviewApplied") else null,
                     thoughtLedger = (item.optJSONArray("thoughtLedger") ?: JSONArray()).let { ideas ->

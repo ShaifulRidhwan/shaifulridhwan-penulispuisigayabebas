@@ -450,7 +450,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     payload.put("contextFallback",getApplication<Application>().getSharedPreferences("aksara_native_routing",android.content.Context.MODE_PRIVATE).getBoolean("context_fallback",true))
                     completed.lastOrNull{it.role=="assistant"&&!it.incomplete}?.provider?.let{payload.put("preferredProvider",it)}
                     val plan=NativeRequestPolicy.prepare(payload).getJSONObject("nativePlan")
-                    mutable.update{it.copy(nativeTrace=NativeRequestTrace.from(plan,payload))}
+                    mutable.update{it.copy(nativeTrace=NativeRequestTrace.from(plan,payload).copy(requestId=requestId))}
                 }
                 // Share only ~1 km rounded coordinates when Android location
                 // permission is already granted. Never request permission from chat,
@@ -491,7 +491,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 var sawFirstDelta = false
                 var finishedEvent:ChatEvent.Done?=null
-                val newsFallbackEligible=effective==null&&documentText.isBlank()&&AksaraPublicNews.eligible(question)
+                val newsFallbackEligible=!BuildConfig.NATIVE_CORE_ENABLED&&effective==null&&documentText.isBlank()&&AksaraPublicNews.eligible(question)
                 val news=if(newsFallbackEligible)AksaraPublicNews.fetch()else null
                 val events=if(news!=null)kotlinx.coroutines.flow.flowOf<ChatEvent>(news)else api.chat(payload)
                 withTimeout(120_000L){ events.collect { event ->
@@ -513,7 +513,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     mutable.update { value -> value.copy(messages = value.messages.map { m ->
                         if (m.id != assistant.id) m else when (event) {
                             is ChatEvent.Delta -> m.copy(text = m.text + event.text)
-                            is ChatEvent.Done -> m.copy(text = AksaraIntelligenceV8.repairLegacyGuard(event.reply,event.sources) +
+                            is ChatEvent.Done -> m.copy(text = (if(BuildConfig.NATIVE_CORE_ENABLED)event.reply else AksaraIntelligenceV8.repairLegacyGuard(event.reply,event.sources)) +
                                 my.aksara.nativeapp.core.network.EvidenceIntegrity.formatSources(
                                     event.sources,event.evidenceLevel),
                                 incomplete = false, provider = ProviderIdentity.normalize(event.provider),
@@ -525,7 +525,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }, providers = if(event is ChatEvent.Done && event.provider in setOf("gemini","groq","workers_ai","openrouter")) value.providers.map { (id,status) -> id to if(id==event.provider) "online" else status } else value.providers,
                         providerHealth = if(event is ChatEvent.Done && event.provider in setOf("gemini","groq","workers_ai","openrouter")) value.providerHealth?.let { snapshot -> snapshot.copy(providers=snapshot.providers.map { row -> if(row.id==event.provider) row.copy(status="online",model=event.model.ifBlank{row.model},reason="Inferens berjaya pada sesi ini") else row }) } else value.providerHealth,
-                        nativeTrace = if(event is ChatEvent.Done) value.nativeTrace?.copy(outcome="done",provider=event.provider,model=event.model,latencyMs=android.os.SystemClock.elapsedRealtime()-inferenceStarted) else value.nativeTrace,
+                        nativeTrace = if(event is ChatEvent.Done) value.nativeTrace?.copy(outcome="done",provider=event.provider,model=event.model,audit=event.nativeAudit,latencyMs=android.os.SystemClock.elapsedRealtime()-inferenceStarted) else value.nativeTrace,
                         lastProvider = if(event is ChatEvent.Done) event.provider else value.lastProvider,
                         lastModel = if(event is ChatEvent.Done) event.model else value.lastModel,
                         lastResearchStatus = if(event is ChatEvent.Done) event.researchStatus else value.lastResearchStatus,

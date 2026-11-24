@@ -178,6 +178,24 @@ internal object AksaraTechRegistry {
                         ?.takeIf { it in 0..100 }?.let { it.toString()+"%" } ?: "Tidak tersedia"
                     AdvancedHeading("Native Intelligence Inspector")
                     state.nativeTrace?.let{trace->trace.rows().forEach{(key,value)->AdvancedFact(key,value)}} ?: AksaraText("Belum ada request Native dalam sesi ini.",size=10f,color=AksaraColors.muted)
+                    if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED){
+                        AdvancedHeading("Owner Quality Review")
+                        val feedback=remember(context){NativeQualityFeedback(context)}
+                        var ratings by remember{mutableStateOf(feedback.rows())}
+                        val last=state.nativeTrace
+                        val eligible=last!=null&&last.outcome=="done"&&last.provider in setOf("gemini","groq","workers_ai","openrouter")&&last.requestId.isNotBlank()
+                        if(last!=null&&eligible){
+                            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                                AksaraButton("Jawapan baik",{ratings=feedback.record(last,true)},Modifier.weight(1f),height=35.dp)
+                                AksaraButton("Perlu baiki",{ratings=feedback.record(last,false)},Modifier.weight(1f),height=35.dp)
+                            }
+                            ratings.firstOrNull{it.id==last.requestId}?.let{AdvancedFact("Undian terakhir",if(it.good)"Baik" else "Perlu baiki")}
+                        }
+                        ratings.groupBy{Triple(it.provider,it.model,it.task)}.entries.toList().takeLast(10).forEach{(key,samples)->AdvancedFact("${key.first} · ${key.second} · ${key.third}","${samples.count{it.good}}/${samples.size} baik"+if(samples.size<10)" · sampel kecil" else "")}
+                        AksaraText("Undian pemilik, bukan skor ketepatan. Maksimum 200 rekod metadata setempat; tiada teks dan tiada perubahan routing automatik.",size=10f,line=15f,color=AksaraColors.muted)
+                        var confirmQualityClear by remember{mutableStateOf(false)}
+                        AksaraButton(if(confirmQualityClear)"Sahkan padam penilaian" else "Padam penilaian",{if(confirmQualityClear){feedback.clear();ratings=emptyList();confirmQualityClear=false}else confirmQualityClear=true},Modifier.fillMaxWidth(),height=34.dp,enabled=ratings.isNotEmpty())
+                    }
                     AdvancedHeading("Current Runtime Snapshot")
                     AdvancedFact("Context",state.summaryStatus)
                     AdvancedFact("Memori",if(state.memoryEnabled)"ON" else "OFF")

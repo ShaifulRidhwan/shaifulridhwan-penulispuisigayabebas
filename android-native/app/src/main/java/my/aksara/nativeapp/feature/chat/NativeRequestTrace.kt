@@ -5,12 +5,12 @@ import org.json.JSONObject
 /** Volatile request metadata only. Never store prompts, notes, files, URLs or credentials. */
 data class NativeRequestTrace(val task:String,val effort:String,val domain:String,val format:String,val reasoning:String,
     val contextTurns:Int,val contextChars:Int,val privateContext:Boolean,val search:Boolean,val eligible:Int,
-    val depth:String="normal",val skills:List<String> = emptyList(),val outcome:String="pending",val provider:String="",val model:String="",val latencyMs:Long?=null,val http:Int?=null) {
+    val requestId:String="",val audit:Map<String,String> = emptyMap(),val depth:String="normal",val skills:List<String> = emptyList(),val outcome:String="pending",val provider:String="",val model:String="",val latencyMs:Long?=null,val http:Int?=null) {
     fun rows():List<Pair<String,String>> = listOf("Task" to task,"Effort" to effort,"Domain" to domain,"Format" to format,"Strategi" to reasoning,"Kedalaman" to depth,"Playbook" to skills.joinToString().ifBlank{"Tiada"},
         "Konteks" to "$contextTurns turn / $contextChars aksara","Privasi" to if(privateContext)"Terhad" else "Biasa",
         "Carian diminta" to search.toString(),"Provider layak" to eligible.toString(),"Outcome" to outcome,
         "Provider sebenar" to provider.ifBlank{"Belum dilaporkan"},"Model sebenar" to model.ifBlank{"Belum dilaporkan"},
-        "Latency" to (latencyMs?.let{"$it ms"}?:"—"),"HTTP" to (http?.toString()?:"—"))
+        "Latency" to (latencyMs?.let{"$it ms"}?:"—"),"HTTP" to (http?.toString()?:"—"))+audit.toList()
     companion object {
         fun from(plan:JSONObject,payload:JSONObject):NativeRequestTrace {
             val history=payload.optJSONArray("history")
