@@ -127,7 +127,7 @@ function blockedClassifierPrefix(text){
 function errorToCooldown(status){
  return status===429?60000:status>=500||status===408?20000:status===401||status===403||status===404?300000:15000;
 }
-async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,bufferedTimeoutMs=timeoutMs,deadline=Date.now()+15000,signal,onDelta,skip=[],only=null,reasoningLevel="medium",task="general",prefer="",reaction=false,firstResponseDeadline=deadline,systemPrefix="",mediaImages=[],cloudflareAI=null,webIntent=null,nativeTransport=false}){
+async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,bufferedTimeoutMs=timeoutMs,deadline=Date.now()+15000,signal,onDelta,skip=[],only=null,reasoningLevel="medium",task="general",prefer="",reaction=false,firstResponseDeadline=deadline,systemPrefix="",mediaImages=[],cloudflareAI=null,webIntent=null}){
  const images=Array.isArray(mediaImages)?mediaImages.slice(0,3).filter(x=>
    x&&["image/jpeg","image/png","image/webp"].includes(x.mimeType)&&
    typeof x.data==="string"&&x.data.length<=4800000&&/^[A-Za-z0-9+/]+={0,2}$/.test(x.data)):[];
@@ -136,7 +136,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
   ...images.map(x=>({type:"image_url",image_url:{url:"data:"+x.mimeType+";base64,"+x.data}}))
  ]:null;
  const messages=[
-  {role:"system",content:safeMessage(system)+(nativeTransport?"":"\nSANDARAN: Identiti kekal Aksara A.I., pembantu buatan Shaiful Ridhwan. Kekalkan Bahasa Melayu Malaysia santai dan kata ganti AKU, bukan SAYA. Ikut nada serta konteks terdahulu. Jawab dalam Melayu walaupun model asal dilatih untuk bahasa lain. Jangan hasilkan fakta atau sumber rekaan. Tiada alat carian web, pelaksanaan kod atau URL Context aktif pada laluan ini; imej hanya tersedia apabila benar-benar dilampirkan dan pengguna membenarkan sandaran imej. Puisi gaya bebas sudah wujud sebelum Shaiful; beliau tidak mencipta genre itu.")},
+  {role:"system",content:safeMessage(system)+"\nSANDARAN: Identiti kekal Aksara A.I., pembantu buatan Shaiful Ridhwan. Kekalkan Bahasa Melayu Malaysia santai dan kata ganti AKU, bukan SAYA. Ikut nada serta konteks terdahulu. Jawab dalam Melayu walaupun model asal dilatih untuk bahasa lain. Jangan hasilkan fakta atau sumber rekaan. Tiada alat carian web, pelaksanaan kod atau URL Context aktif pada laluan ini; imej hanya tersedia apabila benar-benar dilampirkan dan pengguna membenarkan sandaran imej. Puisi gaya bebas sudah wujud sebelum Shaiful; beliau tidak mencipta genre itu."},
   ...boundedHistory(history,images.length?18000:30000),
   {role:"user",content:imageContent||boundedText(question,30000)}
  ];
@@ -179,7 +179,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
     {role:"system",content:String(system).slice(prefix.length)+"\nSANDARAN TEKS: Tiada alat carian, URL atau pelaksanaan kod aktif. Jangan reka sumber atau mengaku alat yang tiada digunakan. Identiti kekal Aksara. Shaiful bukan pencipta genre puisi gaya bebas."},
     ...messages.slice(1)
    ]:messages;
-   if(!nativeTransport&&(provider.id==="openrouter"||provider.id==="workers_ai")){
+   if(provider.id==="openrouter"||provider.id==="workers_ai"){
     providerMessages=[{...providerMessages[0],content:providerMessages[0].content+freeQuality(task,reasoningLevel)},...providerMessages.slice(1)];
    }
    const builtTools=Capabilities.offered(provider.id,webIntent||{});
