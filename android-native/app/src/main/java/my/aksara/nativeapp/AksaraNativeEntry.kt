@@ -42,12 +42,12 @@ internal object NativeEntry {
     }
     fun shortcuts(context:Context){
         val manager=context.getSystemService(ShortcutManager::class.java)?:return
-        manager.dynamicShortcuts=listOf("chat" to "Chat Aksara","voice" to "Voice Live","linux" to "Aksara Linux","today" to "Aksara Today")
+        manager.setDynamicShortcuts(listOf("chat" to "Chat Aksara","voice" to "Voice Live","linux" to "Aksara Linux","today" to "Aksara Today")
             .take(manager.maxShortcutCountPerActivity).map{(target,label)->
                 ShortcutInfo.Builder(context,"aksara_"+target).setShortLabel(label)
                     .setIcon(Icon.createWithResource(context,R.drawable.aksara_icon_transparent))
                     .setIntent(intent(context,target)).build()
-            }
+            })
     }
 }
 
@@ -87,7 +87,7 @@ class AksaraTodayWidget:AppWidgetProvider(){
             val weatherAt=p.getLong("weatherAt",0L)
             val prayerAt=p.getLong("prayerAt",0L)
             val weather=if(weatherAt>0&&now>=weatherAt&&now-weatherAt<=30*60_000L&&my.aksara.nativeapp.feature.today.hasTodayLocationPermission(context))p.getString("weather","").orEmpty() else ""
-            val prayer=if(prayerAt>0&&now>=prayerAt&&now-prayerAt<=6*60*60_000L&&p.getString("date","")==LocalDate.now(malaysia).toString())p.getString("prayer","").orEmpty() else ""
+            val prayer=if((my.aksara.nativeapp.feature.today.hasTodayLocationPermission(context)||context.getSharedPreferences("aksara_today_prayer_zone",Context.MODE_PRIVATE).getString("manual_zone",null)!=null)&&prayerAt>0&&now>=prayerAt&&now-prayerAt<=6*60*60_000L&&p.getString("date","")==LocalDate.now(malaysia).toString())p.getString("prayer","").orEmpty() else ""
             return RemoteViews(context.packageName,R.layout.aksara_today_widget).apply{
                 setTextViewText(R.id.widget_weather,weather.ifBlank{"Cuaca · buka Today untuk kemas kini"})
                 setTextViewText(R.id.widget_prayer,prayer.ifBlank{"Waktu solat · buka Today"})
