@@ -28,6 +28,7 @@ test("gateway health does not use Web handler",async()=>{
  const data=JSON.parse(result.body);
  assert.equal(data.nativeProtocol,1);
  assert.equal(data.nativeCore,true);
+ assert.equal(data.nativePatch,"context-routing-v5.1");
  assert.equal(data.providers.length,4);
 });
 
