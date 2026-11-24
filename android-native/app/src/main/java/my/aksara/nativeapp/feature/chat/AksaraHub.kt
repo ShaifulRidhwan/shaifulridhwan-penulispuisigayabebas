@@ -19,26 +19,34 @@ private val tools=listOf(
     HubTool("System Monitor","Runtime & resources","network","monitor"),
     HubTool("Deep Research","Kajian & sumber","research","research"),
     HubTool("Media Engine","FFmpeg","video","media"),
-    HubTool("Aksara Linux","Alpine terminal","terminal","linux-page")
+    HubTool("Aksara Linux","Alpine terminal","terminal","linux-page"),
+    HubTool("Game","Chess & Cahaya vs Gelap","crossed-swords","game-hub")
 )
 @Composable
-internal fun AksaraHubUtilities(onNavigate:(String)->Unit){
-    AksaraText("UTILITI & KECERDASAN",size=10f,weight=650,color=AksaraColors.gold,tracking=1f)
-    Spacer(Modifier.height(9.dp))
-    Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+internal fun AksaraHubUtilities(onNavigate:(String)->Unit,modifier:Modifier=Modifier){
+    Column(modifier,verticalArrangement=Arrangement.spacedBy(6.dp)){
+        AksaraText("UTILITI & KECERDASAN",size=10f,weight=650,color=AksaraColors.gold,tracking=1f)
         tools.chunked(2).forEach{row->
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            Row(Modifier.fillMaxWidth().weight(1f),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 row.forEach{tool->
-                    AksaraGlassSurface(Modifier.weight(1f).height(94.dp).clickable{onNavigate(tool.route)},radius=15.dp,blur=5.dp){
-                        Column(Modifier.fillMaxSize().padding(10.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
-                            AksaraIcon(tool.icon,Modifier.size(24.dp),AksaraColors.gold)
-                            Spacer(Modifier.height(6.dp))
-                            AksaraText(tool.title,size=12f,weight=650,line=15f)
-                            AksaraText(tool.description,size=9.5f,line=13f,color=AksaraColors.muted)
+                    AksaraGlassSurface(Modifier.weight(1f).fillMaxHeight().clickable{onNavigate(tool.route)},radius=15.dp,blur=5.dp){
+                        BoxWithConstraints(Modifier.fillMaxSize().padding(5.dp),contentAlignment=Alignment.Center){
+                            if(maxHeight<66.dp){
+                                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                                    AksaraIcon(tool.icon,Modifier.size(18.dp),AksaraColors.gold)
+                                    AksaraText(tool.title,size=11f,weight=650,line=13f)
+                                }
+                            }else{
+                                Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+                                    AksaraIcon(tool.icon,Modifier.size(22.dp),AksaraColors.gold)
+                                    Spacer(Modifier.height(4.dp))
+                                    AksaraText(tool.title,size=12f,weight=650,line=15f)
+                                    AksaraText(tool.description,size=9f,line=12f,color=AksaraColors.muted)
+                                }
+                            }
                         }
                     }
                 }
-                if(row.size==1)Spacer(Modifier.weight(1f))
             }
         }
     }
