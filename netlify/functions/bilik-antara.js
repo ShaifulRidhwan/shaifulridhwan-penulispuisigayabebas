@@ -509,7 +509,7 @@ exports.handler=async event=>{
     const audioOnly=media.length===1&&/^audio\/(?:webm|ogg|mp4|mpeg|wav)$/.test(media[0].mimeType);
     if(!audioOnly)return result(400,{error:"Mod suara memerlukan satu rakaman audio yang sah."},H);
     const voiceSystemBase=Brain.CORE+"\n"+Brain.VOICE_GUIDANCE+"\n"+(Identity.VOICE_CORE_PROMPT||Identity.CORE_PROMPT)+"\nMOD SUARA: Jangan hasilkan atau sebut emoji, wink, nama emoji atau simbol visual. Gunakan Melayu Malaysia santai atau loghat negeri apabila pengguna meminta atau bertutur dalam loghat itu dengan jelas. Jawab rakaman audio dalam Bahasa Melayu Malaysia dengan kata ganti aku. Kenal pasti niat, nada dan konteks sebelum menjawab; tegur hujah secara tegas apabila sesuai tanpa menghina orang. Jika audio tidak jelas, jangan reka kandungan dan minta ulang sekali sahaja.";
-    const voiceSystem=voiceSystemBase+(thoughtMode==="gelap"?"\n"+Modes.instructions(thoughtMode,"voice",true):"");
+    const voiceSystem=voiceSystemBase+IntelligenceV8.guidance("Aksara",new Date(),history)+(thoughtMode==="gelap"?"\n"+Modes.instructions(thoughtMode,"voice",true):"");
     const voiceContents=[...history.slice(-10).map(m=>({role:m.role==="assistant"?"model":"user",parts:[{text:speechPlain(m.content).slice(0,1200)}]})),{role:"user",parts:[
       {text:"Dengar soalan dalam audio dan jawab. Jangan terangkan proses transkripsi."},
       {inlineData:{mimeType:media[0].mimeType,data:media[0].data}}
