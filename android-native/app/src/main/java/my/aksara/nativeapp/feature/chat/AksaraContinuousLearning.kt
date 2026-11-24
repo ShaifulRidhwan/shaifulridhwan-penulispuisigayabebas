@@ -50,12 +50,16 @@ internal object AksaraContinuousLearning {
             (s.learning.reviewDay!=now/86_400_000L||s.learning.dailyReviews<12)
     fun attempted(s:SavedConversationContext,now:Long=System.currentTimeMillis()):SavedConversationContext =
         if(!s.memoryEnabled)s else s.copy(learning=event(s.learning.copy(attempts=s.learning.attempts+1,lastAttemptAt=now,reviewDay=now/86_400_000L,dailyReviews=if(s.learning.reviewDay==now/86_400_000L)s.learning.dailyReviews+1 else 1),"model-review-attempt"))
-    fun reviewed(s:SavedConversationContext,usedNotes:String,proposal:Boolean,hasIssue:Boolean,latencyMs:Long=0,contextChars:Int=0,reviewedByModel:Boolean=false):SavedConversationContext{
+    fun reviewed(s:SavedConversationContext,usedNotes:String,proposal:Boolean,hasIssue:Boolean,latencyMs:Long=0,contextChars:Int=0,reviewedByModel:Boolean=false,sources:List<Pair<String,String>> = emptyList(),evidenceLevel:String="no_external_evidence"):SavedConversationContext{
         if(!s.memoryEnabled)return s
         val used=notesSkills(usedNotes).associate{key(it.first) to it.second}
         val l=s.learning
-        val sample=LearningSample(System.currentTimeMillis(),latencyMs.coerceIn(0,180000),used.size.coerceAtMost(2),contextChars.coerceIn(0,28000),hasIssue,reviewed=reviewedByModel)
-        return s.copy(learning=event(l.copy(samples=(l.samples+sample).takeLast(96),reviews=l.reviews+1,proposals=l.proposals+if(proposal)1 else 0,
+        val at=System.currentTimeMillis()
+        val sample=LearningSample(at,latencyMs.coerceIn(0,180000),used.size.coerceAtMost(2),contextChars.coerceIn(0,28000),hasIssue,reviewed=reviewedByModel)
+        val safeSources=if(evidenceLevel in setOf("page_text","search_excerpt","grounded_search"))sources.take(6).mapNotNull{(title,url)->
+            runCatching{java.net.URI(url)}.getOrNull()?.takeIf{it.scheme=="https"&&it.host!=null&&it.userInfo==null&&it.query==null&&it.fragment==null}?.let{EvidenceLink(at,title.take(120),url.take(1800),evidenceLevel,at.toString())}
+        }else emptyList()
+        return s.copy(learning=event(l.copy(evidenceLinks=(l.evidenceLinks+safeSources).takeLast(48),samples=(l.samples+sample).takeLast(96),reviews=l.reviews+1,proposals=l.proposals+if(proposal)1 else 0,
             skills=l.skills.map{if(used[key(it.topic)]==it.lesson)it.copy(uses=it.uses+1) else it}),
             if(hasIssue)"reflection: evidence gap" else "reflection: response complete"))
     }
@@ -77,6 +81,15 @@ internal object AksaraContinuousLearning {
         NativeLearningQuality.preference(text,state)?.let{return it}
         NativeLearningQuality.evaluate(text,state)?.let{return it}
         val name=key(text)
+        if(name=="graf bukti"){
+            if(!state.memoryEnabled)return AksaraReflection.Command("Memori OFF.")
+            val rows=state.learning.evidenceLinks.groupBy{it.batch}.values.toList().takeLast(6)
+            return AksaraReflection.Command(if(rows.isEmpty())"Belum ada hubungan sumber daripada penyelidikan yang dilaporkan." else rows.joinToString("\n\n"){batch->"Sumber dalam satu respons · "+batch.first().level+"\n"+batch.joinToString("\n"){it.title+" — "+it.url}}+"\nHubungan ialah sumber yang dilaporkan bersama, bukan dakwaan fakta disahkan.")
+        }
+        if(name=="padam graf bukti"){
+            if(!state.memoryEnabled)return AksaraReflection.Command("Memori OFF.")
+            return AksaraReflection.Command("Graf sumber dikosongkan.",state.copy(learning=state.learning.copy(evidenceLinks=emptyList())))
+        }
         if(name in setOf("semantik on","semantik off")){
             if(!state.memoryEnabled)return AksaraReflection.Command("Memori OFF.")
             val enabled=name=="semantik on"

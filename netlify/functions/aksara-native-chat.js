@@ -16,8 +16,8 @@ const GlobalGuard=require("./aksara-global-guard-v5");
 const ORIGIN="https://shaifulridhwan-penulispuisigayabebas.netlify.app";
 const MODELS=new Set(["gemini-3.6-flash","gemini-3.8-flash","gemini-3.5-flash-lite","gemini-3.1-flash-lite"]);
 const PROVIDERS=["gemini","groq","workers_ai","openrouter"];
-const PURPOSES=new Set(["health","summary","reflection","chat","semantic"]);
-const TASKS=new Set(["health","summary","reflection","research","creative","technical","critical","general","semantic"]);
+const PURPOSES=new Set(["health","summary","reflection","chat","semantic","benchmark"]);
+const TASKS=new Set(["health","summary","reflection","research","creative","technical","critical","general","semantic","benchmark"]);
 const EFFORT=new Set(["low","medium","high"]);
 const MIME=new Set(["application/pdf","image/jpeg","image/png","image/webp","image/gif","audio/mpeg","audio/wav","audio/mp4","audio/ogg","audio/webm","video/mp4","video/webm"]);
 const PRIVATE=/\b(password|kata laluan|secret|api key|token|medical|kesihatan|diagnosis|alamat|nombor telefon|peribadi|bank|credential)\b|[\w.+-]+@[\w.-]+\.[a-z]{2,}/i;
@@ -29,10 +29,10 @@ function validate(p){
  if(!p||p.nativeProtocol!==1||!p.nativePlan||typeof p.nativePlan!=="object")throw fail(400,"Native protocol tidak disokong.");
  const n=p.nativePlan;
  if(!PURPOSES.has(n.purpose)||!TASKS.has(n.task)||!EFFORT.has(n.effort))throw fail(400,"Native plan tidak sah.");
- const purpose=typeof p.semanticQuery==="string"?"semantic":p.providerStatus===true||p.probe===true?"health":p.summarize===true?"summary":n.purpose==="reflection"?"reflection":"chat";
+ const purpose=p.nativeBenchmark===true?"benchmark":typeof p.semanticQuery==="string"?"semantic":p.providerStatus===true||p.probe===true?"health":p.summarize===true?"summary":n.purpose==="reflection"?"reflection":"chat";
  if(n.purpose!==purpose||purpose!=="chat"&&n.task!==purpose)throw fail(400,"Native purpose tidak sepadan.");
  const q=typeof p.question==="string"?p.question.trim():"";
- if(q.length>32000||!["health","summary","semantic"].includes(purpose)&&!q)throw fail(400,"Soalan tidak sah.");
+ if(q.length>32000||!["health","summary","semantic","benchmark"].includes(purpose)&&!q)throw fail(400,"Soalan tidak sah.");
  if(p.history!=null&&!Array.isArray(p.history))throw fail(400,"Sejarah tidak sah.");
  const raw=Array.isArray(p.history)?p.history:[];
  if(raw.length>24||raw.some(m=>!m||!["user","assistant"].includes(m.role)||typeof m.content!=="string"||m.content.length>32000)||raw.reduce((a,m)=>a+m.content.length,0)>120000)throw fail(400,"Had konteks native dilanggar.");
@@ -44,7 +44,7 @@ function validate(p){
  let files;try{files=Upload.parseReceipts(p.fileUploads);}catch(_){throw fail(400,"Resit lampiran besar tidak sah.");}
  const notes=boundedText(p.memoryNotes,8000),summary=boundedText(p.summary,4000),doc=boundedText(p.documentText,40000);
  const ideas=Array.isArray(p.thoughtLedger)?p.thoughtLedger.slice(-8).map(x=>boundedText(x?.idea,170)).filter(Boolean):[];
- const privateContext=n.private===true||PRIVATE.test(q)||!!(history.length||notes||summary||doc||ideas.length||media.length||files.length||purpose==="summary"||purpose==="reflection"||purpose==="semantic");
+ const privateContext=n.private===true||PRIVATE.test(q)||!!(history.length||notes||summary||doc||ideas.length||media.length||files.length||purpose==="summary"||purpose==="reflection"||purpose==="semantic"||purpose==="benchmark");
  const requested=Array.isArray(n.providers)?[...new Set(n.providers.filter(x=>PROVIDERS.includes(x)))]:[];
  const providers=privateContext?["gemini"]:requested;
  if(!providers.length)throw fail(400,"Tiada provider native dipilih.");
@@ -123,6 +123,37 @@ function cosine(a,b){
  const dot=a.reduce((s,x,i)=>s+x*b[i],0),na=Math.sqrt(a.reduce((s,x)=>s+x*x,0)),nb=Math.sqrt(b.reduce((s,x)=>s+x*x,0));
  return na&&nb?Math.max(-1,Math.min(1,dot/(na*nb))):0;
 }
+const publicResearchCache=new Map();
+function publicResearchKey(r){return !r.privateContext&&r.search&&!r.url&&r.q.length<=180? r.q.trim().toLowerCase():null;}
+async function nativeResearch(r,signal,deadline){
+ const key=publicResearchKey(r),now=Date.now();
+ if(key&&publicResearchCache.has(key)){
+  const entry=publicResearchCache.get(key);
+  if(now-entry.at<60_000)return {...entry.result,cacheHit:true};
+  publicResearchCache.delete(key);
+ }
+ let result=await Research.research(r.q,{search:r.search,hasLink:!!r.url,sensitive:false},{signal});
+ const q=r.q.replace(/^(?:tolong\s+)?(?:cari|carikan|semak|kajian|research)\s+(?:sumber\s+)?/i,"").trim();
+ if(r.search&&!r.url&&!r.privateContext&&!result.sources.length&&q!==r.q&&q.length>=4&&q.length<=180&&deadline-Date.now()>9000&&!signal.aborted){
+  const second=await Research.research(q,{search:true,hasLink:false,sensitive:false},{signal});
+  if(second.sources.length)result={...second,gapRetry:true};
+ }
+ if(key&&result.sources.length){if(publicResearchCache.size>=32)publicResearchCache.delete(publicResearchCache.keys().next().value);publicResearchCache.set(key,{at:now,result});}
+ return result;
+}
+async function modelBenchmark(r,signal,deadline){
+ const cases=[
+  {name:"Arithmetic exact",question:"Balas hanya nombor: 37 darab 24.",check:x=>x.trim()==="888"},
+  {name:"Structured JSON",question:"Balas objek JSON sahaja dengan medan ok bernilai true dan count bernilai 3.",check:x=>{try{const v=JSON.parse(x.trim());return v.ok===true&&v.count===3&&Object.keys(v).length===2;}catch(_){return false;}}}
+ ];
+ const checks=[];let model="";
+ for(const c of cases){
+  if(signal.aborted||deadline-Date.now()<3000)break;
+  const result=await gemini({...r,history:[],files:[],media:[],effort:"low"},"Ikut format jawapan secara tepat; tiada penerangan.",c.question,[],{signal,deadline});
+  model=result.model;checks.push({name:c.name,pass:c.check(result.reply)});
+ }
+ return {model,checks,passed:checks.filter(c=>c.pass).length,total:cases.length,completed:checks.length===cases.length,scope:"live_exact_contract_not_general_intelligence"};
+}
 function response(status,data){return {statusCode:status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Access-Control-Allow-Origin":process.env.ALLOWED_ORIGIN||ORIGIN,"Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type"},body:status===204?"":JSON.stringify({...data,nativeProtocol:1})};}
 function throttle(ip){const now=Date.now();for(const [k,v] of rate)if(now-v.start>60000)rate.delete(k);if(rate.size>1500&&!rate.has(ip))return true;
  const slot=rate.get(ip)||{start:now,count:0};slot.count++;rate.set(ip,slot);return slot.count>12;}
@@ -148,6 +179,7 @@ async function handler(event){
  if(process.env.AKSARA_V5_GLOBAL_GUARD==="true"){try{await GlobalGuard.reserve({ip,signal:event.signal});}catch(e){return response(e.status===429?429:503,{error:"Had atau kawalan kuota tidak tersedia.",retryAfterSeconds:e.retryAfterSeconds||60});}}
  const control=requestControl(24500,event.signal),deadline=Date.now()+24500;
  let emitted=false;
+ if(r.purpose==="benchmark"){try{return response(200,await modelBenchmark(r,control.signal,deadline));}catch(e){return response(e.status||503,{error:"Benchmark tidak tersedia."});}finally{control.close();}}
  if(r.purpose==="semantic"){try{return response(200,await semanticRank(p,control.signal));}catch(e){return response(e.status||503,{error:"Semantik native tidak tersedia."});}finally{control.close();}}
  const emit=typeof event.onDelta==="function"&&!r.search&&!r.url&&r.purpose==="chat"?text=>{emitted=true;event.onDelta(text);}:null;
  try{
@@ -156,7 +188,7 @@ async function handler(event){
    if(fact?.reply){const output={...fact,provider:"aksara_local",model:"native-live-facts",reviewApplied:false};return response(200,{...output,evidenceProfile:Evidence.summarize(output)});}
   }
   let research={sources:[],status:"not_requested"};
-  if(flags.researchEnabled&&(r.search||r.url))research=await Research.research(r.q,{search:r.search,hasLink:!!r.url,sensitive:false},{signal:control.signal});
+  if(flags.researchEnabled&&(r.search||r.url))research=await nativeResearch(r,control.signal,deadline);
   const ctx=contextFor(r,research);
   let question=ctx.question,system=systemFor(r);
   if(r.purpose==="summary"){question=Security.wrapUntrusted("PREVIOUS_SUMMARY",r.summary,4000)+Security.wrapUntrusted("HISTORY",JSON.stringify(r.history),120000);}
@@ -192,7 +224,7 @@ async function handler(event){
   if(r.verify&&flags.reviewEnabled&&deadline-Date.now()>3500&&!control.signal.aborted){
    cross=await Router.crossReview({question:r.q,reply:answer.reply,originalProvider:answer.provider,task:r.task==="critical"?"critique":r.task,timeoutMs:Math.min(3000,deadline-Date.now())});
   }
-  const output={reply:answer.reply,provider:answer.provider,model:answer.model,sources,toolsUsed:[...new Set(used)],researchStatus:research.status,reviewApplied:cross?.checked===true,...(cross?.checked?{crossReview:{reviewer:cross.reviewer,flagged:!!cross.flag,scope:"internal_consistency_not_fact_verification"}}:{}),...(trace?{urlTrace:trace}:{})};
+  const output={reply:answer.reply,provider:answer.provider,model:answer.model,sources,toolsUsed:[...new Set(used)],researchStatus:research.status,researchCacheHit:research.cacheHit===true,researchGapRetry:research.gapRetry===true,reviewApplied:cross?.checked===true,...(cross?.checked?{crossReview:{reviewer:cross.reviewer,flagged:!!cross.flag,scope:"internal_consistency_not_fact_verification"}}:{}),...(trace?{urlTrace:trace}:{})};
   if(r.url&&research.status!=="page-read"&&trace?.status!=="success")output.reply="Kandungan URL belum disahkan dibaca. Aku tidak akan mereka hasil audit halaman.";
   else if(r.search&&!sources.length)output.reply="Carian belum memberikan sumber yang boleh disahkan. Maklumat semasa belum dapat dipastikan.";
   if(cross?.flag)output.reply+="\n\n**Semakan kedua:** "+cross.flag+" (pandangan model kedua, bukan fakta disahkan).";

@@ -8,6 +8,7 @@ data class SkillRecord(
     val positive:Int=0, val negative:Int=0, val updatedAt:Long=0,
     val previous:List<String> = emptyList(), val origin:String="owner"
 )
+data class EvidenceLink(val at:Long,val title:String,val url:String,val level:String,val batch:String)
 data class LearningSample(val at:Long,val latencyMs:Long,val retrieved:Int,val contextChars:Int,val gap:Boolean,val failed:Boolean=false,val reviewed:Boolean=false)
 
 data class LearningLedger(
@@ -16,12 +17,13 @@ data class LearningLedger(
     val reviews:Int=0, val failures:Int=0, val attempts:Int=0, val proposals:Int=0,
     val lastAttemptAt:Long=0, val evolutions:Int=0, val rollbacks:Int=0,
     val samples:List<LearningSample> = emptyList(), val skillChecks:Int=0,val skillPasses:Int=0,
-    val reviewDay:Long=0,val dailyReviews:Int=0,val semanticEnabled:Boolean=false
+    val reviewDay:Long=0,val dailyReviews:Int=0,val semanticEnabled:Boolean=false,val evidenceLinks:List<EvidenceLink> = emptyList()
 ) {
     fun encode():JSONObject=JSONObject().put("reviews",reviews).put("failures",failures)
         .put("attempts",attempts).put("proposals",proposals).put("lastAttemptAt",lastAttemptAt)
         .put("evolutions",evolutions).put("rollbacks",rollbacks)
         .put("skillChecks",skillChecks).put("skillPasses",skillPasses).put("reviewDay",reviewDay).put("dailyReviews",dailyReviews).put("semanticEnabled",semanticEnabled)
+        .put("evidenceLinks",JSONArray().apply{evidenceLinks.takeLast(48).forEach{e->put(JSONObject().put("at",e.at).put("title",e.title).put("url",e.url).put("level",e.level).put("batch",e.batch))}})
         .put("samples",JSONArray().apply{samples.takeLast(96).forEach{s->put(JSONObject().put("at",s.at).put("ms",s.latencyMs).put("retrieved",s.retrieved).put("context",s.contextChars).put("gap",s.gap).put("failed",s.failed).put("reviewed",s.reviewed))}})
         .put("events",JSONArray().apply{events.takeLast(60).forEach{put(it.take(180))}})
         .put("skills",JSONArray().apply{skills.take(40).forEach{s->
@@ -51,6 +53,7 @@ data class LearningLedger(
                 evolutions=o.optInt("evolutions").coerceAtLeast(0),rollbacks=o.optInt("rollbacks").coerceAtLeast(0),
                 skillChecks=o.optInt("skillChecks").coerceAtLeast(0),skillPasses=o.optInt("skillPasses").coerceAtLeast(0),
                 reviewDay=o.optLong("reviewDay"),dailyReviews=o.optInt("dailyReviews").coerceIn(0,12),semanticEnabled=o.optBoolean("semanticEnabled"),
+                evidenceLinks=(o.optJSONArray("evidenceLinks")?:JSONArray()).let{rows->(maxOf(0,rows.length()-48) until rows.length()).mapNotNull{i->rows.optJSONObject(i)?.let{e->EvidenceLink(e.optLong("at"),e.optString("title").take(120),e.optString("url").take(1800),e.optString("level").take(30),e.optString("batch").take(40))}}},
                 samples=(o.optJSONArray("samples")?:JSONArray()).let{rows->(maxOf(0,rows.length()-96) until rows.length()).mapNotNull{i->rows.optJSONObject(i)?.let{s->LearningSample(s.optLong("at"),s.optLong("ms").coerceIn(0,180000),s.optInt("retrieved").coerceIn(0,2),s.optInt("context").coerceIn(0,28000),s.optBoolean("gap"),s.optBoolean("failed"),s.optBoolean("reviewed"))}}}
             )
         }

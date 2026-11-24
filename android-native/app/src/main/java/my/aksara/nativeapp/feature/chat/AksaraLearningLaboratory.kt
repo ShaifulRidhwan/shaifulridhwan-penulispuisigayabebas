@@ -60,7 +60,7 @@ import my.aksara.nativeapp.core.design.*
     AksaraText("Learning audit · 8 peristiwa terakhir",size=12f,weight=650,color=AksaraColors.gold)
     if(m.events.isEmpty())AksaraText("Belum ada peristiwa.",size=10f,color=AksaraColors.muted)
     m.events.forEach{AksaraText(it,size=10f,line=15f,color=AksaraColors.muted)}
-    AksaraText("Arahan Chat: analitik pembelajaran · replay pengalaman · konsolidasi memori · maklum balas baik: topik · maklum balas buruk: topik · undur kemahiran: topik",size=10f,line=16f,color=AksaraColors.muted)
+    AksaraText("Arahan Chat: uji kemahiran: topik · banding versi: topik · pilihan kekal: bahasa => Melayu · graf bukti · semantik on/off · benchmark model · analitik pembelajaran",size=10f,line=16f,color=AksaraColors.muted)
     }
 }
 @Composable private fun LearningBar(label:String,value:Int,max:Int){

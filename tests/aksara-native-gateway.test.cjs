@@ -45,3 +45,10 @@ test("real embedding cosine ranking and private input rejection",async()=>{
  assert.equal(G.cosine([1,0],[0,1]),0);
  await assert.rejects(G.semanticRank({semanticQuery:"kata laluan",semanticTopics:["Kotlin"]}),/tidak layak/);
 });
+
+test("benchmark and semantic purposes cannot access arbitrary provider routing",()=>{
+ const plan={purpose:"benchmark",task:"benchmark",effort:"low",providers:["groq"]};
+ const x=G.validate(req({nativeBenchmark:true,nativePlan:plan,question:""}));
+ assert.deepEqual(x.providers,["gemini"]);
+ assert.equal(x.purpose,"benchmark");
+});

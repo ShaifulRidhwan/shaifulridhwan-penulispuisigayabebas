@@ -16,7 +16,7 @@ internal object AksaraReflection {
         val problems=mutableListOf<String>()
         if(event.reply.isBlank())problems.add("jawapan kosong")
         if(event.evidenceLevel=="links_only")problems.add("pautan sahaja, bukan bukti kandungan")
-        if(event.researchStatus.contains("insufficient",true))problems.add("bukti tidak mencukupi")
+        if(event.researchStatus.contains("insufficient",true)||event.researchStatus in setOf("unverified","tavily-disabled","not-configured-or-ineligible","upstream-timeout","page-extract-failed"))problems.add("bukti tidak mencukupi")
         val summary="Semakan metadata: "+(if(problems.isEmpty())"tiada isu metadata dikesan; ketepatan fakta belum disahkan" else problems.joinToString("; "))+
             "; semakan backend="+(event.reviewApplied?.toString()?:"tidak dilaporkan")
         val draft=if(problems.any{it.contains("bukti")||it.contains("pautan")})
