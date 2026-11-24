@@ -362,6 +362,8 @@ internal fun AksaraSystemMonitor(state:ChatState) {
     val context=LocalContext.current.applicationContext
     var current by remember { mutableStateOf<AksaraRuntimeSampler.Sample?>(null) }
     var cpu by remember { mutableStateOf<Double?>(null) }
+    var cpuHistory by remember { mutableStateOf(emptyList<Double>()) }
+    var pssHistory by remember { mutableStateOf(emptyList<Double>()) }
     var notice by remember { mutableStateOf("Mengambil sampel…") }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(context, lifecycle) {
@@ -371,6 +373,8 @@ internal fun AksaraSystemMonitor(state:ChatState) {
             val result = withContext(Dispatchers.IO) { runCatching { AksaraRuntimeSampler.sample(context) } }
             result.onSuccess {
                 cpu = AksaraRuntimeSampler.processCpuPercent(previous,it)
+                cpu?.let{value->cpuHistory=(cpuHistory+value).takeLast(30)}
+                it.pssKiB?.let{value->pssHistory=(pssHistory+value/1024.0).takeLast(30)}
                 previous=it
                 current=it
                 notice="Sampel OS · setiap 2 saat semasa panel dibuka"
@@ -384,6 +388,8 @@ internal fun AksaraSystemMonitor(state:ChatState) {
     }
     AksaraText("AKSARA SYSTEM MONITOR",size=14f,weight=700,color=AksaraColors.gold)
     AksaraText(notice,size=10f,color=AksaraColors.muted)
+    AksaraRuntimeGraph("CPU proses · % satu teras",cpuHistory,100.0)
+    AksaraRuntimeGraph("PSS proses · MiB",pssHistory,1.0)
     current?.let { sample ->
         listOf("RAM fizikal (OS)" to sample.memory, "Storan app" to sample.storage,
             "Java heap proses" to sample.heap, "Thermal OS" to sample.thermal,
@@ -431,4 +437,29 @@ internal fun AksaraSystemMonitor(state:ChatState) {
     val frames=my.aksara.nativeapp.AksaraPerfFrames.snapshot()
     AksaraText(if(frames.first>0)"Debug frames: "+frames.first+" · jank "+frames.second+" · max "+(frames.third/1_000_000L)+" ms" else "JankStats: tiada trace debug diaktifkan.",size=11f)
     AksaraText("CPU hanya proses Aksara. Senarai PTY bukan senarai semua proses guest/telefon. RTT termasuk rangkaian, bukan latency model tulen.",size=10f,color=AksaraColors.muted)
+}
+
+
+@Composable
+private fun AksaraRuntimeGraph(label:String,values:List<Double>,minScale:Double){
+    val peak=maxOf(minScale,values.maxOrNull()?:minScale)
+    AksaraGlassSurface(Modifier.fillMaxWidth(),radius=12.dp){
+        Column(Modifier.fillMaxWidth().padding(10.dp)){
+            AksaraText(label,size=11f,weight=650,color=AksaraColors.gold)
+            AksaraText(if(values.isEmpty())"Menunggu sampel" else "Skala 0–"+String.format(Locale.ROOT,"%.1f",peak)+" · "+values.size+" sampel sebenar",size=10f,color=AksaraColors.muted)
+            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(76.dp).padding(vertical=6.dp)){
+                val spacing=size.width/29f
+                val baseline=size.height
+                for(i in 0..2){
+                    val y=baseline*i/2
+                    drawLine(AksaraColors.muted.copy(alpha=.22f),androidx.compose.ui.geometry.Offset(0f,y),androidx.compose.ui.geometry.Offset(size.width,y),strokeWidth=1f)
+                }
+                values.zipWithNext().forEachIndexed{i,(a,b)->
+                    val x1=spacing*(30-values.size+i)
+                    val x2=x1+spacing
+                    drawLine(AksaraColors.gold,androidx.compose.ui.geometry.Offset(x1,baseline*(1-(a/peak).coerceIn(0.0,1.0).toFloat())),androidx.compose.ui.geometry.Offset(x2,baseline*(1-(b/peak).coerceIn(0.0,1.0).toFloat())),strokeWidth=2.dp.toPx())
+                }
+            }
+        }
+    }
 }
