@@ -543,7 +543,7 @@ exports.handler=async event=>{
   const followUpGuidance=history.length&&followUp?
     "\nSOALAN SUSULAN BERKONTEKS: Soalan ringkas ini merujuk kepada perbualan sebelumnya. Cari perkara yang paling baru dibincangkan dan jawapan terakhir AI; sambungkan hujah secara semula jadi. 'Kenapa' minta alasan/sebab, 'bagaimana' minta proses, 'akibat' minta kesan, 'adakah' minta penilaian berasas. Jangan minta pengguna ulang topik yang jelas. Jika rujukan benar-benar mempunyai beberapa maksud setara, nyatakan tafsiran paling munasabah dan beri peluang pembetulan. Jangan mereka sebab atau niat seseorang.": "";
   const intent=resolveIntent(question,history,!!(hasMedia||documentText));
-  const projectAnswer=!hasMedia&&!documentText&&!intent.search?IntelligenceV8.answer(question):null;
+  const projectAnswer=!hasMedia&&!documentText?(IntelligenceV8.clockAnswer(question)||(!intent.search?IntelligenceV8.answer(question):null)):null;
   if(projectAnswer)return result(200,{mode:"project-registry",provider:"aksara_local",model:"project-registry-v8",thoughtMode,reply:projectAnswer,sources:[],toolsUsed:[],reviewApplied:false},H);
   const followUpWebUrl=Research.followUpUrl(question,history);
   const multiUrls=MultiURL.extract(question);
