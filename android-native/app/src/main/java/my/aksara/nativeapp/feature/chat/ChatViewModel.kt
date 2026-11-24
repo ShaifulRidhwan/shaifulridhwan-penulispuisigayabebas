@@ -446,7 +446,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     learningLedger=savedContext.learning,semanticTopics=semanticTopics
                 )
                 if(BuildConfig.NATIVE_CORE_ENABLED){
-                    payload.put("contextFallback",getApplication<Application>().getSharedPreferences("aksara_native_routing",android.content.Context.MODE_PRIVATE).getBoolean("context_fallback",false))
+                    payload.put("contextFallback",getApplication<Application>().getSharedPreferences("aksara_native_routing",android.content.Context.MODE_PRIVATE).getBoolean("context_fallback",true))
                     completed.lastOrNull{it.role=="assistant"&&!it.incomplete}?.provider?.let{payload.put("preferredProvider",it)}
                     val plan=NativeRequestPolicy.prepare(payload).getJSONObject("nativePlan")
                     mutable.update{it.copy(nativeTrace=NativeRequestTrace.from(plan,payload))}

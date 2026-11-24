@@ -58,7 +58,7 @@ internal fun AksaraSettings(
     var captions by rememberSaveable { mutableStateOf(preferences.getBoolean("captions_visible",true)) }
     var pushToTalk by rememberSaveable { mutableStateOf(preferences.getBoolean("push_to_talk",false)) }
     val routingPrefs=remember(context){context.getSharedPreferences("aksara_native_routing",android.content.Context.MODE_PRIVATE)}
-    var contextFallback by rememberSaveable { mutableStateOf(routingPrefs.getBoolean("context_fallback",false)) }
+    var contextFallback by rememberSaveable { mutableStateOf(routingPrefs.getBoolean("context_fallback",true)) }
     val tabs=listOf(
         Triple("Kecerdasan & Model","Thinking, model dan laluan inferens",SettingsCategoryIcons.getValue("Kecerdasan & Model")),
         Triple("Chat & Lampiran","Konteks sesi, fail, eksport dan draf",SettingsCategoryIcons.getValue("Chat & Lampiran")),
@@ -121,7 +121,7 @@ internal fun AksaraSettings(
                                     AksaraText("Cahaya: jawapan jelas dan praktikal. Gelap: analisis kritikal apabila relevan.",size=11f,line=16f,color=AksaraColors.muted)
                                     SettingsLabel("Multi-AI · konteks sesi biasa")
                                     if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED){
-                                        AksaraText("Apabila ON, sejarah chat biasa boleh dihantar kepada Groq, Cloudflare Workers AI atau OpenRouter jika diperlukan. Nota memori, ringkasan terlindung, lampiran dan teks yang dikenal pasti sensitif kekal pada Gemini. Pengesanan sensitif tidak sempurna; biarkan OFF untuk sesi sulit. Tiada fallback Web Brain.",size=11f,line=16f,color=AksaraColors.muted)
+                                        AksaraText("ON secara lalai. Sejarah chat biasa boleh dihantar kepada Groq, Cloudflare Workers AI atau OpenRouter jika diperlukan. Nota memori, ringkasan terlindung, lampiran dan teks yang dikenal pasti sensitif kekal pada Gemini. Pengesanan sensitif tidak sempurna; biarkan OFF untuk sesi sulit. Tiada fallback Web Brain.",size=11f,line=16f,color=AksaraColors.muted)
                                         AksaraButton(if(contextFallback)"Fallback konteks: ON" else "Fallback konteks: OFF",{
                                             contextFallback=!contextFallback
                                             routingPrefs.edit().putBoolean("context_fallback",contextFallback).apply()
