@@ -1,0 +1,130 @@
+package my.aksara.nativeapp.feature.chat
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.collect
+import my.aksara.nativeapp.BuildConfig
+import my.aksara.nativeapp.core.design.*
+import my.aksara.nativeapp.core.network.ChatApi
+import my.aksara.nativeapp.core.network.ChatEvent
+
+/** Bounded research tasks, executed through the existing backend, not a second provider router. */
+internal object DeepResearchEngine {
+    data class Finding(val angle:String,val answer:ChatEvent.Done)
+    val angles=listOf("Fakta utama dan konteks", "Bukti primer dan semakan silang", "Percanggahan, batasan dan ketidakpastian")
+    suspend fun query(api:ChatApi, question:String):ChatEvent.Done {
+        val payload=WebBrainBridge.chatPayload(question,emptyList(),"gelap","",false,"",emptyList())
+        var done:ChatEvent.Done?=null
+        api.chat(payload).collect { if(it is ChatEvent.Done) done=it }
+        return checkNotNull(done){"Backend tidak memberikan laporan lengkap."}
+    }
+    fun prompt(topic:String,angle:String)=
+        "Buat penyelidikan web bagi topik berikut: "+topic.take(1800)+". Fokus: "+angle+
+            ". Gunakan alat carian dan sumber primer sebenar; semak tarikh, bandingkan bukti bebas, bezakan inferens dan fakta. Jika alat atau bukti tiada, nyatakan dengan jelas. Jangan cipta pautan atau petikan."
+    fun report(topic:String,findings:List<Finding>,synthesis:ChatEvent.Done?,failures:List<String>):String=buildString {
+        append("# AKSARA DEEP RESEARCH\n\n").append(topic).append("\n\n")
+        if(synthesis!=null)append("## Sintesis backend (perlu semakan terhadap bukti di bawah)\n").append(synthesis.reply).append("\n\n")
+        findings.forEach { f ->
+            append("## ").append(f.angle).append("\n").append(f.answer.reply).append("\n\n")
+            append("Provider: ").append(f.answer.provider.ifBlank{"Tidak dilaporkan"})
+            append(" | Model: ").append(f.answer.model.ifBlank{"Tidak dilaporkan"})
+            append(" | Bukti backend: ").append(f.answer.evidenceLevel)
+            append(" | Alat: ").append(f.answer.toolsUsed.joinToString().ifBlank{"Tiada dilaporkan"}).append("\n")
+            f.answer.sources.distinctBy{it.second}.take(20).forEach { (title,url)->append("- ").append(title).append(": ").append(url).append("\n") }
+            if(f.answer.sources.isEmpty())append("Tiada pautan sumber dilaporkan.\n")
+            append("\n")
+        }
+        failures.forEach{append("Langkah tidak lengkap: ").append(it).append("\n")}
+        append("\nNota: pautan daripada metadata backend, bukan bukti bahawa setiap dakwaan disahkan secara bebas. Sintesis tidak boleh menambah sumber tanpa pengesahan.")
+    }
+}
+
+@Composable
+internal fun AksaraDeepResearch() {
+    val context=LocalContext.current
+    val scope=rememberCoroutineScope()
+    val api=remember{ChatApi(BuildConfig.API_ORIGIN)}
+    var topic by remember{mutableStateOf("")}
+    var activeTopic by remember{mutableStateOf("")}
+    var job by remember{mutableStateOf<Job?>(null)}
+    var findings by remember{mutableStateOf(emptyList<DeepResearchEngine.Finding>())}
+    var failures by remember{mutableStateOf(emptyList<String>())}
+    var summary by remember{mutableStateOf<ChatEvent.Done?>(null)}
+    var status by remember{mutableStateOf("Sedia")}
+    val report=DeepResearchEngine.report(activeTopic,findings,summary,failures)
+    val export=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")){ uri ->
+        if(uri!=null) scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri,"wt")?.use{it.write(report.toByteArray(Charsets.UTF_8))}
+                        ?:error("Destinasi tidak tersedia.")
+                }
+                status="Laporan dieksport."
+            } catch(e:CancellationException){throw e}
+            catch(e:Exception){status="Eksport gagal."}
+        }
+    }
+    fun start(retry:Boolean){
+        if(job?.isActive==true)return
+        val input=if(retry)activeTopic else topic.trim()
+        if(input.isBlank())return
+        if(!retry){findings=emptyList();summary=null}
+        activeTopic=input
+        failures=emptyList()
+        job=scope.launch {
+            try {
+                status="Mengumpul sumber · maksimum dua permintaan serentak"
+                val pending=DeepResearchEngine.angles.filter{angle->findings.none{it.angle==angle}}
+                for(batch in pending.chunked(2)){
+                    supervisorScope {
+                        batch.map { angle -> async {
+                            try {
+                                val result=withTimeout(150_000){DeepResearchEngine.query(api,DeepResearchEngine.prompt(input,angle))}
+                                findings=findings+DeepResearchEngine.Finding(angle,result)
+                            }catch(e:CancellationException){
+                                if(e is TimeoutCancellationException)failures=failures+(angle+": timeout") else throw e
+                            }catch(e:Exception){failures=failures+(angle+": permintaan gagal")}
+                        }}.awaitAll()
+                    }
+                }
+                if(findings.isNotEmpty()){
+                    status="Menyusun sintesis daripada hasil yang diterima"
+                    try {
+                        val evidence=findings.joinToString("\n\n"){f->f.angle+"\n"+f.answer.reply.take(6500)+"\n"+f.answer.sources.joinToString("\n"){it.second}}.take(24000)
+                        summary=withTimeout(150_000){DeepResearchEngine.query(api,
+                            "Sintesis dapatan berikut untuk topik "+input+". Nyatakan konflik, kekurangan bukti dan kesimpulan. Jangan tambah fakta/pautan yang tidak disokong. Dapatan:\n"+evidence)}
+                    }catch(e:CancellationException){if(e is TimeoutCancellationException)failures=failures+"Sintesis: timeout" else throw e}
+                    catch(e:Exception){failures=failures+"Sintesis: permintaan gagal"}
+                }
+                status=if(findings.size==DeepResearchEngine.angles.size&&summary!=null&&failures.isEmpty())"Laporan tersedia · semak bukti" else "Laporan separa · boleh cuba semula"
+            }catch(e:CancellationException){status="Dihentikan · hasil yang diterima dikekalkan";throw e}
+            finally{job=null}
+        }
+    }
+    AksaraText("AKSARA DEEP RESEARCH",size=14f,weight=700,color=AksaraColors.gold)
+    AksaraText("Topik dihantar ke backend Netlify hanya selepas mula. Tiada akses sejarah chat atau memori peribadi.",size=10f,line=15f,color=AksaraColors.muted)
+    AksaraGlassSurface(Modifier.fillMaxWidth(),radius=10.dp){
+        BasicTextField(topic,{topic=it.take(1800)},Modifier.fillMaxWidth().heightIn(min=70.dp).padding(10.dp),enabled=job==null,textStyle=AksaraTypography.style(12f,17f),cursorBrush=SolidColor(AksaraColors.gold))
+    }
+    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+        AksaraButton("Mula kajian",{start(false)},Modifier.weight(1f),height=36.dp,enabled=job==null&&topic.isNotBlank())
+        AksaraButton("Stop",{job?.cancel()},Modifier.weight(1f),height=36.dp,enabled=job!=null)
+    }
+    AksaraText(status,size=11f,color=AksaraColors.gold)
+    DeepResearchEngine.angles.forEach{angle->AksaraText((if(findings.any{it.angle==angle})"✓ " else "○ ")+angle,size=11f)}
+    failures.forEach{AksaraText(it,size=10f,color=AksaraColors.muted)}
+    if(activeTopic.isNotBlank())Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+        AksaraButton("Retry",{start(true)},Modifier.weight(1f),height=36.dp,enabled=job==null)
+        AksaraButton("Eksport MD",{export.launch("aksara-research.md")},Modifier.weight(1f),height=36.dp,enabled=job==null&&findings.isNotEmpty())
+    }
+    if(findings.isNotEmpty())AksaraText(report,size=11f,line=17f)
+    AksaraText("Checkpoint dalam panel semasa sahaja; keluar panel membatalkan kerja. Sumber dinilai daripada metadata backend, bukan pengesahan automatik setiap dakwaan.",size=10f,line=15f,color=AksaraColors.muted)
+}
