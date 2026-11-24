@@ -293,6 +293,17 @@ internal fun shouldShowTodayLocationIntro(active:Boolean,permissionGranted:Boole
     val dateLabel=remember(clock.toLocalDate()) { clock.format(dateFormatter) }
     val prayerNow=LocalTime.now(malaysiaZone)
     val countdown=nextPrayer(dashboard.prayer?.value,prayerNow)
+    LaunchedEffect(active, dashboard.weather, dashboard.prayer, permissionLocation, manualPrayerZone) {
+        if(active) {
+            val weather=dashboard.weather
+            val prayer=dashboard.prayer
+            my.aksara.nativeapp.AksaraTodayWidget.publish(context,
+                weather?.value?.takeIf{permissionLocation}?.let{"Cuaca "+it.celsius.toInt()+" °C · cache"},
+                prayer?.value?.takeIf{permissionLocation||manualPrayerZone!=null}?.let{p->
+                    p.times.joinToString("  "){it.first+" "+it.second}.take(180)
+                },weather?.updatedAt,prayer?.updatedAt)
+        }
+    }
     val wallpaperBackdrop=remember { HazeState() }
 
     CompositionLocalProvider(LocalBackdrop provides wallpaperBackdrop) {
