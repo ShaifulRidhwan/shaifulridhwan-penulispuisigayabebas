@@ -27,7 +27,7 @@ internal object DeepResearchEngine {
         return checkNotNull(done){"Backend tidak memberikan laporan lengkap."}
     }
     fun prompt(topic:String,angle:String)=
-        "Buat penyelidikan web bagi topik berikut: "+topic.take(1800)+". Fokus: "+angle+
+        "Cari web dan buat penyelidikan bagi topik berikut: "+topic.take(1800)+". Fokus: "+angle+
             ". Gunakan alat carian dan sumber primer sebenar; semak tarikh, bandingkan bukti bebas, bezakan inferens dan fakta. Jika alat atau bukti tiada, nyatakan dengan jelas. Jangan cipta pautan atau petikan."
     fun report(topic:String,findings:List<Finding>,synthesis:ChatEvent.Done?,failures:List<String>):String=buildString {
         append("# AKSARA DEEP RESEARCH\n\n").append(topic).append("\n\n")
@@ -52,6 +52,7 @@ internal fun AksaraDeepResearch() {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     val api=remember{ChatApi(BuildConfig.API_ORIGIN)}
+    val checkpoint=remember(context){ResearchCheckpoint(context)}
     var topic by remember{mutableStateOf("")}
     var activeTopic by remember{mutableStateOf("")}
     var job by remember{mutableStateOf<Job?>(null)}
@@ -59,6 +60,22 @@ internal fun AksaraDeepResearch() {
     var failures by remember{mutableStateOf(emptyList<String>())}
     var summary by remember{mutableStateOf<ChatEvent.Done?>(null)}
     var status by remember{mutableStateOf("Sedia")}
+    var persist by remember{mutableStateOf(false)}
+    var notify by remember{mutableStateOf(false)}
+    var checkpointStatus by remember{mutableStateOf("")}
+    val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){granted->notify=granted}
+    LaunchedEffect(checkpoint){
+        try {
+            val saved=withContext(Dispatchers.IO){checkpoint.load()}
+            if(saved!=null&&job==null){topic=saved.topic;activeTopic=saved.topic;findings=saved.findings;summary=saved.synthesis;failures=saved.failures;persist=true;status="Checkpoint dipulihkan · Retry untuk sambung"}
+        }catch(e:CancellationException){throw e}catch(e:Exception){checkpointStatus="Checkpoint tidak dapat dibaca; fail asal dikekalkan."}
+    }
+    suspend fun saveProgress(){
+        if(!persist)return
+        val snapshot=ResearchCheckpoint.Snapshot(activeTopic,findings,summary,failures)
+        try{withContext(Dispatchers.IO){checkpoint.save(snapshot)};checkpointStatus="Checkpoint tersulit disimpan."}
+        catch(e:CancellationException){throw e}catch(e:Exception){checkpointStatus="Checkpoint gagal disimpan."}
+    }
     val report=DeepResearchEngine.report(activeTopic,findings,summary,failures)
     val export=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")){ uri ->
         if(uri!=null) scope.launch {
@@ -82,6 +99,8 @@ internal fun AksaraDeepResearch() {
         job=scope.launch {
             try {
                 status="Mengumpul sumber · maksimum dua permintaan serentak"
+                if(notify)runCatching{ResearchNotifications.status(context,"Kajian sedang berjalan",true)}
+                saveProgress()
                 val pending=DeepResearchEngine.angles.filter{angle->findings.none{it.angle==angle}}
                 for(batch in pending.chunked(2)){
                     supervisorScope {
@@ -94,6 +113,8 @@ internal fun AksaraDeepResearch() {
                             }catch(e:Exception){failures=failures+(angle+": permintaan gagal")}
                         }}.awaitAll()
                     }
+                    saveProgress()
+                    if(notify)runCatching{ResearchNotifications.status(context,"${findings.size}/3 sudut diterima",true)}
                 }
                 if(findings.isNotEmpty()){
                     status="Menyusun sintesis daripada hasil yang diterima"
@@ -106,7 +127,11 @@ internal fun AksaraDeepResearch() {
                 }
                 status=if(findings.size==DeepResearchEngine.angles.size&&summary!=null&&failures.isEmpty())"Laporan tersedia · semak bukti" else "Laporan separa · boleh cuba semula"
             }catch(e:CancellationException){status="Dihentikan · hasil yang diterima dikekalkan";throw e}
-            finally{job=null}
+            finally{
+                withContext(NonCancellable){saveProgress()}
+                if(notify)runCatching{ResearchNotifications.status(context,status,false)}
+                job=null
+            }
         }
     }
     AksaraText("AKSARA DEEP RESEARCH",size=14f,weight=700,color=AksaraColors.gold)
@@ -119,6 +144,18 @@ internal fun AksaraDeepResearch() {
         AksaraButton("Stop",{job?.cancel()},Modifier.weight(1f),height=36.dp,enabled=job!=null)
     }
     AksaraText(status,size=11f,color=AksaraColors.gold)
+    Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
+        AksaraButton(if(persist)"Checkpoint ON" else "Checkpoint OFF",{
+            persist=!persist
+            if(!persist)scope.launch{withContext(Dispatchers.IO){checkpoint.clear()};checkpointStatus="Checkpoint dipadam."}
+        },Modifier.weight(1f),height=34.dp,enabled=job==null)
+        AksaraButton(if(notify)"Notifikasi ON" else "Notifikasi OFF",{
+            if(notify){notify=false;ResearchNotifications.clear(context)}
+            else if(android.os.Build.VERSION.SDK_INT>=33&&!ResearchNotifications.allowed(context))permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            else notify=ResearchNotifications.allowed(context)
+        },Modifier.weight(1f),height=34.dp,enabled=job==null)
+    }
+    if(checkpointStatus.isNotBlank())AksaraText(checkpointStatus,size=10f,color=AksaraColors.muted)
     DeepResearchEngine.angles.forEach{angle->AksaraText((if(findings.any{it.angle==angle})"✓ " else "○ ")+angle,size=11f)}
     failures.forEach{AksaraText(it,size=10f,color=AksaraColors.muted)}
     if(activeTopic.isNotBlank())Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
@@ -126,5 +163,5 @@ internal fun AksaraDeepResearch() {
         AksaraButton("Eksport MD",{export.launch("aksara-research.md")},Modifier.weight(1f),height=36.dp,enabled=job==null&&findings.isNotEmpty())
     }
     if(findings.isNotEmpty())AksaraText(report,size=11f,line=17f)
-    AksaraText("Checkpoint dalam panel semasa sahaja; keluar panel membatalkan kerja. Sumber dinilai daripada metadata backend, bukan pengesahan automatik setiap dakwaan.",size=10f,line=15f,color=AksaraColors.muted)
+    AksaraText("Keluar panel menghentikan kerja. Checkpoint pilihan tersulit menyimpan hasil untuk sambung selepas buka semula. Sumber dinilai daripada metadata backend, bukan pengesahan setiap dakwaan.",size=10f,line=15f,color=AksaraColors.muted)
 }
