@@ -116,7 +116,7 @@ internal object AksaraTechRegistry {
     var moduleId by rememberSaveable { mutableStateOf("") }
     var showPerformance by rememberSaveable { mutableStateOf(false) }
     var laboratory by rememberSaveable { mutableStateOf(false) }
-    var technicalDetails by rememberSaveable(moduleId) { mutableStateOf(false) }
+    var technicalDetails by rememberSaveable(moduleId) { mutableStateOf(true) }
     var diagnosticDetails by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val selected = AksaraTechRegistry.modules.firstOrNull { it.id == moduleId }
@@ -173,8 +173,18 @@ internal object AksaraTechRegistry {
                     val power = remember(context) { context.getSystemService(PowerManager::class.java) }
                     val batteryLevel = battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
                         ?.takeIf { it in 0..100 }?.let { it.toString()+"%" } ?: "Tidak tersedia"
+                    AdvancedHeading("Native Intelligence Inspector")
+                    state.nativeTrace?.let{trace->trace.rows().forEach{(key,value)->AdvancedFact(key,value)}} ?: AksaraText("Belum ada request Native dalam sesi ini.",size=10f,color=AksaraColors.muted)
                     AdvancedHeading("Current Runtime Snapshot")
                     AdvancedFact("Context",state.summaryStatus)
+                    AdvancedFact("Memori",if(state.memoryEnabled)"ON" else "OFF")
+                    AdvancedFact("Nota tersimpan",state.memoryNotes.length.toString()+" aksara")
+                    AdvancedFact("First token",state.lastFirstTokenMs?.let{"$it ms"}?:"Belum dilaporkan")
+                    AdvancedFact("Latency",state.lastRequestMs?.let{"$it ms"}?:"Belum dilaporkan")
+                    AksaraButton("Salin laporan diagnostik",{
+                        val clipboard=context.getSystemService(android.content.ClipboardManager::class.java)
+                        clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("AKSARA diagnostics",NativeRequestTrace.report(state)))
+                    },Modifier.fillMaxWidth(),height=36.dp,size=11f)
                     AdvancedFact("RAM heap digunakan",usedHeapMb.toString()+" MB")
                     AdvancedFact("Bateri",batteryLevel)
                     AdvancedFact("Penjimatan kuasa",if(power?.isPowerSaveMode==true)"Aktif" else "OFF")

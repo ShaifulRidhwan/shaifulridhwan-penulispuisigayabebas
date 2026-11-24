@@ -40,10 +40,19 @@ object ContextPolicy {
         val rows=messages.filter { !it.incomplete && it.text.isNotBlank() && it.role in setOf("user","assistant") }.takeLast(300)
         if(rows.isEmpty())return emptyList()
         val chosen=mutableSetOf<Int>()
+        val compressed=mutableMapOf<Int,Message>()
         var remaining=maxChars.coerceIn(1000,60_000)
         fun include(i:Int):Boolean {
-            if(rows[i].text.length > remaining || chosen.contains(i) || chosen.size>=24)return false
-            chosen.add(i);remaining -= rows[i].text.length
+            if(chosen.contains(i) || chosen.size>=24 || remaining<256)return false
+            val original=rows[i]
+            if(original.text.length>remaining){
+                if(i<rows.size-2)return false
+                val limit=minOf(remaining,16000)
+                val marker="\n[... konteks dipendekkan ...]\n"
+                val head=(limit-marker.length)*2/3
+                compressed[i]=original.copy(text=original.text.take(head)+marker+original.text.takeLast(limit-marker.length-head))
+            }
+            chosen.add(i);remaining -= (compressed[i]?:original).text.length
             return true
         }
         val recentStart=(rows.size-7).coerceAtLeast(0)
@@ -85,7 +94,7 @@ object ContextPolicy {
         // Keep retrieved older assistant option lists even when the initiating user
         // turn falls outside the bounded history. Dropping everything before the
         // first selected user silently loses the numbered choice being referenced.
-        return rows.filterIndexed { i,_ -> i in chosen }
+        return rows.mapIndexedNotNull { i,row -> if(i in chosen)compressed[i]?:row else null }
     }
     fun summaryWindow(size:Int,summarizedThrough:Int):IntRange? {
         val start=summarizedThrough.coerceIn(0,size)
@@ -122,7 +131,7 @@ object ContextPolicy {
             val semantic=semanticTopics.indexOfFirst{it.equals(topic,true)}
             val record=active[topic.lowercase(Locale.ROOT)]
             if((related==0&&semantic<0&&!topic.equals(question.trim(),true))||record!=null&&(record.retired||record.negative>=2&&record.negative>record.positive))null
-            else line to (exact*20+related*4+(if(semantic>=0)12-semantic*3 else 0)+(record?.let{(it.positive-it.negative).coerceIn(-4,4)}?:0))
+            else line to (exact*20+related*4+(if(semantic>=0)12-semantic*3 else 0)+(record?.let{(it.positive-it.negative).coerceIn(-4,4)-(if(it.updatedAt>0&&System.currentTimeMillis()-it.updatedAt>90L*86400000L)2 else 0)}?:0))
         }.sortedByDescending{it.second}.distinctBy{it.first.substringBefore(" => ").trim().lowercase(Locale.ROOT)}.take(2).map{it.first}
         val facts=lines.filter{it.startsWith(factMarker)&&
             conceptTokens(it.removePrefix(factMarker).substringBefore(" => ")).any{it in target}}.takeLast(2)

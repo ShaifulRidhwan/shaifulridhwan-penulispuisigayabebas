@@ -32,7 +32,7 @@ data class ChatState(val messages: List<Message> = emptyList(), val archive: Lis
     val modelRegistry: List<P3Intelligence.ModelInfo> = emptyList(),
     val pendingDrafts: List<PendingDraft> = emptyList(),
     val completedRequests: Int = 0, val failedRequests: Int = 0,
-    val responsePhase: String = "idle", val lastRequestMs:Long?=null, val lastFirstTokenMs:Long?=null, val healthRoundTripMs:Long?=null)
+    val nativeTrace:NativeRequestTrace?=null, val responsePhase: String = "idle", val lastRequestMs:Long?=null, val lastFirstTokenMs:Long?=null, val healthRoundTripMs:Long?=null)
 
 /** Real request stages only; no simulated provider connection or fake progress %. */
 internal object ChatResponseLifecycle {
@@ -137,7 +137,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private fun clearAnswerDiagnostics(value: ChatState) = value.copy(
         lastProvider = "", lastModel = "", lastResearchStatus = "",
         lastToolsUsed = emptyList(), lastEvidenceLevel = "not_checked",
-        lastReviewApplied = null, lastRequestMs=null,lastFirstTokenMs=null
+        lastReviewApplied = null, lastRequestMs=null,lastFirstTokenMs=null,nativeTrace=null
     )
     fun dismissError() { mutable.update { it.copy(error = null) } }
     fun restore() { if (!state.value.busy) {
@@ -413,7 +413,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val completed = previous.filterNot { it.incomplete }
                 val window = ContextPolicy.summaryWindow(completed.size, savedContext.summarizedThrough)
-                if (window != null) {
+                if (window != null && NativeResourceGovernor.allowExtraWork(getApplication<Application>())) {
                     val segment = completed.slice(window)
                     if (segment.size >= 4) {
                         try {
@@ -445,7 +445,12 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     fileUploads = effective?.let { JSONArray(it.receiptsJson) },
                     learningLedger=savedContext.learning,semanticTopics=semanticTopics
                 )
-                if(BuildConfig.NATIVE_CORE_ENABLED) payload.put("contextFallback",getApplication<Application>().getSharedPreferences("aksara_native_routing",android.content.Context.MODE_PRIVATE).getBoolean("context_fallback",false))
+                if(BuildConfig.NATIVE_CORE_ENABLED){
+                    payload.put("contextFallback",getApplication<Application>().getSharedPreferences("aksara_native_routing",android.content.Context.MODE_PRIVATE).getBoolean("context_fallback",false))
+                    completed.lastOrNull{it.role=="assistant"&&!it.incomplete}?.provider?.let{payload.put("preferredProvider",it)}
+                    val plan=NativeRequestPolicy.prepare(payload).getJSONObject("nativePlan")
+                    mutable.update{it.copy(nativeTrace=NativeRequestTrace.from(plan,payload))}
+                }
                 // Share only ~1 km rounded coordinates when Android location
                 // permission is already granted. Never request permission from chat,
                 // and never attach location to unrelated model prompts or summaries.
@@ -464,7 +469,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 renderer = launch {
                     while (isActive) {
-                        delay(32L)
+                        delay(NativeResourceGovernor.streamInterval(getApplication<Application>()))
                         pending.flush()
                     }
                 }
@@ -519,6 +524,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }, providers = if(event is ChatEvent.Done && event.provider in setOf("gemini","groq","workers_ai","openrouter")) value.providers.map { (id,status) -> id to if(id==event.provider) "online" else status } else value.providers,
                         providerHealth = if(event is ChatEvent.Done && event.provider in setOf("gemini","groq","workers_ai","openrouter")) value.providerHealth?.let { snapshot -> snapshot.copy(providers=snapshot.providers.map { row -> if(row.id==event.provider) row.copy(status="online",model=event.model.ifBlank{row.model},reason="Inferens berjaya pada sesi ini") else row }) } else value.providerHealth,
+                        nativeTrace = if(event is ChatEvent.Done) value.nativeTrace?.copy(outcome="done",provider=event.provider,model=event.model,latencyMs=android.os.SystemClock.elapsedRealtime()-inferenceStarted) else value.nativeTrace,
                         lastProvider = if(event is ChatEvent.Done) event.provider else value.lastProvider,
                         lastModel = if(event is ChatEvent.Done) event.model else value.lastModel,
                         lastResearchStatus = if(event is ChatEvent.Done) event.researchStatus else value.lastResearchStatus,
@@ -570,6 +576,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 mutable.update { it.copy(failedRequests=it.failedRequests+1,learning=AksaraContinuousLearning.snapshot(savedContext)) }
                 val retry = (e as? ApiFailure)?.retryAfter?.toIntOrNull()
+                mutable.update{it.copy(nativeTrace=it.nativeTrace?.copy(outcome="failed",http=(e as? ApiFailure)?.status))}
                 val message = (e.message ?: "Sambungan gagal. Cuba lagi.") +
                     if(retry != null && retry > 0) " Cuba semula selepas "+retry+" saat." else ""
                 mutable.update { it.copy(error = message) }

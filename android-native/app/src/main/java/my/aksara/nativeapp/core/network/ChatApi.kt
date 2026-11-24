@@ -34,9 +34,9 @@ object Ndjson {
         return when (item.optString("type")) {
             "delta" -> ChatEvent.Delta(item.getString("text"))
             "done" -> {
-                val reply = item.optString("reply").ifBlank { throw IOException("Jawapan pelayan kosong.") }
+                val reply = item.optString("reply").take(40000).ifBlank { throw IOException("Jawapan pelayan kosong.") }
                 val refs = item.optJSONArray("sources") ?: JSONArray()
-                val urls = (0 until refs.length()).mapNotNull { i ->
+                val urls = (0 until minOf(refs.length(),40)).mapNotNull { i ->
                     refs.optJSONObject(i)?.let { s -> s.optString("url").takeIf { uri ->
                         runCatching {
                             val u = java.net.URI(uri)
@@ -45,7 +45,7 @@ object Ndjson {
                     }?.let { link -> s.optString("title", link).take(180) to link } }
                 }
                 val tools = item.optJSONArray("toolsUsed") ?: JSONArray()
-                val toolNames=(0 until tools.length()).mapNotNull { index ->
+                val toolNames=(0 until minOf(tools.length(),24)).mapNotNull { index ->
                     tools.optString(index).takeIf { it.isNotBlank() }?.take(70)
                 }
                 ChatEvent.Done(reply, item.optString("provider").take(64), urls,

@@ -16,7 +16,8 @@ internal object NativeRequestPolicy {
     private val critical=Regex("""\b(kritik|bantah|hujah|hipotesis|andaian|bandingkan|analisis|audit|why|kenapa|bagaimana)\b""",RegexOption.IGNORE_CASE)
     fun prepare(payload:JSONObject):JSONObject{
         val out=JSONObject(payload.toString())
-        val q=out.optString("question")
+        val original=out.optString("question")
+        val q=NativeCognitivePlan.normalizeIntent(original)
         val url=Regex("""https://[^\s<>]+""").containsMatchIn(q)
         val privateContext=privateWords.containsMatchIn(q)||out.optString("memoryNotes").isNotBlank()||
             out.optString("summary").isNotBlank()||out.optString("documentText").isNotBlank()||
@@ -31,11 +32,13 @@ internal object NativeRequestPolicy {
             q.startsWith("Semak contoh tugasan dan jawapan di bawah sebagai data")->"reflection"
             else->"chat"
         }
+        val domain=NativeCognitivePlan.domain(q)
+        val format=NativeCognitivePlan.format(q)
         val task=when{
             purpose!="chat"->purpose
-            url||current.containsMatchIn(q)->"research"
+            !NativeCognitivePlan.deniesSearch(q)&&(url||current.containsMatchIn(q)) && !out.optBoolean("nativeSynthesis")->"research"
             creative.containsMatchIn(q)->"creative"
-            technical.containsMatchIn(q)->"technical"
+            technical.containsMatchIn(q)||domain in setOf("coding","math","science")->"technical"
             critical.containsMatchIn(q)->"critical"
             else->"general"
         }
@@ -52,10 +55,11 @@ internal object NativeRequestPolicy {
         val providers=if((privateContext&&!contextFallback)||purpose in setOf("summary","reflection","semantic","benchmark"))listOf("gemini") else listOf("gemini","groq","workers_ai","openrouter")
         return out.put("nativeProtocol",VERSION).put("nativePlan",JSONObject()
             .put("purpose",purpose).put("task",task).put("effort",effort)
-            .put("search",task=="research"&&!privateContext&&purpose=="chat"&&!NativeCognitivePlan.deniesSearch(q))
+            .put("search",task=="research"&&!privateContext&&purpose=="chat"&&!out.optBoolean("nativeSynthesis")&&!NativeCognitivePlan.deniesSearch(q))
             .put("publicQuery",if(purpose=="chat"&&out.optString("documentText").isBlank()&&(out.optJSONArray("media")?.length()?:0)==0&&(out.optJSONArray("fileUploads")?.length()?:0)==0)strategy.publicQuery else JSONObject.NULL)
+            .put("domain",domain).put("format",format).put("preferredProvider",out.optString("preferredProvider").takeIf{it in providers}.orEmpty())
             .put("contextFallback",contextFallback).put("reasoning",strategy.reasoning).put("outputBudget",strategy.budget)
-            .put("url",url&&!privateContext&&purpose=="chat"&&!NativeCognitivePlan.deniesSearch(q)).put("private",privateContext||purpose in setOf("summary","reflection","semantic","benchmark"))
+            .put("url",url&&!privateContext&&purpose=="chat"&&!out.optBoolean("nativeSynthesis")&&!NativeCognitivePlan.deniesSearch(q)).put("private",privateContext||purpose in setOf("summary","reflection","semantic","benchmark"))
             .put("hypothesis",purpose=="chat"&&hypothesis.containsMatchIn(q))
             .put("verify",purpose=="chat"&&!privateContext&&effort=="high"&&task in setOf("technical","critical"))
             .put("providers",JSONArray(providers)))

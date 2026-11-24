@@ -21,7 +21,7 @@ internal object WebBrainBridge {
             // Private conversation must never be sent to backup providers without consent.
             .put("contextFallback", false)
             .put("history", safeHistory(completed.filter { !it.incomplete &&
-                it.role in setOf("user", "assistant") && it.text.isNotBlank() }.takeLast(24)))
+                it.role in setOf("user", "assistant") && it.text.isNotBlank() }.takeLast(24).map{ row -> if(row.text.length<=4800)row else row.copy(text=row.text.take(3000)+"\n[... dipendekkan ...]\n"+row.text.takeLast(1700)) }))
 
     fun chatPayload(
         question: String,

@@ -28,7 +28,7 @@ test("gateway health does not use Web handler",async()=>{
  const data=JSON.parse(result.body);
  assert.equal(data.nativeProtocol,1);
  assert.equal(data.nativeCore,true);
- assert.equal(data.nativePatch,"context-routing-v5.2");
+ assert.equal(data.nativePatch,"context-routing-v5.3");
  assert.equal(data.providers.length,4);
 });
 
@@ -82,4 +82,16 @@ test("native reserve and quota cooldown are bounded",()=>{
 test("native fallback never forwards detected identifiers from old turns",()=>{
  const plan={purpose:"chat",task:"general",effort:"low",providers:["gemini","groq"],contextFallback:true,private:true};
  for(const content of ["OTP 123456","private key","kad pengenalan","hello 123456789"]){const r=G.validate(req({history:[{role:"assistant",content}],nativePlan:plan,contextFallback:true}));assert.deepEqual(r.providers,["gemini"]);}
+});
+
+test("native plan only accepts bounded domain, format and eligible continuity preference",()=>{
+ const history=[{role:"user",content:"Kotlin"},{role:"assistant",content:"Coroutines"}];
+ const plan={purpose:"chat",task:"technical",effort:"low",providers:["gemini","groq"],contextFallback:true,private:true,domain:"coding",format:"three_sentences",preferredProvider:"groq"};
+ const r=G.validate(req({history,nativePlan:plan,contextFallback:true}));assert.equal(r.preferred,"groq");assert.match(G.systemFor(r),/Tepat tiga ayat/);
+ const restricted=G.validate(req({history,nativePlan:plan,contextFallback:false}));assert.equal(restricted.preferred,"");
+ assert.equal(G.validate(req({nativePlan:{...plan,domain:"arbitrary",format:"arbitrary"}})).domain,"general");
+});
+test("research synthesis cannot enable search or URL tools",()=>{
+ const plan={purpose:"chat",task:"research",effort:"high",providers:["gemini"],search:true,url:true};
+ const r=G.validate(req({nativePlan:plan,nativeSynthesis:true,question:"https://example.org"}));assert.equal(r.search,false);assert.equal(r.url,null);
 });

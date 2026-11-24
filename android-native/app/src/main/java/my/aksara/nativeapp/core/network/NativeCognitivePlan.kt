@@ -14,7 +14,7 @@ internal object NativeCognitivePlan {
     private val denySearch=Regex("""\b(jangan cari|tanpa carian|jangan guna web|tak perlu cari|jangan buka|no search|do not browse)\b""",RegexOption.IGNORE_CASE)
     data class Strategy(val continuity:Boolean,val correction:Boolean,val budget:Int,val publicQuery:String?,val reasoning:String)
     fun plan(question:String,history:JSONArray?,effort:String):Strategy{
-        val q=question.trim()
+        val q=normalizeIntent(question)
         val continuity=history!=null&&history.length()>0&&follow.containsMatchIn(q)
         val correcting=correction.containsMatchIn(q)
         val publicQuery=publicSearch.matchEntire(q)?.groupValues?.get(1)?.trim()?.takeIf{it.length in 4..180&&!sensitive.containsMatchIn(it)&&!denySearch.containsMatchIn(it)}
@@ -24,8 +24,28 @@ internal object NativeCognitivePlan {
             deep.containsMatchIn(q)->"analysis"
             else->"direct"
         }
-        val budget=when{concise.containsMatchIn(q)->1000;effort=="high"->4400;effort=="medium"->2500;else->1600}
+        val budget=when{format(q) in setOf("concise","one_sentence","two_sentences","three_sentences")->1000;effort=="high"->4400;effort=="medium"->2500;else->1600}
         return Strategy(continuity,correcting,budget,publicQuery,reasoning)
+    }
+    fun normalizeIntent(question:String):String = question.trim().replace(Regex("""\b(?:tlg|tolg)\b""",RegexOption.IGNORE_CASE),"tolong")
+        .replace(Regex("""\b(?:camne|cane|cmne|mcm mana)\b""",RegexOption.IGNORE_CASE),"macam mana")
+        .replace(Regex("""\b(?:sambg|smbung)\b""",RegexOption.IGNORE_CASE),"sambung")
+        .replace(Regex("""\b(?:ringkaskn|pendekkn)\b""",RegexOption.IGNORE_CASE),"ringkaskan")
+    fun domain(question:String):String = when {
+        Regex("""\b(kotlin|python|linux|gradle|compiler|kod|code|debug|programming|javascript)\b""",RegexOption.IGNORE_CASE).containsMatchIn(question)->"coding"
+        Regex("""\b(matematik|math|persamaan|kira|algebra|integral)\b""",RegexOption.IGNORE_CASE).containsMatchIn(question)->"math"
+        Regex("""\b(fizik|sains|kuantum|biologi|kimia|relativiti)\b""",RegexOption.IGNORE_CASE).containsMatchIn(question)->"science"
+        Regex("""\b(puisi|sastera|sajak|diksi|caption|cerpen)\b""",RegexOption.IGNORE_CASE).containsMatchIn(question)->"literature"
+        Regex("""\b(falsafah|epistemologi|eksistensial|etika|metafizik)\b""",RegexOption.IGNORE_CASE).containsMatchIn(question)->"philosophy"
+        else->"general"
+    }
+    fun format(question:String):String = when {
+        Regex("""\b(?:json sahaja|json only|objek json)\b""",RegexOption.IGNORE_CASE).containsMatchIn(question)->"json"
+        Regex("""\b(?:tiga|3) ayat\b""",RegexOption.IGNORE_CASE).containsMatchIn(question)->"three_sentences"
+        Regex("""\b(?:dua|2) ayat\b""",RegexOption.IGNORE_CASE).containsMatchIn(question)->"two_sentences"
+        Regex("""\b(?:satu|1) ayat\b""",RegexOption.IGNORE_CASE).containsMatchIn(question)->"one_sentence"
+        concise.containsMatchIn(question)->"concise"
+        else->"default"
     }
     fun deniesSearch(question:String)=denySearch.containsMatchIn(question)
 }

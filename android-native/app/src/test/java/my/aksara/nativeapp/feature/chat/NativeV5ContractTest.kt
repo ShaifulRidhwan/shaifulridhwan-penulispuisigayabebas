@@ -4,6 +4,11 @@ import org.json.JSONArray
 import org.junit.Assert.*
 import org.junit.Test
 class NativeV5ContractTest{
+ @Test fun slangAndBoundedFormatAreRecognized(){
+  assertEquals("sambung",NativeCognitivePlan.normalizeIntent("sambg"))
+  assertEquals("coding",NativeCognitivePlan.domain("Kotlin coroutines"))
+  assertEquals("three_sentences",NativeCognitivePlan.format("Jawab 3 ayat"))
+ }
  @Test fun latestMemoryWins(){
   val n="[Pengetahuan pengguna] projek => lama\n[Pengetahuan pengguna] projek => baharu"
   assertFalse(NativeMemoryIntegrity.consolidate(n).contains("lama"))

@@ -169,7 +169,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
    // Preserve medium reasoning for concept and follow-up questions. Only genuine
    // low-effort turns should be reduced to the fastest GPT-OSS setting.
    const simple=!!reaction||(["conversation","general","explain"].includes(task)&&reasoningLevel==="low");
-   const outputLimit=Math.min(reaction?500:simple?1500:6000,Math.max(400,maxTokens,reasoningLevel==="high"&&["technical","critique","hypothetical"].includes(task)?2200:0));
+   const outputLimit=nativeTransport?Math.max(400,Math.min(4400,maxTokens)):Math.min(reaction?500:simple?1500:6000,Math.max(400,maxTokens,reasoningLevel==="high"&&["technical","critique","hypothetical"].includes(task)?2200:0));
    // Keep the complete intentional personality in an identical first message.
    // Per-turn guidance has its own system message, allowing whole-message
    // prefix caching without rewriting or shortening that personality.

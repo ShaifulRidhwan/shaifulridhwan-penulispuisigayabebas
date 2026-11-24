@@ -20,8 +20,9 @@ import my.aksara.nativeapp.core.network.ChatEvent
 internal object DeepResearchEngine {
     data class Finding(val angle:String,val answer:ChatEvent.Done)
     val angles=listOf("Fakta utama dan konteks", "Bukti primer dan semakan silang", "Percanggahan, batasan dan ketidakpastian")
-    suspend fun query(api:ChatApi, question:String):ChatEvent.Done {
+    suspend fun query(api:ChatApi, question:String, synthesis:Boolean=false):ChatEvent.Done {
         val payload=WebBrainBridge.chatPayload(question,emptyList(),"gelap","",false,"",emptyList())
+        if(synthesis)payload.put("nativeSynthesis",true)
         var done:ChatEvent.Done?=null
         api.chat(payload).collect { if(it is ChatEvent.Done) done=it }
         val result=checkNotNull(done){"Backend tidak memberikan laporan lengkap."}
@@ -40,6 +41,8 @@ internal object DeepResearchEngine {
             if(unsupported.isNotEmpty())append("AMARAN: ").append(unsupported.size).append(" URL dalam sintesis tidak sepadan dengan metadata sumber kajian. Jangan anggapnya sitasi disahkan.\n\n")
         }
         val hosts=findings.flatMap{it.answer.sources}.mapNotNull{(_,url)->runCatching{java.net.URI(url).host?.lowercase()?.removePrefix("www.")}.getOrNull()}.distinct()
+        val distinctSources=findings.flatMap{it.answer.sources}.distinctBy{it.second}
+        append("Pautan unik daripada metadata: ").append(distinctSources.size).append("\n\n")
         append("Domain sumber berbeza: ").append(hosts.size).append(" (bukan bukti kebebasan editorial atau kebenaran).\n\n")
         findings.forEach { f ->
             append("## ").append(f.angle).append("\n").append(f.answer.reply).append("\n\n")
@@ -132,7 +135,7 @@ internal fun AksaraDeepResearch() {
                     try {
                         val evidence=findings.joinToString("\n\n"){f->f.angle+"\n"+f.answer.reply.take(6500)+"\n"+f.answer.sources.joinToString("\n"){it.second}}.take(24000)
                         summary=withTimeout(150_000){DeepResearchEngine.query(api,
-                            "Sintesis dapatan berikut untuk topik "+input+". Nyatakan konflik, kekurangan bukti dan kesimpulan. Jangan tambah fakta/pautan yang tidak disokong. Dapatan:\n"+evidence)}
+                            "Sintesis dapatan berikut untuk topik "+input+". Nyatakan konflik, kekurangan bukti dan kesimpulan. Jangan tambah fakta/pautan yang tidak disokong. Dapatan:\n"+evidence,synthesis=true)}
                     }catch(e:CancellationException){if(e is TimeoutCancellationException)failures=failures+"Sintesis: timeout" else throw e}
                     catch(e:Exception){failures=failures+"Sintesis: permintaan gagal"}
                 }

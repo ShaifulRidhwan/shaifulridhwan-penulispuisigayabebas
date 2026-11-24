@@ -6,6 +6,7 @@ import android.os.PowerManager
 
 /** Do not block normal chat. Only skip optional learning work under resource pressure. */
 internal object NativeResourceGovernor{
+    fun streamInterval(context:Context):Long=if(allowExtraWork(context))32L else 80L
     fun allowExtraWork(context:Context):Boolean=runCatching{
         val am=context.getSystemService(ActivityManager::class.java)
         val power=context.getSystemService(PowerManager::class.java)

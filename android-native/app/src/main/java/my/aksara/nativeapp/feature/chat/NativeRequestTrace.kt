@@ -1,0 +1,29 @@
+package my.aksara.nativeapp.feature.chat
+
+import org.json.JSONObject
+
+/** Volatile request metadata only. Never store prompts, notes, files, URLs or credentials. */
+data class NativeRequestTrace(val task:String,val effort:String,val domain:String,val format:String,val reasoning:String,
+    val contextTurns:Int,val contextChars:Int,val privateContext:Boolean,val search:Boolean,val eligible:Int,
+    val outcome:String="pending",val provider:String="",val model:String="",val latencyMs:Long?=null,val http:Int?=null) {
+    fun rows():List<Pair<String,String>> = listOf("Task" to task,"Effort" to effort,"Domain" to domain,"Format" to format,"Strategi" to reasoning,
+        "Konteks" to "$contextTurns turn / $contextChars aksara","Privasi" to if(privateContext)"Terhad" else "Biasa",
+        "Carian diminta" to search.toString(),"Provider layak" to eligible.toString(),"Outcome" to outcome,
+        "Provider sebenar" to provider.ifBlank{"Belum dilaporkan"},"Model sebenar" to model.ifBlank{"Belum dilaporkan"},
+        "Latency" to (latencyMs?.let{"$it ms"}?:"—"),"HTTP" to (http?.toString()?:"—"))
+    companion object {
+        fun from(plan:JSONObject,payload:JSONObject):NativeRequestTrace {
+            val history=payload.optJSONArray("history")
+            return NativeRequestTrace(plan.optString("task"),plan.optString("effort"),plan.optString("domain"),plan.optString("format"),plan.optString("reasoning"),
+                history?.length()?:0,(0 until (history?.length()?:0)).sumOf{history?.optJSONObject(it)?.optString("content")?.length?:0},
+                plan.optBoolean("private"),plan.optBoolean("search"),plan.optJSONArray("providers")?.length()?:0)
+        }
+        fun report(state:ChatState):String=buildString {
+            append("AKSARA Native diagnostics\n")
+            append("Completed: ").append(state.completedRequests).append("\nFailed: ").append(state.failedRequests).append("\n")
+            state.nativeTrace?.rows()?.forEach{(k,v)->append(k).append(": ").append(v).append("\n")}
+            state.providers.filter{it.first in ProviderConnectionStatus.expected}.forEach{(id,status)->append(id).append(": ").append(status.take(32)).append("\n")}
+            append("No prompts, conversation text, notes, attachments or API keys.")
+        }
+    }
+}
