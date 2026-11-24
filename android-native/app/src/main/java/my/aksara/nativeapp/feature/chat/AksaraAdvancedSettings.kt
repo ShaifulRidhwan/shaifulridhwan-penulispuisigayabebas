@@ -186,6 +186,7 @@ internal object AksaraTechRegistry {
                     AksaraButton(if(showPerformance)"Tutup Prestasi A.I." else "Prestasi A.I.",
                         {showPerformance=!showPerformance},Modifier.fillMaxWidth(),height=37.dp,size=11f)
                     if(showPerformance) MetricsContent(state,onRefresh)
+                    AksaraIntelligenceDiagnostics(state)
                     AdvancedHeading("Research & Evidence")
                     AdvancedFact("Alat terakhir",state.lastToolsUsed.joinToString().ifBlank{"Tidak dilaporkan"})
                     AdvancedFact("Status research",state.lastResearchStatus.ifBlank{"Tidak dilaporkan"})
