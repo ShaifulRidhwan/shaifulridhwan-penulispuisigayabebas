@@ -128,7 +128,7 @@ jobs:
     # Full Alpine PRs #327/#330/#334 use isolated owner workflows as their ONLY testable APK.
     # Never build or publish misleading native-only (~240MB) APKs for PR #334.
     # Android rebuild branch ships only verified Full Alpine Linux APKs; never native-only 240MB.
-    if: github.ref != 'refs/heads/rebuild/aksara-android-native-v1' && (github.event_name != 'pull_request' || (github.head_ref != 'feature/aksara-neural-local-v1' && github.head_ref != 'feature/aksara-today-chat-v2' && github.head_ref != 'feature/aksara-today-v3-reliability' && github.head_ref != 'ui/aksara-whoami-no-minimap-20261119'))
+    if: github.ref != 'refs/heads/rebuild/aksara-android-native-v1' && (github.event_name != 'pull_request' || (github.head_ref != 'feature/aksara-neural-local-v1' && github.head_ref != 'feature/aksara-today-chat-v2' && github.head_ref != 'feature/aksara-today-v3-reliability' && github.head_ref != 'ui/aksara-whoami-no-minimap-20261119' && github.head_ref != 'feature/aksara-ecosystem-v2'))
     runs-on: ubuntu-latest
     outputs:
       apk_ready: ${{ steps.compile.outputs.apk_ready }}
@@ -358,6 +358,7 @@ jobs:
       github.event.pull_request.number != 327 &&
       github.event.pull_request.number != 330 &&
       github.event.pull_request.number != 334 &&
+      github.event.pull_request.head.ref != 'feature/aksara-ecosystem-v2' &&
       startsWith(github.head_ref, 'feature/aksara-today-') &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       needs.build.result == 'success' &&
