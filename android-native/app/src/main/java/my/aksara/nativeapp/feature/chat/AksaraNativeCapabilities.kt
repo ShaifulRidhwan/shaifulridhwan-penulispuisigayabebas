@@ -37,7 +37,7 @@ import java.io.File
 import java.nio.file.Files
 import java.util.Locale
 
-/** The initial Explorer exposes only the existing app-private Linux workspace.
+/** Explorer exposes only the existing app-private Linux workspace.
  * Never walk symlinks, the Alpine rootfs, or Android private application data. */
 internal object WorkspaceExplorerPolicy {
     data class Entry(val name: String, val directory: Boolean, val bytes: Long)
@@ -127,7 +127,7 @@ internal object WorkspaceOperations {
 }
 
 @Composable
-internal fun AksaraExplorerInitial() {
+internal fun AksaraExplorer() {
     val context = LocalContext.current
     val root = remember(context) { File(context.filesDir, "linux-workspace") }
     val scope=rememberCoroutineScope()
@@ -358,7 +358,7 @@ internal object AksaraRuntimeSampler {
     }
 }
 @Composable
-internal fun AksaraSystemMonitorInitial(state:ChatState) {
+internal fun AksaraSystemMonitor(state:ChatState) {
     val context=LocalContext.current.applicationContext
     var current by remember { mutableStateOf<AksaraRuntimeSampler.Sample?>(null) }
     var cpu by remember { mutableStateOf<Double?>(null) }
