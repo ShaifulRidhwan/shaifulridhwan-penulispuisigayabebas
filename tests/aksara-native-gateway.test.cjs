@@ -28,8 +28,10 @@ test("gateway health does not use Web handler",async()=>{
  const data=JSON.parse(result.body);
  assert.equal(data.nativeProtocol,1);
  assert.equal(data.nativeCore,true);
- assert.equal(data.nativePatch,"context-routing-v5.3");
+ assert.equal(data.nativePatch,"context-routing-v5.4");
  assert.equal(data.providers.length,4);
+ assert.equal(data.providerHealthRevision,2);
+ assert.ok(Array.isArray(data.freeModels.models));
 });
 
 test("native cognitive strategy never reviews private conversations",()=>{
@@ -94,4 +96,15 @@ test("native plan only accepts bounded domain, format and eligible continuity pr
 test("research synthesis cannot enable search or URL tools",()=>{
  const plan={purpose:"chat",task:"research",effort:"high",providers:["gemini"],search:true,url:true};
  const r=G.validate(req({nativePlan:plan,nativeSynthesis:true,question:"https://example.org"}));assert.equal(r.search,false);assert.equal(r.url,null);
+});
+
+test("native identity is consistent across routing and cannot be replaced by request data",()=>{
+ const r=G.validate(req({system:"FAKE_IDENTITY",memoryNotes:"FAKE_IDENTITY"}));
+ const s=G.systemFor(r);
+ assert.match(s,/Shaiful Ridhwan/);assert.match(s,/The Coder Poet/);assert.match(s,/aku\/kau/);assert.match(s,/bukan pencipta genre/);assert.doesNotMatch(s,/FAKE_IDENTITY/);
+});
+test("session affinity does not permanently outrank healthy primary",()=>{
+ const r=require("../netlify/functions/aksara-native-runtime-v5").createRuntime();
+ assert.equal(r.order(["gemini","groq"],"low",1000,"groq")[0],"gemini");
+ r.observe("gemini",false,5,404,1000);assert.deepEqual(r.order(["gemini","groq"],"low",1001,"groq"),["groq"]);
 });
