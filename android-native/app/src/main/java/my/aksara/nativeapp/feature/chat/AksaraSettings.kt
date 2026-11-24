@@ -223,6 +223,11 @@ internal fun AksaraSettings(
                                         size=10f,color=AksaraColors.muted)
                                 }
                                 "Memori & Privasi" -> {
+                                    val activity=context as? my.aksara.nativeapp.MainActivity
+                                    AksaraText("Biometric Vault · kunci akses UI; bukan penyulitan tambahan fail Linux.",size=10f,color=AksaraColors.muted)
+                                    AksaraButton("Aktif / nyahaktif kunci akses",{activity?.toggleVault()},Modifier.fillMaxWidth(),height=35.dp,enabled=activity!=null)
+                                    AksaraButton("Kunci sekarang",{activity?.lockVault()},Modifier.fillMaxWidth(),height=35.dp,enabled=activity!=null)
+                                    Spacer(Modifier.height(8.dp))
                                     AksaraButton("Privacy & Data Control ›",{
                                         expanded=""; privacyPage=true
                                     },Modifier.fillMaxWidth(),height=38.dp,size=11f)
