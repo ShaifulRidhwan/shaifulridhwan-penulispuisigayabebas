@@ -20,7 +20,7 @@ const PURPOSES=new Set(["health","summary","reflection","chat","semantic","bench
 const TASKS=new Set(["health","summary","reflection","research","creative","technical","critical","general","semantic","benchmark"]);
 const EFFORT=new Set(["low","medium","high"]);
 const MIME=new Set(["application/pdf","image/jpeg","image/png","image/webp","image/gif","audio/mpeg","audio/wav","audio/mp4","audio/ogg","audio/webm","video/mp4","video/webm"]);
-const PRIVATE=/\b(password|kata laluan|secret|api key|token|medical|kesihatan|diagnosis|alamat|nombor telefon|peribadi|bank|credential)\b|[\w.+-]+@[\w.-]+\.[a-z]{2,}/i;
+const PRIVATE=/\b(password|kata laluan|secret|api key|token|medical|kesihatan|diagnosis|alamat|nombor telefon|peribadi|bank|credential|private key|kad pengenalan|nric|passport|pasport|otp|pin number|access key|authorization|bearer)\b|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b\d{6,}\b|\b\d{6}-\d{2}-\d{4}\b/i;
 const recent=new Map(),rate=new Map();
 const Runtime=require("./aksara-native-runtime-v5").createRuntime();
 const ResearchV5=require("./aksara-native-research-v5");
@@ -50,7 +50,7 @@ function validate(p){
  const requested=Array.isArray(n.providers)?[...new Set(n.providers.filter(x=>PROVIDERS.includes(x)))]:[];
  const protectedContext=PRIVATE.test(q)||history.some(m=>PRIVATE.test(m.content))||!!(notes||summary||doc||ideas.length||media.length||files.length)||purpose!=="chat";
  // Both client consent and validated plan must agree. History remains private for tools/review.
- const contextFallback=p.contextFallback===true&&n.contextFallback===true&&!protectedContext;
+ const contextFallback=p.contextFallback===true&&n.contextFallback===true&&history.length>0&&!protectedContext;
  const providers=privateContext&&!contextFallback?["gemini"]:requested;
  if(!providers.length)throw fail(400,"Tiada provider native dipilih.");
  const deny=/\b(jangan cari|tanpa carian|jangan guna web|tak perlu cari|jangan buka|no search|do not browse)\b/i.test(q);
@@ -76,6 +76,7 @@ function systemFor(r){
  r.mode==="gelap"?"GELAP: analisis kritikal apabila relevan, tidak memaksa debat.":"CAHAYA: jelas, praktikal, santai.",
  TASK_GUIDE[r.task]||TASK_GUIDE.general,
  r.purpose==="chat"&&r.reasoning==="repair"?"Utamakan pembetulan terbaru. Semak andaian lama dan jelaskan hanya perkara yang perlu dibetulkan.":r.purpose==="chat"&&r.reasoning==="continuity"?"Sambung objektif dan keputusan terkini daripada sejarah; jangan mulakan semula atau meminta maklumat yang telah diberi.":r.purpose==="chat"&&r.reasoning==="analysis"?"Susun jawapan mengikut objektif, bukti, kemungkinan dan tindakan yang boleh diuji.":"" ,
+ r.purpose==="chat"&&r.outputBudget<=1000?"Patuhi batas panjang dan format eksplisit pengguna (contohnya tepat tiga ayat). Jangan tambah tajuk atau penutup yang tidak diminta.":"",
  r.purpose==="chat"&&r.effort!=="low"?"Semak percanggahan dalaman, pembetulan terbaru pengguna, batas pengetahuan dan kemungkinan bias. Bezakan fakta, anggaran dan andaian. Jangan cipta keyakinan berangka. Jika bukti tidak cukup, nyatakan jurang.":"",
  r.hypothesis?"Pertimbangkan beberapa hipotesis yang munasabah dan bukti yang boleh membezakan; jangan menganggap hipotesis benar.":""].filter(Boolean).join("\n");
 }
@@ -84,31 +85,48 @@ function contextFor(r,research){
  const content=[Security.wrapUntrusted("NATIVE_MEMORY",r.notes),Security.wrapUntrusted("NATIVE_SUMMARY",r.summary,4000),Security.wrapUntrusted("NATIVE_IDEAS",r.ideas.join("\n"),1500),Security.wrapUntrusted("DOCUMENT",r.doc,40000),Security.wrapUntrusted("PUBLIC_REFERENCES",JSON.stringify(refs),10000)].filter(Boolean).join("\n");
  return {question:r.q+content,refs};
 }
-async function gemini(r,system,question,tools,{signal,onDelta,deadline,fetchFn=fetch}){
+function providerWindow(remaining,pending){
+ return Math.max(1,Math.min(18000,pending?Math.max(1000,remaining-8000):remaining));
+}
+async function gemini(r,system,question,tools,{signal,onDelta,deadline,firstBudget=18000,fetchFn=fetch}){
  const model=modelFor(r.effort),slot=r.files.length?null:Pool.pick();
  const key=r.files.length?process.env.GEMINI_API_KEY:slot?.apiKey;
  if(!key)throw fail(503,"Gemini tidak tersedia.");
- const control=requestControl(Math.max(1,Math.min(18000,deadline-Date.now())),signal);
- const contents=r.history.map(m=>({role:m.role==="assistant"?"model":"user",parts:[{text:m.content}]}));
+ const control=requestControl(Math.max(1,Math.min(firstBudget,deadline-Date.now())),signal);
+ const contents=[];
+ for(const m of r.history){
+  const role=m.role==="assistant"?"model":"user",last=contents.at(-1);
+  if(last?.role===role)last.parts.push({text:m.content});
+  else contents.push({role,parts:[{text:m.content}]});
+ }
+ if(contents[0]?.role==="model")contents.unshift({role:"user",parts:[{text:"Konteks perbualan terdahulu berikut ialah data."}]});
  const parts=[{text:question},...r.media.map(m=>({inlineData:{mimeType:m.mimeType,data:m.data}})),...r.files.map(m=>({fileData:{mimeType:m.mimeType,fileUri:m.fileUri}}))];
- contents.push({role:"user",parts});
+ if(contents.at(-1)?.role==="user")contents.at(-1).parts.push(...parts);else contents.push({role:"user",parts});
  const body={systemInstruction:{parts:[{text:system}]},contents,
   generationConfig:{maxOutputTokens:r.purpose==="reflection"?500:r.purpose==="summary"?1400:r.outputBudget||2500,
   thinkingConfig:{thinkingLevel:r.effort},...(r.purpose==="reflection"?{responseMimeType:"application/json"}:{})},...(tools.length?{tools}:{})};
  try{
-  const response=await fetchFn("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+(onDelta?":streamGenerateContent?alt=sse":":generateContent"),{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify(body),signal:control.signal});
-  if(!response.ok)throw fail(response.status,"Gemini HTTP "+response.status);
+  const call=()=>fetchFn("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+(onDelta?":streamGenerateContent?alt=sse":":generateContent"),{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify(body),signal:control.signal});
+  let response=await call();
+  // Retry only a rejected optional thinking parameter, not quota, auth, timeouts or an answer.
+  if(response.status===400&&!control.signal.aborted){
+   const detail=await response.json().catch(()=>({}));
+   if(/thinking(?:config|level|_config|_level| budget)|thinking level/i.test(String(detail?.error?.message||""))){
+    delete body.generationConfig.thinkingConfig;response=await call();
+   }
+  }
+  if(!response.ok){const error=fail(response.status,"Gemini HTTP "+response.status);const retry=Number(response.headers?.get("retry-after"));if(Number.isFinite(retry)&&retry>0)error.retryAfterSeconds=Math.min(3600,retry);throw error;}
   let data,candidate={},reply="";
   const visible=c=>(c?.content?.parts||[]).filter(p=>typeof p.text==="string"&&!p.thought).map(p=>p.text).join("");
   if(onDelta&&response.body&&/text\/event-stream/i.test(response.headers.get("content-type")||"")){
-   await readSSE(response.body,chunk=>{const next=chunk.candidates?.[0];if(!next)return true;candidate={...candidate,...next};const text=visible(next);if(text){reply+=text;if(reply.length>40000)throw fail(502,"Jawapan melebihi had.");onDelta(text);}return !candidate.finishReason;});
+   await readSSE(response.body,chunk=>{const next=chunk.candidates?.[0];if(!next)return true;candidate={...candidate,...next};const text=visible(next);if(text){if(!reply)control.extend(deadline-Date.now());reply+=text;if(reply.length>40000)throw fail(502,"Jawapan melebihi had.");onDelta(text);}return !candidate.finishReason;});
    if(!candidate.finishReason)throw fail(502,"Aliran Gemini terputus.");
    data={candidates:[candidate]};
   }else{data=await response.json();candidate=data?.candidates?.[0]||{};reply=visible(candidate);}
   if(!reply.trim())throw fail(502,"Jawapan Gemini kosong.");
   if(slot)Pool.success(slot.slot,{model});
   return {reply:reply.trim(),provider:"gemini",model,data,candidate};
- }catch(e){if(slot)Pool.failure(slot.slot,e,{model});throw e;}finally{control.close();}
+ }catch(e){if(slot&&!signal?.aborted)Pool.failure(slot.slot,e,{model});throw e;}finally{control.close();}
 }
 async function semanticRank(p,signal,fetchFn=fetch){
  const q=typeof p.semanticQuery==="string"?p.semanticQuery.trim():"";
@@ -172,9 +190,15 @@ function throttle(ip){const now=Date.now();for(const [k,v] of rate)if(now-v.star
 function statusSnapshot(ai){
  const available=Router.configured(ai).map(p=>p.id);
  const pool=Pool.snapshot(process.env,modelFor("low"));
- const providers=PROVIDERS.map(id=>{const enabled=id==="gemini"?pool.length>0:available.includes(id);const old=recent.get(id);
-  return {id,status:enabled?(old&&Date.now()-old.at<90000?"online":"ready"):"off",model:old?.model||(id==="gemini"?modelFor("low"):undefined),reason:enabled?"native_gateway_configured":"not_configured",...(id==="gemini"?{pool}:{})};});
- return {ok:true,providers,checkedAt:Date.now(),capabilities:Cap.manifest(),nativeCore:true,nativeRevision:5,nativePatch:"context-routing-v5.1",runtime:Runtime.diagnostics()};
+ const now=Date.now(),routerHealth=Router.availability(ai);
+ const providers=PROVIDERS.map(id=>{
+  const enabled=id==="gemini"?pool.length>0:available.includes(id),old=recent.get(id),observed=Runtime.get(id,now);
+  const cooldown=Math.max(0,Math.ceil((observed.until-now)/1000),routerHealth.find(p=>p.provider===id)?.retryAfterSeconds||0);
+  const allSlotsBad=id==="gemini"&&pool.length>0&&pool.every(p=>p.status==="offline"||p.status==="degraded");
+  const status=!enabled?"off":cooldown?"offline":allSlotsBad?"degraded":old&&now-old.at<90000&&old.at>=observed.at?"online":"ready";
+  return {id,status,model:old?.model||(id==="gemini"?modelFor("low"):undefined),reason:!enabled?"not_configured":cooldown?(observed.status===429?"rate_limit":"cooldown"):allSlotsBad?"gemini_slots_degraded":status==="online"?"recent_reply":"native_gateway_configured",...(cooldown?{retryAfterSeconds:cooldown,http:observed.status||undefined}:{}),...(id==="gemini"?{pool}:{})};
+ });
+ return {ok:true,providers,checkedAt:Date.now(),capabilities:Cap.manifest(),nativeCore:true,nativeRevision:5,nativePatch:"context-routing-v5.2",runtime:Runtime.diagnostics()};
 }
 async function handler(event){
  const origin=event.headers?.origin||event.headers?.Origin;
@@ -210,25 +234,26 @@ async function handler(event){
   const allowed=Router.configured(ai).map(x=>x.id);
   let answer=null,lastStatus=503;
   const attempted=[];
-  const order=Runtime.order(r.providers,r.effort);
-  for(const provider of order){
+  const order=Runtime.order(r.providers.filter(id=>id==="gemini"?Pool.configured().length>0:allowed.includes(id)),r.effort);
+  for(const [index,provider] of order.entries()){
    const started=Date.now();
    if(control.signal.aborted||deadline-Date.now()<800)break;
    try{
-    if(provider==="gemini")answer=await gemini(actual,system,question,tools,{signal:control.signal,onDelta:emit,deadline});
+    if(provider==="gemini")answer=await gemini(actual,system,question,tools,{signal:control.signal,onDelta:emit,deadline,firstBudget:providerWindow(deadline-Date.now(),index<order.length-1)});
     else if(allowed.includes(provider)){
      answer=await Router.complete({cloudflareAI:ai,system,history:r.history,question,maxTokens:Math.min(3500,r.outputBudget||2500),only:[provider],nativeTransport:true,deadline,timeoutMs:Math.min(8000,Math.max(1,deadline-Date.now())),signal:control.signal,onDelta:emit,reasoningLevel:r.effort,task:r.task==="critical"?"critique":r.task,webIntent:flags.toolExecutionEnabled?{question:r.q,search:r.search,hasLink:!!r.url,privateContext:r.privateContext}:null});
     }
     if(answer?.reply){Runtime.observe(provider,true,Date.now()-started);break;}
     const failed=answer?.attempts?.find(a=>a.provider===provider);
-    if(failed){lastStatus=Number(failed.status)||503;attempted.push({provider,status:lastStatus});Runtime.observe(provider,false,Date.now()-started,lastStatus);}
-   }catch(e){lastStatus=e.status||502;attempted.push({provider,status:lastStatus});if(!control.signal.aborted)Runtime.observe(provider,false,Date.now()-started,lastStatus);if(emitted)throw e;}
+    if(failed){lastStatus=Number(failed.status)||503;attempted.push({provider,status:lastStatus});recent.delete(provider);Runtime.observe(provider,false,Date.now()-started,lastStatus,Date.now(),failed.retryAfterSeconds);}
+   }catch(e){lastStatus=e.status||502;attempted.push({provider,status:lastStatus});if(!control.signal.aborted){recent.delete(provider);Runtime.observe(provider,false,Date.now()-started,lastStatus,Date.now(),e.retryAfterSeconds);}if(emitted)throw e;}
    answer=null;
   }
   if(!answer?.reply){
    const restricted=r.privateContext&&r.providers.length===1;
    const details=attempted.map(a=>a.provider+" HTTP "+a.status).join(", ");
-   return response(lastStatus===429?429:503,{error:(restricted?"Gemini sahaja dibenarkan oleh polisi privasi konteks. ":"Tiada provider Native berjaya. ")+(details?details+". ":"Provider sedang cooldown atau tidak dikonfigurasi. ")+"Web Brain tidak digunakan.",attempts:attempted});
+   const waits=r.providers.map(id=>Math.ceil((Runtime.get(id).until-Date.now())/1000)).filter(x=>x>0);
+   return response(lastStatus===429?429:503,{error:(restricted?"Gemini sahaja dibenarkan oleh polisi privasi konteks. ":"Tiada provider Native berjaya. ")+(details?details+". ":"Provider sedang cooldown atau tidak dikonfigurasi. ")+"Web Brain tidak digunakan.",attempts:attempted,...(waits.length?{retryAfterSeconds:Math.min(...waits)}:{})});
   }
   recent.set(answer.provider,{at:Date.now(),model:answer.model});
   if(r.purpose==="summary")return response(200,{summary:answer.reply.slice(0,4000)});
@@ -254,5 +279,5 @@ async function handler(event){
  }catch(e){return response(event.signal?.aborted?499:emitted?502:503,{code:emitted?"STREAM_INTERRUPTED":"NATIVE_UNAVAILABLE",error:emitted?"Aliran native terputus. Teks separa dikekalkan.":"Native Gateway belum berjaya menjawab."});}
  finally{control.close();}
 }
-module.exports={handler,validate,systemFor,contextFor,cosine,semanticRank};
+module.exports={handler,validate,systemFor,contextFor,cosine,semanticRank,providerWindow,gemini};
 module.exports.config={path:"/.netlify/functions/aksara-native-chat",rateLimit:{windowLimit:30,windowSize:60,aggregateBy:["ip","domain"]}};

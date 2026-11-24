@@ -121,7 +121,7 @@ internal fun AksaraSettings(
                                     AksaraText("Cahaya: jawapan jelas dan praktikal. Gelap: analisis kritikal apabila relevan.",size=11f,line=16f,color=AksaraColors.muted)
                                     SettingsLabel("Multi-AI · konteks sesi biasa")
                                     if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED){
-                                        AksaraText("Apabila ON, sejarah chat biasa boleh dihantar kepada Groq, Cloudflare Workers AI atau OpenRouter jika diperlukan. Nota memori, ringkasan terlindung, lampiran dan teks yang dikenal pasti sensitif kekal pada Gemini. Tiada fallback Web Brain.",size=11f,line=16f,color=AksaraColors.muted)
+                                        AksaraText("Apabila ON, sejarah chat biasa boleh dihantar kepada Groq, Cloudflare Workers AI atau OpenRouter jika diperlukan. Nota memori, ringkasan terlindung, lampiran dan teks yang dikenal pasti sensitif kekal pada Gemini. Pengesanan sensitif tidak sempurna; biarkan OFF untuk sesi sulit. Tiada fallback Web Brain.",size=11f,line=16f,color=AksaraColors.muted)
                                         AksaraButton(if(contextFallback)"Fallback konteks: ON" else "Fallback konteks: OFF",{
                                             contextFallback=!contextFallback
                                             routingPrefs.edit().putBoolean("context_fallback",contextFallback).apply()

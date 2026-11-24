@@ -41,7 +41,7 @@ import java.util.Date
             Row(horizontalArrangement=Arrangement.spacedBy(11.dp)) {
                 HealthCount(snapshot.connectedCount.toString(),"Connected",ProviderStatusPalette.online,Modifier.weight(1f))
                 HealthCount(snapshot.readyCount.toString(),"Ready",ProviderStatusPalette.ready,Modifier.weight(1f))
-                HealthCount(snapshot.catalogTotal.toString(),"Model OpenRouter",ProviderStatusPalette.unknown,
+                HealthCount(if(snapshot.catalogStatus.isBlank()||snapshot.catalogStatus=="unavailable")"—" else snapshot.catalogTotal.toString(),"Model OpenRouter",ProviderStatusPalette.unknown,
                     Modifier.weight(1f).clickable(enabled=snapshot.catalogTotal>0) {
                         onExpandedChange(if(expandedId=="openrouter") "" else "openrouter")
                     })
@@ -94,7 +94,7 @@ import java.util.Date
                                 if(detail.latencyMs!=null) HealthDetailLine("Respons", "${detail.latencyMs} ms")
                                 if(detail.reason.isNotBlank()) HealthDetailLine("Butiran",detail.reason)
                                 if(id=="openrouter") {
-                                    AksaraText("Katalog: ${snapshot?.catalogTotal ?: 0} model disenaraikan. Listed bukan Connected.",
+                                    AksaraText(if(snapshot?.catalogStatus.isNullOrBlank())"Katalog model belum dilaporkan oleh gateway." else "Katalog: ${snapshot?.catalogTotal ?: 0} model disenaraikan. Listed bukan Connected.",
                                         size=10f,line=14f,color=AksaraColors.muted)
                                     if(snapshot?.catalogStatus=="unavailable")
                                         AksaraText("Katalog belum tersedia.",size=10f,color=AksaraColors.muted)

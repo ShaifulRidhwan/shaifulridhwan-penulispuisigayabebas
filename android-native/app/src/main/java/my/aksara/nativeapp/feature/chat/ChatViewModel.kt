@@ -163,6 +163,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         // Only the latest health refresh may publish status; a late older request
         // must never undo a newer verified result or outage report.
         val requestId = providerRefreshGate.begin()
+        val completedAtStart=state.value.completedRequests
         providerRefreshJob?.cancel()
         return viewModelScope.launch {
         try {
@@ -187,10 +188,14 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 } else null
                 provider.optString("id") to listOfNotNull(reason, poolSummary).joinToString(" · ")
             }
-            if (providerRefreshGate.isCurrent(requestId)) mutable.update { it.copy(
-                providers = statuses, providerDetails = details,
+            if (providerRefreshGate.isCurrent(requestId)) mutable.update { current ->
+                val recentId=current.lastProvider.takeIf { current.completedRequests>completedAtStart && it in ProviderConnectionStatus.expected }
+                val resolvedStatuses=statuses.map{(id,status)->id to if(id==recentId && status=="ready")"online" else status}
+                val resolvedHealth=providerHealth.copy(providers=providerHealth.providers.map{row->if(row.id==recentId&&row.status=="ready")row.copy(status="online",model=current.lastModel.ifBlank{row.model},reason="Inferens berjaya pada sesi ini")else row})
+                current.copy(
+                providers = resolvedStatuses, providerDetails = details,
                 capabilities = capabilities, modelRegistry = modelRegistry,
-                providerHealth = providerHealth, healthRoundTripMs=healthMs) }
+                providerHealth = resolvedHealth, healthRoundTripMs=healthMs) }
         } catch (e: Exception) {
             if (e !is CancellationException && providerRefreshGate.isCurrent(requestId)) mutable.update {
                 val reason = if (e.message?.startsWith("Backend unreachable") == true) "Backend unreachable"

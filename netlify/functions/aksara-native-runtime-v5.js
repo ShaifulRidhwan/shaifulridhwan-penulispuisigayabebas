@@ -3,10 +3,10 @@
 function createRuntime(){
  const rows=new Map(),TTL=30*60*1000;
  function get(id,now=Date.now()){const x=rows.get(id);return x&&now-x.at<TTL?x:{ok:0,fail:0,ms:0,at:0,until:0};}
- function observe(id,ok,ms,status=0,now=Date.now()){
+ function observe(id,ok,ms,status=0,now=Date.now(),retryAfterSeconds=0){
   const x=get(id,now),decay=x.ok+x.fail>=40?0.5:1;
-  const wait=ok?0:status===429?60000:[401,403].includes(status)?300000:status>=500?15000:0;
-  rows.set(id,{ok:Math.floor(x.ok*decay)+(ok?1:0),fail:Math.floor(x.fail*decay)+(ok?0:1),ms:ok&&Number.isFinite(ms)?Math.round(x.ms?0.8*x.ms+0.2*ms:ms):x.ms,at:now,until:now+wait});
+  const wait=ok?0:[402,429].includes(status)?Math.max(60000,Math.min(3600000,(Number(retryAfterSeconds)||0)*1000)):[401,403].includes(status)?300000:status>=500?15000:0;
+  rows.set(id,{ok:Math.floor(x.ok*decay)+(ok?1:0),fail:Math.floor(x.fail*decay)+(ok?0:1),ms:ok&&Number.isFinite(ms)?Math.round(x.ms?0.8*x.ms+0.2*ms:ms):x.ms,at:now,until:now+wait,status:ok?200:status});
  }
  function order(ids,effort,now=Date.now()){
   return ids.filter(id=>get(id,now).until<=now).map((id,i)=>({id,i,x:get(id,now)})).sort((a,b)=>{

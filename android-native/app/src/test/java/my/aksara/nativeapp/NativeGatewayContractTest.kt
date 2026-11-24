@@ -52,6 +52,8 @@ class NativeGatewayContractTest {
         assertEquals(4,plan.getJSONArray("providers").length())
         assertTrue(plan.getBoolean("private"))
         assertFalse(plan.getBoolean("search"))
+        payload.put("history",org.json.JSONArray().put(JSONObject().put("role","user").put("content","OTP 123456")))
+        assertEquals(1,NativeRequestPolicy.prepare(payload).getJSONObject("nativePlan").getJSONArray("providers").length())
         payload.put("memoryNotes","nota pemilik")
         assertEquals(1,NativeRequestPolicy.prepare(payload).getJSONObject("nativePlan").getJSONArray("providers").length())
     }
