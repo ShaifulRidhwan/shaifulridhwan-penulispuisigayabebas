@@ -290,6 +290,30 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (activeRequestId == requestId)
                     mutable.update { it.copy(responsePhase = "context") }
+                // Local, explicitly requested learning. Do not learn from untrusted documents,
+                // assistant-generated text or a partial response; persist before acknowledging.
+                val learning = if(effective==null && documentText.isBlank())
+                    AksaraAdaptiveLearning.command(question,savedContext.memoryEnabled,savedContext.memoryNotes) else null
+                if(learning!=null){
+                    var reply=learning.reply
+                    if(learning.notes!=null){
+                        check(contextReadable) { "Memori tersulit asal belum dapat dibaca." }
+                        val old=savedContext
+                        savedContext=savedContext.copy(memoryNotes=learning.notes)
+                        try {
+                            persistContext()
+                            mutable.update{it.copy(memoryNotes=savedContext.memoryNotes)}
+                        } catch(e:Exception){
+                            savedContext=old
+                            if(e is CancellationException)throw e
+                            reply="Perubahan kemahiran gagal disimpan. Memori asal dikekalkan."
+                        }
+                    }
+                    mutable.update{value->value.copy(
+                        messages=value.messages.map{if(it.id==assistant.id)it.copy(text=reply,incomplete=false,provider="aksara_local",model="adaptive-learning-v1")else it},
+                        lastProvider="aksara_local",lastModel="adaptive-learning-v1",completedRequests=value.completedRequests+1,responsePhase="finalizing")}
+                    return@launch
+                }
                 // Explicit module facts are authoritative and do not depend on stale cloud identity.
                 val localAnswer=if(effective==null&&documentText.isBlank())withContext(Dispatchers.IO){
                     runCatching{
