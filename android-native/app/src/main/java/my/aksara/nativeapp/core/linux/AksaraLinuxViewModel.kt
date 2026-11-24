@@ -29,6 +29,12 @@ import java.io.File
  * Linux userland has passed its independent executable/bootstrap checks.
  * No root, su or automatic privileged commands are used.
  */
+internal object LinuxMonitorSnapshot {
+    private val mutable=kotlinx.coroutines.flow.MutableStateFlow<List<String>>(emptyList())
+    val sessions:kotlinx.coroutines.flow.StateFlow<List<String>> = mutable
+    fun publish(rows:List<String>){mutable.value=rows}
+}
+
 class AksaraLinuxViewModel(app: Application) : AndroidViewModel(app),
     TerminalSessionClient, TerminalViewClient {
 
@@ -75,6 +81,10 @@ class AksaraLinuxViewModel(app: Application) : AndroidViewModel(app),
 
     init {
         addSession()
+        viewModelScope.launch {
+            snapshotFlow { slots.map { slot -> slot.name+" · "+if(slot.ended)"Tamat (exit "+(slot.exitCode?.toString()?:"?")+")" else "PTY tersedia" } }
+                .collect { LinuxMonitorSnapshot.publish(it) }
+        }
         if (!installed && bundled) watchSetupConsent()
         viewModelScope.launch {
             advancedFolder = withContext(Dispatchers.IO) {
@@ -393,6 +403,7 @@ class AksaraLinuxViewModel(app: Application) : AndroidViewModel(app),
     override fun onCleared() {
         slots.forEach { it.terminal.finishIfRunning() }
         slots.clear()
+        LinuxMonitorSnapshot.publish(emptyList())
         terminalView = null
         super.onCleared()
     }
