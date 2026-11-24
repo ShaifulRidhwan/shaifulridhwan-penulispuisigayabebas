@@ -292,13 +292,14 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
 }
 // Optional second-model critique: never silently overwrite a user's answer.
  // Requires AKSARA_CROSS_REVIEW=true; default OFF to protect free quotas.
-async function crossReview({question,reply,originalProvider,task="general",timeoutMs=3500}){
+async function crossReview({question,reply,originalProvider,task="general",timeoutMs=3500,signal}){
  if(process.env.AKSARA_CROSS_REVIEW!=="true"||!["technical","explain","critique"].includes(task))return null;
  if(!question||!reply||question.length>2500||reply.length>5000)return null;
  const reviewer=configured().find(p=>p.id!==originalProvider&&p.id!=="workers_ai"&&
   (process.env.AKSARA_HYBRID_ROUTER==="false"||p.id!=="openrouter")&&Date.now()>=(cooldown.get(p.id)||0));
  if(!reviewer)return null;
  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),timeoutMs);
+ const abort=()=>ctrl.abort();if(signal?.aborted)abort();else signal?.addEventListener("abort",abort,{once:true});
  try{
   const headers={"Content-Type":"application/json","Authorization":"Bearer "+process.env[reviewer.key]};
   if(reviewer.id==="openrouter"){headers["HTTP-Referer"]="https://shaifulridhwan-penulispuisigayabebas.netlify.app";headers["X-Title"]="Aksara A.I.";}
@@ -318,7 +319,7 @@ async function crossReview({question,reply,originalProvider,task="general",timeo
   if(!issue||parsed.confidence!=="high")return {checked:true,flag:null,reviewer:reviewer.id};
   return {checked:true,flag:issue,reviewer:reviewer.id};
  }catch(_){return null;}
- finally{clearTimeout(timer);}
+ finally{clearTimeout(timer);signal?.removeEventListener("abort",abort);}
 }
 
 // Public model metadata, not individual availability probes. Do not spend free chat quota.

@@ -233,7 +233,7 @@ async function handler(event){
   if(trace?.status==="success"){used.push("url_context");if(!sources.some(x=>x.url===r.url))sources.push({title:"Halaman dibaca melalui URL Context",url:r.url});}
   let cross=null;
   if(r.verify&&flags.reviewEnabled&&deadline-Date.now()>3500&&!control.signal.aborted){
-   cross=await Router.crossReview({question:r.q,reply:answer.reply,originalProvider:answer.provider,task:r.task==="critical"?"critique":r.task,timeoutMs:Math.min(3000,deadline-Date.now())});
+   cross=await Router.crossReview({question:r.q,reply:answer.reply,originalProvider:answer.provider,task:r.task==="critical"?"critique":r.task,timeoutMs:Math.min(3000,deadline-Date.now()),signal:control.signal});
   }
   const output={reply:answer.reply,provider:answer.provider,model:answer.model,sources,toolsUsed:[...new Set(used)],researchStatus:research.status,researchCacheHit:research.cacheHit===true,researchGapRetry:research.gapRetry===true,reviewApplied:cross?.checked===true,...(cross?.checked?{crossReview:{reviewer:cross.reviewer,flagged:!!cross.flag,scope:"internal_consistency_not_fact_verification"}}:{}),...(trace?{urlTrace:trace}:{})};
   if(r.url&&research.status!=="page-read"&&trace?.status!=="success")output.reply="Kandungan URL belum disahkan dibaca. Aku tidak akan mereka hasil audit halaman.";
