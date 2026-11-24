@@ -202,6 +202,7 @@ internal fun AksaraSettings(
                                     },Modifier.fillMaxWidth(),height=38.dp,size=11f)
                                     Spacer(Modifier.height(8.dp))
                                     SettingsFact("Memori peribadi",if(state.memoryEnabled)"Aktif" else "OFF")
+                                    AksaraText("Adaptive Learning · belajar: topik => pelajaran. Semak: kemahiran tersimpan. Padam: lupakan kemahiran: topik. Memori mesti aktif.",size=10f,line=15f,color=AksaraColors.muted)
                                     SettingsFact("Storan sesi","Android Keystore · AES-GCM")
                                     Spacer(Modifier.height(8.dp))
                                     AksaraGlassSurface(Modifier.fillMaxWidth().height(110.dp),radius=13.dp) {
