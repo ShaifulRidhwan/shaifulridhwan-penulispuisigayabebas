@@ -375,7 +375,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 var sawFirstDelta = false
-                api.chat(payload).collect { event ->
+                val newsFallbackEligible=effective==null&&documentText.isBlank()&&AksaraPublicNews.eligible(question)
+                val news=if(newsFallbackEligible)AksaraPublicNews.fetch()else null
+                val events=if(news!=null)kotlinx.coroutines.flow.flowOf<ChatEvent>(news)else api.chat(payload)
+                events.collect { event ->
                     if (activeRequestId != requestId) return@collect
                     if (event is ChatEvent.Delta) {
                         if (!sawFirstDelta) {
