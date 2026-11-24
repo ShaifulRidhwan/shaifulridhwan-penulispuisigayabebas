@@ -28,10 +28,12 @@ function temporal(now=new Date()){
 function guidance(question,now=new Date(),history=[]){
  const prior=Array.isArray(history)?history.slice(-4).map(m=>m.content||"").join(" "):"";
  const hits=matching(question);
- const related=hits.length?hits:matching(prior);
+ const followUp=/^(?:yang|itu|tu|dia|kenapa|mengapa|macam mana|bagaimana|jelaskan lagi|terangkan lagi|lagi|sambung)\b/i.test(String(question||"").trim());
+ const related=hits.length?hits:followUp?matching(prior):[];
  const own=/\b(?:aksara|bilik antara)\b/i.test(question);
  const selected=own&&!related.length?entries:related;
- return "\nMASA SERVER SEMASA: "+temporal(now)+". Gunakan masa ini untuk tafsiran hari ini/esok; tarikh sumber tidak sama dengan tarikh semakan. Jangan reka maklumat live.\n"+
+ const needsClock=own||selected.length>0||/\b(?:hari ini|hari ni|esok|semalam|sekarang|terkini|terbaru|tarikh|masa|pukul|jam|berita|news|research|kajian|cuaca|waktu|latest|today|tomorrow|current|web|internet)\b/i.test(question);
+ return (needsClock?"\nMASA SERVER SEMASA: "+temporal(now)+". Gunakan masa ini untuk tafsiran hari ini/esok; tarikh sumber tidak sama dengan tarikh semakan. Jangan reka maklumat live.\n":"")+
  (selected.length?"REGISTRI PROJEK RASMI (fakta reka bentuk Android, bukan bukti pemasangan atau runtime):\n"+selected.map(e=>e.title+": "+e.facts.join(" ")).join("\n")+"\nJangan menafikan modul tersenarai atau menganggap projek pihak luar. Bezakan web daripada APK Android. Jika diminta status hidup, perlukan metadata sebenar.":"");
 }
 function clockAnswer(question,now=new Date()){
