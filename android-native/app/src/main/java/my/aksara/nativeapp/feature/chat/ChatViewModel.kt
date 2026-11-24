@@ -159,7 +159,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             summaryStatus = "not_requested", resumedFromHistory = false)) }
         viewModelScope.launch { runCatching { persistContext() } }
     } }
-    fun refreshProviders(): Job {
+    fun refreshProviders(probe:Boolean=false): Job {
         // Only the latest health refresh may publish status; a late older request
         // must never undo a newer verified result or outage report.
         val requestId = providerRefreshGate.begin()
@@ -168,7 +168,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         return viewModelScope.launch {
         try {
             val started=android.os.SystemClock.elapsedRealtime()
-            val response = api.post(BackendRoutes.CHAT, JSONObject().put("providerStatus", true))
+            val response = api.post(BackendRoutes.CHAT, JSONObject().put("providerStatus", true).apply{if(probe&&BuildConfig.NATIVE_CORE_ENABLED)put("probe",true)})
             val healthMs=android.os.SystemClock.elapsedRealtime()-started
             val capabilities = P3Intelligence.inventory(response)
             val modelRegistry = P3Intelligence.models(response)

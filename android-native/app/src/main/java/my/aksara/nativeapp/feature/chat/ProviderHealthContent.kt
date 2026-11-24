@@ -47,7 +47,7 @@ import java.util.Date
                     })
             }
             Spacer(Modifier.height(8.dp))
-            AksaraText("Disemak: $checked · Ready/Listed bukan bukti inferens berjaya.",
+            AksaraText("Disemak: $checked · Ready bukan bukti inferens berjaya. Refresh menguji prompt sintetik (cache 90 saat).",
                 size=10f,line=14f,color=AksaraColors.muted)
         }
         Spacer(Modifier.height(10.dp))
@@ -144,7 +144,7 @@ import java.util.Date
             }
         }
         Spacer(Modifier.height(8.dp))
-        AksaraButton("Refresh Status",onRefresh,Modifier.fillMaxWidth(),height=46.dp,radius=15.dp)
+        AksaraButton("Refresh Status · Uji Provider",onRefresh,Modifier.fillMaxWidth(),height=46.dp,radius=15.dp)
     }
 }
 

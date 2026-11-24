@@ -30,6 +30,8 @@ test("gateway health does not use Web handler",async()=>{
  assert.equal(data.nativeCore,true);
  assert.equal(data.nativePatch,"context-routing-v5.3");
  assert.equal(data.providers.length,4);
+ assert.equal(data.providerHealthRevision,2);
+ assert.ok(Array.isArray(data.freeModels.models));
 });
 
 test("native cognitive strategy never reviews private conversations",()=>{
