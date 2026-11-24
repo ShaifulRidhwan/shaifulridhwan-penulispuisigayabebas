@@ -31,7 +31,13 @@ internal object DeepResearchEngine {
             ". Gunakan alat carian dan sumber primer sebenar; semak tarikh, bandingkan bukti bebas, bezakan inferens dan fakta. Jika alat atau bukti tiada, nyatakan dengan jelas. Jangan cipta pautan atau petikan."
     fun report(topic:String,findings:List<Finding>,synthesis:ChatEvent.Done?,failures:List<String>):String=buildString {
         append("# AKSARA DEEP RESEARCH\n\n").append(topic).append("\n\n")
-        if(synthesis!=null)append("## Sintesis backend (perlu semakan terhadap bukti di bawah)\n").append(synthesis.reply).append("\n\n")
+        if(synthesis!=null){
+            val allowed=findings.flatMap{it.answer.sources}.map{it.second}.toSet()
+            val cited=Regex("https://[^\\s<>\\]\\)]+").findAll(synthesis.reply).map{it.value.trimEnd('.',',',';')}.toSet()
+            val unsupported=cited.filterNot{it in allowed}
+            append("## Sintesis backend (perlu semakan terhadap bukti di bawah)\n").append(synthesis.reply).append("\n\n")
+            if(unsupported.isNotEmpty())append("AMARAN: ").append(unsupported.size).append(" URL dalam sintesis tidak sepadan dengan metadata sumber kajian. Jangan anggapnya sitasi disahkan.\n\n")
+        }
         val hosts=findings.flatMap{it.answer.sources}.mapNotNull{(_,url)->runCatching{java.net.URI(url).host?.lowercase()?.removePrefix("www.")}.getOrNull()}.distinct()
         append("Domain sumber berbeza: ").append(hosts.size).append(" (bukan bukti kebebasan editorial atau kebenaran).\n\n")
         findings.forEach { f ->
