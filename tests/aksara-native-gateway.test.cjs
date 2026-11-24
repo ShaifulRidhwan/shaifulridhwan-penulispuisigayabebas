@@ -117,3 +117,12 @@ test("native parity bounds independent playbooks and reports only heuristic issu
  assert.deepEqual(P.audit("not JSON",{format:"json"}).issues,["invalid_json"]);
  assert.equal(P.recovery(429,""),"respect_quota_retry_after");
 });
+
+test("native analysis computes bounded text properties and evidence links, not truth",()=>{
+ const A=require("../netlify/functions/aksara-native-analysis-v5");
+ const p=A.literary("Cahaya dan rindu\nMalam\n\nCahaya");assert.equal(p.lines,3);assert.equal(p.stanzas,2);assert.equal(p.motifs[0].id,"cahaya");assert.equal(p.motifs[0].count,2);
+ const d=A.document("coroutine", "x ".repeat(900)+"coroutine Kotlin");assert.ok(d.selected.length);assert.ok(d.selected.every(x=>x.end<=d.characters));
+ const ledger=A.decisionLedger([{role:"user",content:"memori default OFF"},{role:"user",content:"memori default ON"}]);assert.equal(ledger.length,1);assert.match(ledger[0].excerpt,/ON/);
+ const g=A.graph("Kotlin coroutine concurrency manages multiple tasks.",[{url:"https://example.org",title:"Source",extract:"Kotlin coroutine concurrency manages multiple tasks"}]);assert.equal(g.linkedClaims,1);assert.match(g.scope,/not_entailment/);
+ assert.deepEqual(A.prompt(["x","x"," y "]).stats,{inputSections:3,outputSections:2,duplicates:1,characters:3});
+});
