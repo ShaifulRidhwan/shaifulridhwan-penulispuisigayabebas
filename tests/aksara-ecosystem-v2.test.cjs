@@ -31,3 +31,30 @@ test("document guidance distinguishes parsing from actual execution",()=>{
  assert.match(Documents.guidance({documentName:"run.log",documentText:"error"}),/jangan reka kiraan/);
  assert.equal(Documents.guidance({}),"");
 });
+
+const V8=require("../netlify/functions/aksara-intelligence-v8");
+const RSS=require("../netlify/functions/aksara-public-news-rss");
+test("V8 resolves actual owner comparison and preserves mentioned order",()=>{
+ const answer=V8.answer("Apa beza Aksara Explorer dengan Aksara Linux?");
+ assert.ok(answer);
+ assert.match(answer,/pengurus fail native/);
+ assert.match(answer,/terminal Alpine ARM64/);
+ assert.ok(answer.indexOf("**Aksara Explorer**")<answer.indexOf("**Aksara Linux**"));
+ assert.equal(V8.answer("Bagaimana cara pasang Aksara Linux?"),null);
+ assert.equal(V8.answer("Status Aksara Linux sekarang?"),null);
+ assert.match(V8.guidance("Apa fungsi Aksara Explorer?"),/REGISTRI PROJEK RASMI/);
+});
+test("V8 uses Malaysia calendar rollover instead of a frozen test date",()=>{
+ const now=new Date("2026-11-24T16:05:00Z");
+ assert.match(V8.clockAnswer("Apa tarikh hari ini?",now),/25 November 2026/);
+ assert.match(V8.clockAnswer("Pukul berapa sekarang?",now),/00:05/);
+ assert.match(V8.failedNews("timeout",now),/25 November 2026/);
+ assert.doesNotMatch(V8.failedNews("timeout",now),/2 November 2026/);
+ assert.equal(V8.clockAnswer("Pukul berapa di Tokyo?",now),null);
+});
+test("RSS fallback admits generic technology news but keeps AI-specific filter",()=>{
+ assert.equal(RSS.eligible({question:"Apakah berita teknologi terkini? Sertakan sumber sebenar.",search:true},{}),true);
+ assert.equal(RSS.eligible({question:"Berita teknologi terkini",search:true,privateContext:true},{}),false);
+ assert.equal(RSS.category("Berita AI terkini"),"ai");
+ assert.equal(RSS.relevantHeadline("New phone hardware reviewed"),false);
+});
