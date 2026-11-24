@@ -51,6 +51,8 @@ android {
         versionName = "0.2.0-chess-darkness"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "API_ORIGIN", "\"https://shaifulridhwan-penulispuisigayabebas.netlify.app\"")
+        // Native gateway is an explicit rollout gate until its server is deployed and verified.
+        buildConfigField("boolean", "NATIVE_CORE_ENABLED", (providers.gradleProperty("aksaraNativeCore").orNull == "true").toString())
         buildConfigField("String", "WEB_REFERENCE_COMMIT", "\"f482b8ed393fe0eb4277ae3eaf3938f1593489c4\"")
         // Only display a source commit when CI supplies a verified 40-hex PR head.
         // An ordinary local build leaves this unknown; never imply APK matches GitHub.

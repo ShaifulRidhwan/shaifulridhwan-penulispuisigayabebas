@@ -77,10 +77,15 @@ private fun retryAfter(response: Response, payload: JSONObject): String? =
         ?: response.header("Retry-After")
 
 class ChatApi(val origin: String, private val client: OkHttpClient = OkHttpClient.Builder()
-    .connectTimeout(20, TimeUnit.SECONDS).readTimeout(165, TimeUnit.SECONDS).callTimeout(170, TimeUnit.SECONDS).build()) {
-    private fun request(path: String, payload: JSONObject) = Request.Builder().url(origin + path)
-        .header("Origin", origin).header("Accept", "application/x-ndjson, application/json")
-        .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+    .connectTimeout(20, TimeUnit.SECONDS).readTimeout(165, TimeUnit.SECONDS).callTimeout(170, TimeUnit.SECONDS).build(),
+    private val nativeCore:Boolean = my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED) {
+    private fun request(path: String, payload: JSONObject):Request {
+        val resolved=BackendRoutes.resolve(path,nativeCore)
+        val body=if(nativeCore && (resolved==BackendRoutes.NATIVE_CHAT || resolved==BackendRoutes.NATIVE_STREAM)) NativeRequestPolicy.prepare(payload) else payload
+        return Request.Builder().url(origin + resolved)
+            .header("Origin", origin).header("Accept", "application/x-ndjson, application/json")
+            .post(body.toString().toRequestBody("application/json".toMediaType())).build()
+    }
     suspend fun post(path: String, payload: JSONObject): JSONObject = kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
         val call=client.newCall(request(path,payload))
         continuation.invokeOnCancellation { call.cancel() }
@@ -89,7 +94,7 @@ class ChatApi(val origin: String, private val client: OkHttpClient = OkHttpClien
             override fun onResponse(call:Call,response:Response){
                 val result=runCatching {response.use { res ->
                     val data=try{JSONObject(res.body?.string().orEmpty())}catch(_:Exception){JSONObject()}
-                    if(!res.isSuccessful)throw ApiFailure(res.code,data.optString("error","HTTP ${res.code}"),retryAfter(res,data))
+                    if(!res.isSuccessful)throw ApiFailure(res.code,if(nativeCore && BackendRoutes.resolve(path,true)==BackendRoutes.NATIVE_CHAT && res.code==404) "Native Gateway belum dideploy. Web Brain tidak digunakan." else data.optString("error","HTTP ${res.code}"),retryAfter(res,data))
                     data
                 }}
                 if(continuation.isActive)continuation.resumeWith(result)

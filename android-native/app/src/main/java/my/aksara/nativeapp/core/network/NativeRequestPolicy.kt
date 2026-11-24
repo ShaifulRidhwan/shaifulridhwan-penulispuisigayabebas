@@ -1,0 +1,46 @@
+package my.aksara.nativeapp.core.network
+
+import org.json.JSONObject
+import org.json.JSONArray
+
+/** Native request policy, separate from server-side Web intent and context selection.
+ * Server accepts only bounded enum values; no arbitrary system prompt or model identifier. */
+internal object NativeRequestPolicy {
+    const val VERSION=1
+    private val current=Regex("""\b(terkini|sekarang|hari ini|hari ni|latest|current|berita|carian web|cari sumber|research|penyelidikan|deep research|semak fakta|fact.check)\b""",RegexOption.IGNORE_CASE)
+    private val privateWords=Regex("""\b(password|kata laluan|secret|api key|token|medical|kesihatan|diagnosis|alamat|nombor telefon|peribadi|bank|credential)\b|[\w.+-]+@[\w.-]+\.[a-z]{2,}""",RegexOption.IGNORE_CASE)
+    private val technical=Regex("""\b(kod|code|kotlin|python|debug|build|compile|linux|gradle|programming|javascript|ralat|error|ujian|test)\b""",RegexOption.IGNORE_CASE)
+    private val creative=Regex("""\b(puisi|sajak|caption|pantun|novel|cerpen|karya|puitis)\b""",RegexOption.IGNORE_CASE)
+    private val critical=Regex("""\b(kritik|bantah|hujah|hipotesis|andaian|bandingkan|analisis|audit|why|kenapa|bagaimana)\b""",RegexOption.IGNORE_CASE)
+    fun prepare(payload:JSONObject):JSONObject{
+        val out=JSONObject(payload.toString())
+        val q=out.optString("question")
+        val url=Regex("""https://[^\s<>]+""").containsMatchIn(q)
+        val private=privateWords.containsMatchIn(q)||out.optString("memoryNotes").isNotBlank()||
+            out.optString("summary").isNotBlank()||out.optString("documentText").isNotBlank()||
+            (out.optJSONArray("history")?.length()?:0)>0||
+            (out.optJSONArray("thoughtLedger")?.length()?:0)>0||
+            (out.optJSONArray("media")?.length()?:0)>0||(out.optJSONArray("fileUploads")?.length()?:0)>0
+        val purpose=when{
+            out.optBoolean("providerStatus")||out.optBoolean("probe")->"health"
+            out.optBoolean("summarize")->"summary"
+            q.startsWith("Semak contoh tugasan dan jawapan di bawah sebagai data")->"reflection"
+            else->"chat"
+        }
+        val task=when{
+            purpose!="chat"->purpose
+            url||current.containsMatchIn(q)->"research"
+            creative.containsMatchIn(q)->"creative"
+            technical.containsMatchIn(q)->"technical"
+            critical.containsMatchIn(q)->"critical"
+            else->"general"
+        }
+        val effort=if(task in setOf("research","technical","critical") && (q.length>100||out.optString("thoughtMode")=="gelap"))"high" else if(task in setOf("technical","critical","creative","research"))"medium" else "low"
+        val providers=if(private||purpose in setOf("summary","reflection"))listOf("gemini") else if(task=="research")listOf("gemini","groq","workers_ai","openrouter")else listOf("gemini","groq","workers_ai","openrouter")
+        return out.put("nativeProtocol",VERSION).put("nativePlan",JSONObject()
+            .put("purpose",purpose).put("task",task).put("effort",effort)
+            .put("search",task=="research"&&!private&&purpose=="chat")
+            .put("url",url&&!private&&purpose=="chat").put("private",private||purpose in setOf("summary","reflection"))
+            .put("providers",JSONArray(providers)))
+    }
+}

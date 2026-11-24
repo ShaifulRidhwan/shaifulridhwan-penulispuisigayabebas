@@ -12,6 +12,13 @@ object BackendRoutes {
     const val PRODUCTION = "https://shaifulridhwan-penulispuisigayabebas.netlify.app"
     const val CHAT = "/.netlify/functions/bilik-antara"
     const val STREAM = "/.netlify/functions/bilik-antara-stream"
+    const val NATIVE_CHAT = "/.netlify/functions/aksara-native-chat"
+    const val NATIVE_STREAM = "/.netlify/functions/aksara-native-stream"
+    fun resolve(path:String,nativeCore:Boolean):String = if(!nativeCore)path else when(path){
+        CHAT -> NATIVE_CHAT
+        STREAM -> NATIVE_STREAM
+        else -> path
+    }
     const val LIVE_TOKEN = "/.netlify/functions/bilik-antara-live-token"
     const val LARGE_UPLOAD = "/.netlify/functions/aksara-large-upload"
     const val STUDIO_IMAGE = "/.netlify/functions/studio-image"

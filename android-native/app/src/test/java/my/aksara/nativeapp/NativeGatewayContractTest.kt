@@ -1,0 +1,37 @@
+package my.aksara.nativeapp
+
+import my.aksara.nativeapp.core.network.*
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.toList
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.*
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class NativeGatewayContractTest {
+    @Test fun nativePlanUsesDedicatedRoutesAndDoesNotReplayWeb()=runBlocking{
+        MockWebServer().use{server->
+            server.enqueue(MockResponse().setResponseCode(404))
+            server.enqueue(MockResponse().setHeader("Content-Type","application/json").setBody("""{"reply":"Native","provider":"gemini","nativeProtocol":1}"""))
+            server.start()
+            val origin=server.url("/").toString().removeSuffix("/")
+            val api=ChatApi(origin,OkHttpClient(),nativeCore=true)
+            api.chat(JSONObject().put("question","uji Kotlin")).toList()
+            val first=server.takeRequest()
+            assertEquals(BackendRoutes.NATIVE_STREAM,first.path)
+            val json=JSONObject(first.body.readUtf8())
+            assertEquals(1,json.getInt("nativeProtocol"))
+            assertEquals("technical",json.getJSONObject("nativePlan").getString("task"))
+            assertEquals(BackendRoutes.NATIVE_CHAT,server.takeRequest().path)
+            assertEquals(2,server.requestCount)
+        }
+    }
+    @Test fun privateNotesOnlySelectGemini(){
+        val p=NativeRequestPolicy.prepare(JSONObject().put("question","cari sumber").put("memoryNotes","nota pemilik"))
+        val plan=p.getJSONObject("nativePlan")
+        assertTrue(plan.getBoolean("private"))
+        assertFalse(plan.getBoolean("search"))
+        assertEquals(1,plan.getJSONArray("providers").length())
+    }
+}
