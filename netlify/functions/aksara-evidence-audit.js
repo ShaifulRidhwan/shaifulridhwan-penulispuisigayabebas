@@ -9,7 +9,7 @@ function safeUrl(value){
 function summarize(data={}){
  const sources=Array.isArray(data.sources)?data.sources:[];
  const valid=[...new Set(sources.map(s=>safeUrl(s?.url)).filter(Boolean))];
- const sourceHosts=[...new Set(valid.map(url=>new URL(url).hostname.toLowerCase().replace(/^www\\./,"")))];
+ const sourceHosts=[...new Set(valid.map(url=>new URL(url).hostname.toLowerCase().replace(/^www\./,"")))];
  const tools=new Set(Array.isArray(data.toolsUsed)?data.toolsUsed.filter(x=>typeof x==="string"):[]);
  const pageRead=[...PAGE_TOOLS].some(t=>tools.has(t))||
   (tools.has("url_context")&&data.urlTrace?.status==="success");
