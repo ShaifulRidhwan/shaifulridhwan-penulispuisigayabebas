@@ -6,32 +6,19 @@ import my.aksara.nativeapp.feature.chat.*
 import org.junit.Rule
 import org.junit.Test
 
-/** Actual native Settings overlay, not a screenshot-only or mock data page. */
 class P3P4SettingsUiTest {
     @get:Rule val compose=createAndroidComposeRule<VisualTestActivity>()
-
-    @Test fun sixRequestedSectionsRenderAndIntelligenceIsInspectible() {
-        compose.setContent { AksaraScreen(ChatState(loaded=true),initialOverlay="settings") }
-        listOf("Kecerdasan & Model","Chat & Lampiran","Voice & Audio",
-            "Memori & Privasi","Tools & Research","Sistem & Diagnostik").forEach {
-            compose.onNodeWithText(it).assertExists()
-        }
-        compose.onNodeWithTag("aksara-glass-modal").assertExists()
-        compose.onNodeWithText("Buka Voice & pilih peranti").assertDoesNotExist()
+    @Test fun compactDirectoryAndProgressiveDetails(){
+        compose.setContent { AksaraScreen(ChatState(loaded=true,memoryEnabled=true),initialOverlay="settings") }
+        val groups=listOf("Kecerdasan & Model","Chat & Lampiran","Voice & Audio","Memori & Privasi","Tentang Aksara","Advanced Settings")
+        groups.forEach { compose.onNodeWithText(it).assertExists() }
+        compose.onNodeWithText("Model Capability Registry").assertDoesNotExist()
         compose.onNodeWithText("Voice & Audio").performClick()
         compose.onNodeWithText("Buka Voice & pilih peranti").assertExists()
-        compose.onNodeWithText("Voice & Audio").performClick()
-        compose.onNodeWithText("Buka Voice & pilih peranti").assertDoesNotExist()
-        listOf("Kecerdasan & Model","Chat & Lampiran","Voice & Audio",
-            "Memori & Privasi","Tools & Research","Sistem & Diagnostik").forEach {
-            compose.onNodeWithContentDescription("Ikon " + it).assertExists()
-        }
-        compose.onNodeWithText("Sistem & Diagnostik").performClick()
-        compose.onNodeWithText("Prestasi A.I.").assertExists()
-        compose.onNodeWithText("Sistem & Diagnostik").performClick()
-        compose.onNodeWithText("Prestasi A.I.").assertDoesNotExist()
-        compose.onNodeWithText("Kecerdasan & Model").performClick()
-        compose.onNodeWithText("Model Capability Registry").assertExists()
-        compose.onNodeWithText("Task Planner · pratonton sahaja").assertExists()
+        compose.onNodeWithText("‹").performClick()
+        compose.onNodeWithText("Advanced Settings").performClick()
+        compose.onNodeWithText("Intelligence Laboratory").performClick()
+        compose.onNodeWithText("Learning activity").assertExists()
+        compose.onNodeWithText("Learning audit · 8 peristiwa terakhir").assertDoesNotExist()
     }
 }

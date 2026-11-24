@@ -12,7 +12,8 @@ import my.aksara.nativeapp.core.design.*
 @Composable internal fun AksaraLearningLaboratory(state:ChatState){
     val m=state.learning
     var checks by remember { mutableStateOf<List<Pair<String,Boolean>>>(emptyList()) }
-    AksaraText("INTELLIGENCE LABORATORY",size=16f,weight=700,family=AksaraTypography.heading)
+    var details by remember { mutableStateOf(false) }
+    AksaraText("Intelligence Laboratory",size=16f,weight=700,family=AksaraTypography.heading)
     AksaraText("Continuous Learning · V3",size=11f,color=AksaraColors.gold)
     if(!state.memoryEnabled){
         AksaraText("Memori OFF. Pengumpulan dan paparan pembelajaran dihentikan.",size=11f,color=AksaraColors.muted)
@@ -41,6 +42,8 @@ import my.aksara.nativeapp.core.design.*
             }else AksaraText("Belum ada maklum balas untuk versi aktif.",size=10f,color=AksaraColors.muted)
         }
     }
+    AksaraButton(if(details)"Tutup butiran" else "Kemahiran, ujian & audit",{details=!details},Modifier.fillMaxWidth(),height=36.dp,size=11f)
+    if(details){
     m.detail.forEach{s->
         AksaraGlassSurface(Modifier.fillMaxWidth(),radius=12.dp){
             Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
@@ -55,6 +58,7 @@ import my.aksara.nativeapp.core.design.*
     if(m.events.isEmpty())AksaraText("Belum ada peristiwa.",size=10f,color=AksaraColors.muted)
     m.events.forEach{AksaraText(it,size=10f,line=15f,color=AksaraColors.muted)}
     AksaraText("Arahan Chat: analitik pembelajaran · replay pengalaman · konsolidasi memori · maklum balas baik: topik · maklum balas buruk: topik · undur kemahiran: topik",size=10f,line=16f,color=AksaraColors.muted)
+    }
 }
 @Composable private fun LearningBar(label:String,value:Int,max:Int){
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){

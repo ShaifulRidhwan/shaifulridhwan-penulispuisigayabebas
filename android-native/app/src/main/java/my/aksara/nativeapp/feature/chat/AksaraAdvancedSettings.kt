@@ -115,6 +115,8 @@ internal object AksaraTechRegistry {
     var moduleId by rememberSaveable { mutableStateOf("") }
     var showPerformance by rememberSaveable { mutableStateOf(false) }
     var laboratory by rememberSaveable { mutableStateOf(false) }
+    var technicalDetails by rememberSaveable(moduleId) { mutableStateOf(false) }
+    var diagnosticDetails by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val selected = AksaraTechRegistry.modules.firstOrNull { it.id == moduleId }
     BackHandler {
@@ -126,19 +128,11 @@ internal object AksaraTechRegistry {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        AksaraButton("‹  " + when {
-            laboratory -> "Advanced Settings"
-            selected != null -> selected.group
-            group.isNotBlank() -> "Advanced Settings"
-            else -> "Settings"
-        }, {
-            when {
-                laboratory -> laboratory=false
-            selected != null -> moduleId = ""
-                group.isNotBlank() -> group = ""
-                else -> onBack()
-            }
-        }, Modifier.fillMaxWidth(), height = 35.dp, size = 11f)
+        if(laboratory || selected!=null || group.isNotBlank()){
+            AksaraButton("‹ Kembali",{
+                when{laboratory->laboratory=false;selected!=null->moduleId="";else->group=""}
+            },Modifier.fillMaxWidth(),height=33.dp,size=11f)
+        }
 
         when {
             laboratory -> AksaraLearningLaboratory(state)
@@ -146,6 +140,8 @@ internal object AksaraTechRegistry {
                 AksaraText(selected.title, size=16f, weight=700, family=AksaraTypography.heading)
                 AksaraText(selected.subtitle, size=10.5f, color=AksaraColors.gold)
                 AksaraText(selected.description, size=11f, line=17f)
+                AksaraButton(if(technicalDetails)"Tutup butiran" else "Butiran teknikal",{technicalDetails=!technicalDetails},Modifier.fillMaxWidth(),height=36.dp,size=11f)
+                if(technicalDetails){
                 AdvancedHeading("Architecture Flow")
                 selected.flow.forEachIndexed { i, step ->
                     AksaraGlassSurface(Modifier.fillMaxWidth(), radius=12.dp,
@@ -160,11 +156,10 @@ internal object AksaraTechRegistry {
                 AksaraText("Source identified · Runtime not guaranteed",
                     size=10.5f,color=AksaraColors.gold)
                 AksaraText(selected.caveat,size=10.5f,line=16f,color=AksaraColors.muted)
+                }
             }
             group.isNotBlank() -> {
                 AksaraText(group,size=16f,weight=700,family=AksaraTypography.heading)
-                AksaraText("Klik modul untuk penerangan mendalam, aliran dan rujukan implementasi.",
-                    size=10.5f,line=16f,color=AksaraColors.muted)
                 AksaraTechRegistry.modules.filter{it.group==group}.forEach { module ->
                     AdvancedCard("brain",module.title,module.subtitle){moduleId=module.id}
                 }
@@ -191,6 +186,8 @@ internal object AksaraTechRegistry {
                     AksaraButton(if(showPerformance)"Tutup Prestasi A.I." else "Prestasi A.I.",
                         {showPerformance=!showPerformance},Modifier.fillMaxWidth(),height=37.dp,size=11f)
                     if(showPerformance) MetricsContent(state,onRefresh)
+                    AksaraButton(if(diagnosticDetails)"Tutup diagnostik" else "Butiran diagnostik",{diagnosticDetails=!diagnosticDetails},Modifier.fillMaxWidth(),height=36.dp,size=11f)
+                    if(diagnosticDetails){
                     AksaraIntelligenceDiagnostics(state)
                     AdvancedHeading("Research & Evidence")
                     AdvancedFact("Alat terakhir",state.lastToolsUsed.joinToString().ifBlank{"Tidak dilaporkan"})
@@ -208,22 +205,16 @@ internal object AksaraTechRegistry {
                     },Modifier.fillMaxWidth(),height=36.dp,size=10.5f)
                     AksaraText("Log ringkas hanya bilangan dan status, bukan teks prompt. Ujian model sebenar, bateri, haba dan Bluetooth fizikal perlu QA pada peranti.",
                         size=10f,line=15f,color=AksaraColors.muted)
+                    }
                     AksaraButton("Refresh Provider Health",onRefresh,Modifier.fillMaxWidth(),
                         height=35.dp,size=10.5f)
                 }
             }
             else -> {
-                AksaraText("Advanced Settings",size=16f,weight=700,
-                    family=AksaraTypography.heading)
-                AksaraText("Di Sebalik Aksara",size=11f,color=AksaraColors.gold)
-                AksaraText("Katalog komponen sebenar, bukan timbunan suis. Kehadiran kod tidak bermakna fungsi sudah diuji live.",
-                    size=10.5f,line=16f,color=AksaraColors.muted)
-                AdvancedCard("brain","Intelligence Laboratory","Continuous Learning · runtime metrics"){laboratory=true}
-                AksaraTechRegistry.groups.forEach { (name,icon,detail) ->
-                    AdvancedCard(icon,name,detail){group=name}
+                AdvancedCard("brain","Intelligence Laboratory","Pembelajaran & kemahiran"){laboratory=true}
+                AksaraTechRegistry.groups.forEach { (name,icon,_) ->
+                    AdvancedCard(icon,name,""){group=name}
                 }
-                AksaraText("Tiada API key, prompt rahsia atau data peribadi didedahkan.",
-                    size=10f,line=15f,color=AksaraColors.muted)
             }
         }
     }
@@ -247,8 +238,7 @@ internal object AksaraTechRegistry {
             AksaraIcon(icon,Modifier.size(20.dp),AksaraColors.gold)
             Column(Modifier.weight(1f)){
                 AksaraText(title,size=12.5f,weight=650)
-                Spacer(Modifier.height(3.dp))
-                AksaraText(description,size=10f,line=15f,color=AksaraColors.muted)
+                if(description.isNotBlank()){Spacer(Modifier.height(3.dp));AksaraText(description,size=10f,line=15f,color=AksaraColors.muted)}
             }
             AksaraText("›",size=19f,color=AksaraColors.gold)
         }

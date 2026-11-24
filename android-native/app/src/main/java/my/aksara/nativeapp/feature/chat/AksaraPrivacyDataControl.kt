@@ -27,8 +27,6 @@ internal fun AksaraPrivacyDataControl(
     var status by remember { mutableStateOf("") }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        AksaraButton("‹ Kembali ke Settings", onBack, Modifier.fillMaxWidth(), height = 38.dp)
-        AksaraText("Privacy & Data Control", size = 16f, weight = 700)
         AksaraText(
             "Aksara belum memerlukan akaun pengguna. Tiada login diperlukan untuk menggunakan fungsi semasa. Data yang dihantar ke AI cloud tetap diproses di luar peranti.",
             size = 11f, line = 17f, color = AksaraColors.muted
@@ -40,7 +38,7 @@ internal fun AksaraPrivacyDataControl(
         )
         AksaraText("Chat, History & Memory", size = 13f, weight = 650)
         AksaraText(
-            "Sesi, draf dan nota memori setempat boleh dieksport atau dipadam. Memadam data setempat tidak memadam data yang pernah dihantar kepada penyedia AI.",
+            "Arkib sesi boleh dieksport. Memori dan draf tidak termasuk dalam eksport. Pemadaman setempat tidak memadam data penyedia AI.",
             size = 11f, line = 17f, color = AksaraColors.muted
         )
         AksaraButton("Eksport arkib sesi", onExport, Modifier.fillMaxWidth(), height = 38.dp)
