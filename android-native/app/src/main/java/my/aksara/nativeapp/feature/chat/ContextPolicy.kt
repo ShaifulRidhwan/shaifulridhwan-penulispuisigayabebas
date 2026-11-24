@@ -34,10 +34,10 @@ object ContextPolicy {
         return Regex("""(?:\b$word\b|(?:^|\n)\s*$index\s*[).:]|\b(?:pilihan|opsyen|cadangan|nombor)\s*$index\b)""",
             RegexOption.IGNORE_CASE).containsMatchIn(text)
     }
-    private fun tokens(text:String):Set<String> = Regex("[\\p{L}\\p{N}]{3,}").findAll(text.lowercase(Locale.forLanguageTag("ms-MY")))
+    private fun tokens(text:String):Set<String> = Regex("[\\p{L}\\p{N}]{3,}").findAll(text.take(12000).lowercase(Locale.forLanguageTag("ms-MY")))
         .map { it.value }.filter { it !in stop }.take(72).toSet()
     fun selectHistory(messages:List<Message>,question:String,maxChars:Int=28_000):List<Message> {
-        val rows=messages.filter { !it.incomplete && it.text.isNotBlank() && it.role in setOf("user","assistant") }.takeLast(70)
+        val rows=messages.filter { !it.incomplete && it.text.isNotBlank() && it.role in setOf("user","assistant") }.takeLast(300)
         if(rows.isEmpty())return emptyList()
         val chosen=mutableSetOf<Int>()
         var remaining=maxChars.coerceIn(1000,60_000)
@@ -47,6 +47,7 @@ object ContextPolicy {
             return true
         }
         val recentStart=(rows.size-7).coerceAtLeast(0)
+        // Deep retrieval remains inside the active conversation; transport caps are unchanged.
         for(i in rows.lastIndex downTo recentStart)include(i)
         // The backend resolves URL follow-ups from recent user turns. Preserve the
         // referenced turn when relevance scoring would otherwise drop it.
@@ -68,7 +69,7 @@ object ContextPolicy {
             val overlap=tokens(row.text).count { it in query }
             val correctionHit=row.role=="user"&&correction.containsMatchIn(row.text)
             val ordinalHit=ordinalMention(row.text,ordinal)
-            if(overlap==0&&!correctionHit&&!ordinalHit)null else
+            if(overlap==0&&(!correctionHit||!followUp)&&!ordinalHit)null else
                 i to (overlap*6+(if(ordinalHit)19 else 0)+
                     (if(correctionHit)if(followUp)12 else 5 else 0)+i.toDouble()/rows.size)
         }.sortedWith(compareByDescending<Pair<Int,Double>> { it.second }.thenByDescending { it.first })
