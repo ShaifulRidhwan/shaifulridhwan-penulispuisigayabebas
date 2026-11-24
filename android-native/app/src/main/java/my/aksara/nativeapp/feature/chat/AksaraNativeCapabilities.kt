@@ -16,6 +16,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -105,11 +108,11 @@ internal object AksaraRuntimeSampler {
     data class Sample(val memory: String, val storage: String, val heap: String,
         val thermal: String, val battery: String, val network: String, val cpuMs: Long, val elapsedMs: Long)
     fun sample(context: Context): Sample {
-        val am = context.getSystemService(ActivityManager::class.java)
+        val am = requireNotNull(context.getSystemService(ActivityManager::class.java))
         val mem = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
         val storage = StatFs(context.filesDir.absolutePath)
         val runtime = Runtime.getRuntime()
-        val pm = context.getSystemService(PowerManager::class.java)
+        val pm = requireNotNull(context.getSystemService(PowerManager::class.java))
         val thermal = when (pm.currentThermalStatus) {
             PowerManager.THERMAL_STATUS_NONE -> "Normal"
             PowerManager.THERMAL_STATUS_LIGHT -> "Ringan"
@@ -125,7 +128,7 @@ internal object AksaraRuntimeSampler {
         val scale = batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE,-1) ?: -1
         val temperature = batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE,Int.MIN_VALUE) ?: Int.MIN_VALUE
         val battery = if (level >= 0 && scale > 0) "${level * 100 / scale}%" else "Tidak tersedia"
-        val cm = context.getSystemService(ConnectivityManager::class.java)
+        val cm = requireNotNull(context.getSystemService(ConnectivityManager::class.java))
         val network = cm.getNetworkCapabilities(cm.activeNetwork)
         val transport = when {
             network == null -> "Tiada rangkaian aktif"
@@ -155,7 +158,9 @@ internal fun AksaraSystemMonitorInitial() {
     var current by remember { mutableStateOf<AksaraRuntimeSampler.Sample?>(null) }
     var cpu by remember { mutableStateOf<Double?>(null) }
     var notice by remember { mutableStateOf("Mengambil sampel…") }
-    LaunchedEffect(context) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(context, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
         var previous: AksaraRuntimeSampler.Sample? = null
         while (true) {
             val result = withContext(Dispatchers.IO) { runCatching { AksaraRuntimeSampler.sample(context) } }
@@ -169,6 +174,7 @@ internal fun AksaraSystemMonitorInitial() {
                 notice="Sampel OS tidak tersedia."
             }
             delay(2000)
+        }
         }
     }
     AksaraText("AKSARA SYSTEM MONITOR",size=14f,weight=700,color=AksaraColors.gold)
