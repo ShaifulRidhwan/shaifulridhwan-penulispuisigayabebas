@@ -75,7 +75,7 @@ internal fun imeViewportFollowDelta(
 // A passive popup must not ride the keyboard's dismissal animation.
 // Editable overlays still use imePadding so search/prompt fields remain visible.
 internal fun overlayNeedsImeSpace(kind:String):Boolean = kind in setOf(
-    "search-hub","settings","studio","library","novel","knowledge","security","code","terminal"
+    "search-hub","settings","studio","library","novel","knowledge","security","code","terminal","explorer","research","media"
 )
 
 const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam bentuk, LUAS dalam pemikiran."
@@ -286,6 +286,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
         onPickAttachment = { category -> picker.launch(AttachmentSendPolicy.mimeTypes(category)) },
         onDismissError = { attachmentError = null; vm.dismissError() },
         onOverlayVisibilityChange = { overlayVisible=it },
+        onOpenLinux={scope.launch{pagerState.animateScrollToPage(2)}},
         externalRequest=chatLaunch?.takeIf{pagerState.currentPage==1},
         onExternalConsumed={ id->if(chatLaunch?.id==id)chatLaunch=null })
       }
@@ -333,7 +334,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
     onRemoveDraft: suspend(String)->Boolean = { false },
     onEraseLocal: suspend()->Boolean = { false },
     fixedTimestamp: Long? = null, onVoiceTurns:(List<my.aksara.engine.voice.VoiceContextTurn>)->Unit = {},
-    onOverlayVisibilityChange:(Boolean)->Unit = {}, externalRequest:NativeLaunch?=null, onExternalConsumed:(String)->Unit={}) {
+    onOverlayVisibilityChange:(Boolean)->Unit = {}, externalRequest:NativeLaunch?=null, onExternalConsumed:(String)->Unit={},onOpenLinux:()->Unit={}) {
     val backdrop = remember { HazeState() }; val scene = remember { HazeState() }
     var overlay by rememberSaveable { mutableStateOf(initialOverlay) }
     LaunchedEffect(overlay) { onOverlayVisibilityChange(overlay!=null) }
@@ -430,6 +431,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
     val keyboard = LocalSoftwareKeyboardController.current
     fun open(value: String) {
         focus.clearFocus(); keyboard?.hide()
+        if(value=="linux-page"){overlay=null;onOpenLinux();return}
         if(value=="voice") voiceIndicator=VoiceLinkState.CONNECTING
         overlay = value
     }
@@ -448,7 +450,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
     }
     BackHandler(overlay != null) {
         if(overlay=="voice") voiceIndicator=VoiceLinkState.IDLE
-        overlay = null
+        overlay = if(overlay in setOf("explorer","monitor","research","media"))"portal" else null
     }
     CompositionLocalProvider(LocalBackdrop provides backdrop) {
         // Keep the cinematic wallpaper and backdrop at a stable viewport size.
@@ -479,7 +481,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
                                 .semantics {contentDescription="Carian, sesi dan memori"},
                                 icon="search",height=44.dp,radius=13.dp,iconSize=19.dp,contentColor=AksaraColors.gold)
                             AksaraButton("",{open("portal")},Modifier.width(44.dp)
-                                .semantics {contentDescription="Explore"},
+                                .semantics {contentDescription="Aksara Hub"},
                                 icon="grid",height=44.dp,radius=13.dp,iconSize=19.dp,contentColor=AksaraColors.gold)
                             AksaraButton("",{open("settings")},Modifier.width(44.dp)
                                 .semantics {contentDescription="Settings"},
