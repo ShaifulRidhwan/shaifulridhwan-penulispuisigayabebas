@@ -133,7 +133,7 @@ container="$(docker create --platform linux/arm64 "$image" /bin/sh -ec '
     build-base binutils make cmake ninja pkgconf autoconf automake libtool \
     clang20 llvm20 lld20 \
     python3 py3-pip py3-virtualenv nodejs npm rust cargo go openjdk17-jdk \
-    sqlite sqlite-dev jq cloc ripgrep file htop procps fastfetch gdb strace
+    sqlite sqlite-dev jq cloc ripgrep file htop procps fastfetch gdb strace ffmpeg tmux
   # A package failure never skips attempts for the remaining tools.
   # Release QA still rejects an incomplete security rootfs.
   security_failures=""
@@ -148,7 +148,7 @@ container="$(docker create --platform linux/arm64 "$image" /bin/sh -ec '
     exit 1
   fi
   for cmd in sh apk bash zsh curl fastfetch git htop jq less nano ssh python3 rg vi wget \
-    gcc g++ clang cmake make ninja node npm rustc cargo go java javac sqlite3 cloc; do
+    gcc g++ clang cmake make ninja node npm rustc cargo go java javac sqlite3 cloc ffmpeg ffprobe tmux; do
     command -v "$cmd" >/dev/null || { echo "Missing bundled command: $cmd" >&2; exit 1; }
   done
   mkdir -p /usr/local/bin /usr/share/aksara /etc/profile.d /tmp /workspace /opt
@@ -217,7 +217,7 @@ required = {"bin/sh", "sbin/apk", "usr/bin/vim", "usr/bin/nano",
             "usr/bin/gcc", "usr/bin/g++", "usr/bin/clang",
             "usr/bin/node", "usr/bin/rustc", "usr/bin/cargo",
             "usr/bin/go", "usr/bin/java", "usr/bin/javac",
-            "usr/bin/sqlite3",
+            "usr/bin/sqlite3", "usr/bin/ffmpeg", "usr/bin/ffprobe", "usr/bin/tmux",
             "usr/bin/nmap", "usr/bin/ncat", "usr/bin/ffuf",
             "usr/bin/nikto.pl", "usr/bin/john", "usr/bin/hydra",
             "usr/bin/tshark", "usr/bin/tcpdump", "usr/bin/openssl",
