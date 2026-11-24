@@ -11,7 +11,14 @@ import android.os.PowerManager
 import android.os.Process
 import android.os.StatFs
 import android.os.SystemClock
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import kotlinx.coroutines.launch
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.security.MessageDigest
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -64,14 +71,110 @@ internal object WorkspaceExplorerPolicy {
 }
 private fun bytesLabel(n: Long): String = String.format(Locale.ROOT, "%.1f MiB", n / 1048576.0)
 
+/** Operations apply only to ordinary files under the selected workspace. */
+internal object WorkspaceOperations {
+    const val MAX_BYTES = 256L * 1024 * 1024
+    fun child(root: File, parts: List<String>, name: String): File {
+        require(name.isNotBlank() && name != "." && name != ".." && '/' !in name && '\\' !in name && name.none { it.code < 32 })
+        val dir=WorkspaceExplorerPolicy.resolve(root,parts)
+        val file=File(dir,name)
+        require(!Files.isSymbolicLink(file.toPath()))
+        require(file.canonicalFile.parentFile == dir.canonicalFile)
+        return file
+    }
+    fun regular(root:File,parts:List<String>,name:String):File = child(root,parts,name).also {
+        require(Files.isRegularFile(it.toPath(),NOFOLLOW_LINKS))
+    }
+    fun copyBounded(input:java.io.InputStream, output:java.io.OutputStream) {
+        val buffer=ByteArray(65536)
+        var total=0L
+        while(true){
+            val count=input.read(buffer)
+            if(count<0)break
+            total+=count
+            require(total<=MAX_BYTES) { "Had 256 MiB setiap fail." }
+            output.write(buffer,0,count)
+        }
+    }
+    fun importFile(root:File,parts:List<String>,name:String,input:java.io.InputStream) {
+        val target=child(root,parts,name).toPath()
+        val staging=Files.createTempFile(target.parent,".aksara-import-", ".tmp")
+        try {
+            Files.newOutputStream(staging).use { copyBounded(input,it) }
+            Files.move(staging,target) // no replacement
+        } finally { Files.deleteIfExists(staging) }
+    }
+    fun inspect(file:File):String {
+        val md=MessageDigest.getInstance("SHA-256")
+        require(file.length()<=MAX_BYTES)
+        Files.newInputStream(file.toPath(),NOFOLLOW_LINKS).use { stream ->
+            val buffer=ByteArray(65536)
+            var total=0L
+            while(true) {
+                val n=stream.read(buffer)
+                if(n<0)break
+                total+=n
+                require(total<=MAX_BYTES)
+                md.update(buffer,0,n)
+            }
+        }
+        return "SHA-256: "+md.digest().joinToString("") { "%02x".format(it.toInt() and 255) }+
+            "\nSaiz: "+file.length()+" bait · R/W/X: "+file.canRead()+"/"+file.canWrite()+"/"+file.canExecute()
+    }
+}
+
 @Composable
 internal fun AksaraExplorerInitial() {
     val context = LocalContext.current
     val root = remember(context) { File(context.filesDir, "linux-workspace") }
+    val scope=rememberCoroutineScope()
     var parts by remember { mutableStateOf(emptyList<String>()) }
     var revision by remember { mutableIntStateOf(0) }
     var entries by remember { mutableStateOf(emptyList<WorkspaceExplorerPolicy.Entry>()) }
     var notice by remember { mutableStateOf("Membaca workspace…") }
+    var actionNotice by remember { mutableStateOf("") }
+    var selected by remember { mutableStateOf("") }
+    var search by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var exportFile by remember { mutableStateOf<Pair<List<String>,String>?>(null) }
+    fun perform(work:()->String) {
+        if(busy)return
+        busy=true
+        scope.launch {
+            try {
+                actionNotice=withContext(Dispatchers.IO){work()}
+                revision++
+            } catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(e:Exception){actionNotice="Operasi gagal: "+(e.message ?: "tidak tersedia").take(180)}
+            finally {busy=false}
+        }
+    }
+    val importer=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){ uri ->
+        if(uri!=null){
+            val folder=parts
+            perform {
+                val display=context.contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use { cursor ->
+                    if(cursor.moveToFirst())cursor.getString(0) else null
+                } ?: error("Nama dokumen tidak tersedia.")
+                context.contentResolver.openInputStream(uri)?.use { WorkspaceOperations.importFile(root,folder,display,it) } ?: error("Dokumen tidak dapat dibaca.")
+                "Import berjaya: "+display
+            }
+        }
+    }
+    val exporter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){ uri ->
+        val source=exportFile
+        exportFile=null
+        if(uri!=null && source!=null)perform {
+            val f=WorkspaceOperations.regular(root,source.first,source.second)
+            require(f.length()<=WorkspaceOperations.MAX_BYTES)
+            context.contentResolver.openOutputStream(uri,"wt")?.use { out ->
+                Files.newInputStream(f.toPath(),NOFOLLOW_LINKS).use { WorkspaceOperations.copyBounded(it,out) }
+            } ?: error("Destinasi tidak dapat ditulis.")
+            "Eksport berjaya."
+        }
+    }
     LaunchedEffect(root, parts, revision) {
         entries = emptyList()
         notice = "Membaca workspace…"
@@ -84,23 +187,66 @@ internal fun AksaraExplorerInitial() {
         result.onSuccess {
             entries = it
             notice = if (it.isEmpty()) "Folder kosong." else "${it.size} item (paparan maksimum 200)."
-        }.onFailure { notice = "Workspace tidak dapat dibaca." }
+        }.onFailure { notice = it.message ?: "Workspace tidak dapat dibaca." }
     }
     AksaraText("AKSARA EXPLORER", size=14f, weight=700, color=AksaraColors.gold)
     AksaraText("/workspace" + parts.joinToString("") { "/"+it },size=11f,line=15f)
     Row(horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-        AksaraButton("Naik",{ parts=parts.dropLast(1) },Modifier.weight(1f),height=35.dp,enabled=parts.isNotEmpty())
-        AksaraButton("Segar semula",{ revision++ },Modifier.weight(1f),height=35.dp)
+        AksaraButton("Naik",{ parts=parts.dropLast(1);selected="";confirmDelete=false },Modifier.weight(1f),height=35.dp,enabled=parts.isNotEmpty()&&!busy)
+        AksaraButton("Segar semula",{ revision++ },Modifier.weight(1f),height=35.dp,enabled=!busy)
     }
+    AksaraText("Carian nama dalam folder",size=10f,color=AksaraColors.muted)
+    AksaraGlassSurface(Modifier.fillMaxWidth(),radius=10.dp){
+        BasicTextField(search,{search=it.take(100)},Modifier.fillMaxWidth().padding(10.dp),textStyle=AksaraTypography.style(12f,17f),cursorBrush=SolidColor(AksaraColors.gold))
+    }
+    AksaraButton("Import dari Android",{importer.launch(arrayOf("*/*"))},Modifier.fillMaxWidth(),height=35.dp,enabled=!busy)
     AksaraText(notice,size=10f,color=AksaraColors.muted)
-    entries.forEach { entry ->
-        if (entry.directory) {
-            AksaraButton("▸ "+entry.name,{ parts=parts+entry.name },Modifier.fillMaxWidth(),height=35.dp,size=11f)
-        } else {
-            AksaraText(entry.name+" · "+bytesLabel(entry.bytes),size=11f,line=15f)
+    entries.filter { it.name.contains(search,ignoreCase=true) }.forEach { entry ->
+        AksaraButton((if(entry.directory)"▸ " else if(selected==entry.name)"✓ " else "")+entry.name+
+            if(entry.directory)"" else " · "+bytesLabel(entry.bytes),{
+            if(entry.directory){parts=parts+entry.name;selected=""}else{selected=entry.name;name=entry.name}
+            confirmDelete=false
+        },Modifier.fillMaxWidth(),height=35.dp,size=11f,enabled=!busy)
+    }
+    AksaraText("Nama folder baharu / nama fail baharu",size=10f,color=AksaraColors.muted)
+    AksaraGlassSurface(Modifier.fillMaxWidth(),radius=10.dp){
+        BasicTextField(name,{name=it.take(200)},Modifier.fillMaxWidth().padding(10.dp),textStyle=AksaraTypography.style(12f,17f),cursorBrush=SolidColor(AksaraColors.gold))
+    }
+    AksaraButton("Folder baharu",{val folder=parts;val n=name;perform{
+        Files.createDirectory(WorkspaceOperations.child(root,folder,n).toPath());"Folder dicipta."
+    }},Modifier.fillMaxWidth(),height=35.dp,enabled=!busy&&name.isNotBlank())
+    if(selected.isNotBlank()){
+        AksaraText("Fail: "+selected,size=11f,color=AksaraColors.gold)
+        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+            AksaraButton("Preview",{val folder=parts;val n=selected;perform{
+                val file=WorkspaceOperations.regular(root,folder,n)
+                val bytes=Files.newInputStream(file.toPath(),NOFOLLOW_LINKS).use { it.readNBytes(16384) }
+                require(bytes.none{it==0.toByte()}){"Format binari; preview teks tidak tersedia."}
+                String(bytes,Charsets.UTF_8)
+            }},Modifier.weight(1f),height=35.dp,enabled=!busy)
+            AksaraButton("SHA-256",{val folder=parts;val n=selected;perform{WorkspaceOperations.inspect(WorkspaceOperations.regular(root,folder,n))}},Modifier.weight(1f),height=35.dp,enabled=!busy)
+        }
+        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+            AksaraButton("Rename",{val folder=parts;val old=selected;val n=name;perform{
+                Files.move(WorkspaceOperations.regular(root,folder,old).toPath(),WorkspaceOperations.child(root,folder,n).toPath());"Nama ditukar; segar semula pilihan."
+            }},Modifier.weight(1f),height=35.dp,enabled=!busy&&name!=selected&&name.isNotBlank())
+            AksaraButton("Copy",{val folder=parts;val old=selected;val n=name;perform{
+                Files.newInputStream(WorkspaceOperations.regular(root,folder,old).toPath(),NOFOLLOW_LINKS).use {WorkspaceOperations.importFile(root,folder,n,it)};"Salinan dicipta."
+            }},Modifier.weight(1f),height=35.dp,enabled=!busy&&name!=selected&&name.isNotBlank())
+        }
+        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+            AksaraButton("Eksport",{exportFile=parts to selected;exporter.launch(selected)},Modifier.weight(1f),height=35.dp,enabled=!busy)
+            AksaraButton(if(confirmDelete)"Sahkan padam" else "Padam",{
+                if(!confirmDelete)confirmDelete=true else {
+                    val folder=parts;val n=selected
+                    confirmDelete=false;selected=""
+                    perform { Files.delete(WorkspaceOperations.regular(root,folder,n).toPath());"Fail dipadam." }
+                }
+            },Modifier.weight(1f),height=35.dp,enabled=!busy)
         }
     }
-    AksaraText("Fasa awal: baca sahaja. Symlink dan direktori luar workspace tidak disokong.",size=10f,color=AksaraColors.muted)
+    if(actionNotice.isNotBlank()) AksaraText(actionNotice,size=11f,line=16f)
+    AksaraText("Had workspace sahaja, 256 MiB/fail. Tiada akses root, overwrite automatik atau symlink.",size=10f,color=AksaraColors.muted)
 }
 
 /** OS-reported measurements only. This is not a device-wide process/CPU profiler. */
