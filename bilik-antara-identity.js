@@ -115,7 +115,9 @@ const VOICE_CORE_PROMPT=CORE_PROMPT.split("\n")
  .join("\n")+"\nSUARA: Jangan hasilkan, membaca, menamakan atau mengeja emoji, reaksi seperti wink, simbol Markdown atau ikon. Gunakan pertuturan sahaja.";
 // Stable identity facts for unrelated text turns; the full dossier is still
 // supplied when identity/creator information is actually requested.
+const PROJECT_ANDROID_FACTS=require("./android-native/app/src/main/assets/aksara_local_knowledge_v2.json").entries.filter(e=>["linux","explorer","monitor","research","media","today"].includes(e.id)).map(e=>e.title+": "+e.facts.join(" ")).join("\n");
 const RUNTIME_PROMPT=[
+ PROJECT_ANDROID_FACTS,
  MODE_FACTS,
  TECH_STYLE,
  PROVIDER_FACTS,
@@ -128,6 +130,7 @@ function needsDetail(question){
   return /(?:aksara|shaiful|ridhwan|bilik antara|identiti|pencipta|modifikasi|ubah suai|pengasas|asal.usul|siapa (?:kau|awak)|kau siapa|awak siapa|model (?:kau|ai ini)|siapa (?:yang )?buat kau)/i.test(String(question||""));
 }
 const PROMPT=[
+ PROJECT_ANDROID_FACTS,
  MODE_FACTS,
  TECH_STYLE,
  PROVIDER_FACTS,
