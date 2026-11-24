@@ -184,6 +184,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
         }
     }
     val pagerState = rememberPagerState(initialPage=1,pageCount={3})
+    var chatLaunch by remember { mutableStateOf<NativeLaunch?>(null) }
     LaunchedEffect(nativeRequest?.id) {
         val request=nativeRequest?:return@LaunchedEffect
         when(request.target){
@@ -195,6 +196,8 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
                     if(!attachmentLoading && pendingRemoteSelection.isEmpty() && attachments.size+request.uris.size<=4) pendingRemoteSelection=request.uris
                     else attachmentError="Lampiran kongsi tidak dimuatkan; selesaikan pilihan semasa dahulu."
                 }
+                chatLaunch=request.copy(uris=emptyList())
+                onNativeConsumed(request.id)
             }
         }
     }
@@ -283,8 +286,8 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
         onPickAttachment = { category -> picker.launch(AttachmentSendPolicy.mimeTypes(category)) },
         onDismissError = { attachmentError = null; vm.dismissError() },
         onOverlayVisibilityChange = { overlayVisible=it },
-        externalRequest=nativeRequest?.takeIf{it.target !in setOf("today","linux")&&pagerState.currentPage==1},
-        onExternalConsumed=onNativeConsumed)
+        externalRequest=chatLaunch?.takeIf{pagerState.currentPage==1},
+        onExternalConsumed={ id->if(chatLaunch?.id==id)chatLaunch=null })
       }
     }
 
