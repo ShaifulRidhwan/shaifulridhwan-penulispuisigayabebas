@@ -4,6 +4,13 @@ import org.json.JSONArray
 import org.junit.Assert.*
 import org.junit.Test
 class NativeV5ContractTest{
+ @Test fun nativeIdentityIsStableAndDoesNotGuessUser(){
+  val identity=NativeIdentity.answer("Siapa kau?")!!
+  assertTrue(identity.contains("Shaiful Ridhwan"))
+  assertTrue(identity.contains("Native Gateway"))
+  assertNull(NativeIdentity.answer("Siapa aku?"))
+  assertNull(NativeIdentity.answer("Model apa kau guna sekarang?"))
+ }
  @Test fun slangAndBoundedFormatAreRecognized(){
   assertEquals("sambung",NativeCognitivePlan.normalizeIntent("sambg"))
   assertEquals("coding",NativeCognitivePlan.domain("Kotlin coroutines"))

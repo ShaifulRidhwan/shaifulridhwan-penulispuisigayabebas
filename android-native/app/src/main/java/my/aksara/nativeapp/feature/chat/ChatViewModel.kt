@@ -396,14 +396,15 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         val facts=getApplication<Application>().assets.open("aksara_local_knowledge_v2.json").bufferedReader().use{it.readText()}
                         val priorAnswer=previous.lastOrNull()
                         val priorQuestion=previous.lastOrNull{it.role=="user"}?.text.orEmpty()
-                        AksaraIntelligenceV8.clockAnswer(question)?:AksaraIntelligenceV8.answer(question,facts)?:
+                        (if(BuildConfig.NATIVE_CORE_ENABLED)NativeIdentity.answer(question) else null)?:AksaraIntelligenceV8.clockAnswer(question)?:AksaraIntelligenceV8.answer(question,facts)?:
                             if(priorAnswer?.model=="project-registry-v8")AksaraIntelligenceV8.followUp(question,priorQuestion,facts)else null
                     }.getOrNull()
                 }else null
                 if(localAnswer!=null){
+                    val identityModel=if(BuildConfig.NATIVE_CORE_ENABLED&&NativeIdentity.answer(question)!=null)"native-identity-v2" else "project-registry-v8"
                     mutable.update{value->value.copy(
-                        messages=value.messages.map{if(it.id==assistant.id)it.copy(text=localAnswer,incomplete=false,provider="aksara_local",model="project-registry-v8")else it},
-                        lastProvider="aksara_local",lastModel="project-registry-v8",completedRequests=value.completedRequests+1,
+                        messages=value.messages.map{if(it.id==assistant.id)it.copy(text=localAnswer,incomplete=false,provider="aksara_local",model=identityModel)else it},
+                        lastProvider="aksara_local",lastModel=identityModel,completedRequests=value.completedRequests+1,
                         responsePhase="finalizing")}
                     return@launch
                 }

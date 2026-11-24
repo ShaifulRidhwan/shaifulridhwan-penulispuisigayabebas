@@ -101,6 +101,7 @@ import java.util.Date
                                 if(id=="openrouter") {
                                     AksaraText(if(snapshot?.catalogStatus.isNullOrBlank())"Katalog model belum dilaporkan oleh gateway." else "Katalog: ${snapshot?.catalogTotal ?: 0} model disenaraikan. Listed bukan Connected.",
                                         size=10f,line=14f,color=AksaraColors.muted)
+                                    if(snapshot?.catalogStatus=="stale")AksaraText("Katalog cache lama; kemas kini belum berjaya.",size=10f,color=AksaraColors.muted)
                                     if(snapshot?.catalogStatus=="unavailable")
                                         AksaraText("Katalog belum tersedia.",size=10f,color=AksaraColors.muted)
                                 }

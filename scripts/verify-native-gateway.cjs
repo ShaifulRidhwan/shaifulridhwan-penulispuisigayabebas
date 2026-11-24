@@ -24,7 +24,10 @@ function checkReply(data){
  assert.equal(health.nativeProtocol,1);
  assert.equal(health.nativeCore,true);
  if(process.env.AKSARA_REQUIRE_NATIVE_REVISION)assert.equal(health.nativeRevision,Number(process.env.AKSARA_REQUIRE_NATIVE_REVISION),"Native revision not yet deployed");
- assert.equal(health.nativePatch,"context-routing-v5.3","Native contextual routing patch not yet deployed");
+ assert.equal(health.nativePatch,"context-routing-v5.4","Native contextual routing patch not yet deployed");
+ assert.equal(health.identityRevision,2);
+ assert.equal(health.providerHealthRevision,2);
+ assert.ok(Array.isArray(health.freeModels?.models),"OpenRouter catalogue contract missing");
  assert.ok(Array.isArray(health.providers)&&health.providers.some(p=>["ready","online"].includes(p.status)),"No configured provider");
  console.log("Native health: "+health.providers.map(p=>p.id+":"+p.status).join(", "));
  const payload={nativeProtocol:1,nativePlan:plan("chat"),question:"Balas tepat dengan teks AKSARA_NATIVE_OK sahaja.",history:[],memoryNotes:"",summary:"",thoughtMode:"cahaya",contextFallback:false,mediaFallback:false};
