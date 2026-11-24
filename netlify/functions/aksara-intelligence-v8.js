@@ -44,6 +44,6 @@ function clockAnswer(question,now=new Date()){
  return date?"Hari ini "+value+" (waktu Malaysia). 📅🕒":"Sekarang pukul "+value+" MYT (waktu Malaysia). 🕒📍";
 }
 function failedNews(diagnostic,now=new Date()){
- return "Aku belum mendapat hasil berita dengan sumber yang dapat disahkan. Status Groq: "+diagnostic+". Tarikh semakan: "+temporal(now)+". Carian semasa gagal; aku tak akan mereka tajuk atau pautan.";
+ return "Aku belum mendapat sumber berita yang dapat disahkan; tiada hasil Browser Search yang sah. Status Groq: "+diagnostic+". Tarikh semakan: "+temporal(now)+". Carian semasa gagal; aku tak akan mereka tajuk atau pautan.";
 }
 module.exports={entries,matching,answer,temporal,clockAnswer,guidance,failedNews};
