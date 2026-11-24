@@ -36,3 +36,10 @@ Settings > Tools & Research: Explorer, System Monitor, Deep Research, Media Engi
 
 ## Known scope limits
 Explorer uses app-private workspace + selected SAF documents, not full Android filesystem access. Rootless userland and Android app share a UID; concurrent hostile changes inside workspace are not an OS isolation boundary. Media preview is bounded image/metadata/video-frame, not a full media player. Source-domain diversity is not independent factual verification. Widget uses cached data only; OS controls widget update cadence. System Monitor cannot inspect arbitrary Android process IDs. Full Linux owner APK still uses experimental targetSdk28 sideload compatibility and is not Play Store-ready.
+
+## Critical owner feedback · 2026-11-24 · Intelligence V8 & Settings V3
+- Ordinary chat answers explicit known module definitions/comparisons using bundled facts through normal message lifecycle, independent of older production backend. Ordered module follow-up and exact Malaysia date/time are local; runtime status and complex requests stay with backend.
+- Backend uses the same bundled registry and request-time clock; fixed frozen 2 November date. Existing identity fingerprint remains intact. Server audio path receives registry, not a new Voice model.
+- General technology headline retrieval has bounded native and server publisher RSS paths. Native sends no user prompt/history to publishers, only fixed feeds. Headlines remain metadata, not full-article verification. Deep Research marks weak/no evidence incomplete and retries insufficient angles.
+- Settings is a fixed directory of categories, with separate category content, no inline utility panels. Hub uses existing four-square button, keeps literary notice route and provides standalone Explorer, Monitor, Research, Media and Linux entry. Monitor graphs use actual bounded CPU/PSS samples.
+- Regression covers owner's exact comparison, local ordinal follow-up, date rollover and technology-news routing. Production deployment and device QA are separate acceptance steps. Browser audit runner pinned to supported Ubuntu 24.04; no lock tests weakened.
