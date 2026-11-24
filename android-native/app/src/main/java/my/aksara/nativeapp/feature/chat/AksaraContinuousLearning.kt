@@ -42,22 +42,25 @@ internal object AksaraContinuousLearning {
         return LearningSnapshot(l.skills.size,s.adaptiveDrafts.size,l.reviews,l.failures,l.attempts,l.proposals,
             l.evolutions,l.rollbacks,l.skills.sumOf{it.uses},l.skills.sumOf{it.positive},l.skills.sumOf{it.negative},
             l.skills.count{it.updatedAt>0&&now-it.updatedAt>staleMs},s.memoryNotes.length,l.events.takeLast(8).reversed(),
-            l.skills.map{SkillMetric(it.topic,it.revision,it.uses,it.positive,it.negative,it.updatedAt>0&&now-it.updatedAt>staleMs)})
+            l.skills.map{SkillMetric(it.topic,it.revision,it.uses,it.positive,it.negative,it.updatedAt>0&&now-it.updatedAt>staleMs)},
+            l.samples.filter{it.at in (now-86_400_000L)..now},l.skillChecks,l.skillPasses)
     }
     fun canReview(s:SavedConversationContext,now:Long=System.currentTimeMillis()):Boolean =
-        s.memoryEnabled && (s.learning.lastAttemptAt==0L||now-s.learning.lastAttemptAt>=60_000L)
+        s.memoryEnabled && s.adaptiveDrafts.size<12 && (s.learning.lastAttemptAt==0L||now-s.learning.lastAttemptAt>=60_000L) &&
+            (s.learning.reviewDay!=now/86_400_000L||s.learning.dailyReviews<12)
     fun attempted(s:SavedConversationContext,now:Long=System.currentTimeMillis()):SavedConversationContext =
-        if(!s.memoryEnabled)s else s.copy(learning=event(s.learning.copy(attempts=s.learning.attempts+1,lastAttemptAt=now),"model-review-attempt"))
-    fun reviewed(s:SavedConversationContext,usedNotes:String,proposal:Boolean,hasIssue:Boolean):SavedConversationContext{
+        if(!s.memoryEnabled)s else s.copy(learning=event(s.learning.copy(attempts=s.learning.attempts+1,lastAttemptAt=now,reviewDay=now/86_400_000L,dailyReviews=if(s.learning.reviewDay==now/86_400_000L)s.learning.dailyReviews+1 else 1),"model-review-attempt"))
+    fun reviewed(s:SavedConversationContext,usedNotes:String,proposal:Boolean,hasIssue:Boolean,latencyMs:Long=0,contextChars:Int=0,reviewedByModel:Boolean=false):SavedConversationContext{
         if(!s.memoryEnabled)return s
         val used=notesSkills(usedNotes).associate{key(it.first) to it.second}
         val l=s.learning
-        return s.copy(learning=event(l.copy(reviews=l.reviews+1,proposals=l.proposals+if(proposal)1 else 0,
+        val sample=LearningSample(System.currentTimeMillis(),latencyMs.coerceIn(0,180000),used.size.coerceAtMost(2),contextChars.coerceIn(0,28000),hasIssue,reviewed=reviewedByModel)
+        return s.copy(learning=event(l.copy(samples=(l.samples+sample).takeLast(96),reviews=l.reviews+1,proposals=l.proposals+if(proposal)1 else 0,
             skills=l.skills.map{if(used[key(it.topic)]==it.lesson)it.copy(uses=it.uses+1) else it}),
             if(hasIssue)"reflection: evidence gap" else "reflection: response complete"))
     }
     fun failed(s:SavedConversationContext,kind:String):SavedConversationContext =
-        if(!s.memoryEnabled)s else s.copy(learning=event(s.learning.copy(failures=s.learning.failures+1),"request-failed: $kind"))
+        if(!s.memoryEnabled)s else s.copy(learning=event(s.learning.copy(failures=s.learning.failures+1,samples=(s.learning.samples+LearningSample(System.currentTimeMillis(),0,0,0,false,failed=true)).takeLast(96)),"request-failed: $kind"))
     fun localChecks():List<Pair<String,Boolean>>{
         val testNotes="$marker debugging => uji secara terasing"
         val baseline=sync(SavedConversationContext(memoryNotes=testNotes),now=1L)
@@ -71,6 +74,8 @@ internal object AksaraContinuousLearning {
     }
     fun command(q:String,state:SavedConversationContext):AksaraReflection.Command?{
         val text=q.trim()
+        NativeLearningQuality.preference(text,state)?.let{return it}
+        NativeLearningQuality.evaluate(text,state)?.let{return it}
         val name=key(text)
         val modes=listOf("maklum balas baik:","maklum balas buruk:","undur kemahiran:","ingat fakta:","lupakan fakta:")
         val mode=modes.firstOrNull{name.startsWith(it)}
@@ -131,5 +136,6 @@ data class SkillMetric(val topic:String,val revision:Int,val uses:Int,val positi
 data class LearningSnapshot(
     val skills:Int=0,val drafts:Int=0,val reviews:Int=0,val failures:Int=0,val attempts:Int=0,val proposals:Int=0,
     val evolutions:Int=0,val rollbacks:Int=0,val uses:Int=0,val positive:Int=0,val negative:Int=0,
-    val stale:Int=0,val memoryChars:Int=0,val events:List<String> = emptyList(),val detail:List<SkillMetric> = emptyList()
+    val stale:Int=0,val memoryChars:Int=0,val events:List<String> = emptyList(),val detail:List<SkillMetric> = emptyList(),
+    val samples:List<LearningSample> = emptyList(),val skillChecks:Int=0,val skillPasses:Int=0
 )

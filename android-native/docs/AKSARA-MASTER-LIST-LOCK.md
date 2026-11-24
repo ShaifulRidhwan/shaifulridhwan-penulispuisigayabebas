@@ -95,3 +95,6 @@ No autonomous tool execution, no agentic task runner, no shell automation or Nex
 6. Every checked item needs source references, regression tests, evidence of its actual integration path and current limitations. CI and physical-device QA before merge; keep PR draft. 
 
 Existing implementation baseline: V3 ledger, owner-approved reflection drafts, skill versioning/rollback, feedback, bounded retrieval, local aliases, owner facts, concept links, metadata audit, local checks and basic graphic bars. These are not equivalent to full Master List acceptance. Native gateway is staged behind a build flag; production deployment and live verification remain prerequisites.
+
+## V4 implementation increment
+Implemented bounded native cognitive prompt guidance, optional independent review using existing server opt-in, persistent observed 24-hour latency/retrieval/evidence-gap/failure bars, foreground review quota, local skill contract evaluation before approval, version comparison, latest explicit preference replacement, skill data firewall, timeout watchdog and tests. These are functional increments, not full acceptance. Real embeddings, autonomous research scheduling, factual belief revision/provenance graph, held-out model-quality evaluation, full resource governor and deployment remain incomplete. Native route still requires verified deployment. No Task Engine.

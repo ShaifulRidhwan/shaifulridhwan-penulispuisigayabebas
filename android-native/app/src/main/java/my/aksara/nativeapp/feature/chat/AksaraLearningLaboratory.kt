@@ -1,6 +1,8 @@
 package my.aksara.nativeapp.feature.chat
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -14,11 +16,12 @@ import my.aksara.nativeapp.core.design.*
     var checks by remember { mutableStateOf<List<Pair<String,Boolean>>>(emptyList()) }
     var details by remember { mutableStateOf(false) }
     AksaraText("Intelligence Laboratory",size=16f,weight=700,family=AksaraTypography.heading)
-    AksaraText("Continuous Learning · V3",size=11f,color=AksaraColors.gold)
+    AksaraText("Continuous Learning · V4",size=11f,color=AksaraColors.gold)
     if(!state.memoryEnabled){
         AksaraText("Memori OFF. Pengumpulan dan paparan pembelajaran dihentikan.",size=11f,color=AksaraColors.muted)
         return
     }
+    CognitivePulse(m)
     AksaraGlassSurface(Modifier.fillMaxWidth(),radius=14.dp,border=AksaraModalStyle.border){
         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             AksaraText("Learning activity",size=13f,weight=650)
@@ -52,7 +55,7 @@ import my.aksara.nativeapp.core.design.*
             }
         }
     }
-    AksaraButton("Jalankan ujian pembelajaran setempat",{checks=AksaraContinuousLearning.localChecks()},Modifier.fillMaxWidth(),height=38.dp,size=11f)
+    AksaraButton("Jalankan ujian pembelajaran setempat",{checks=NativeLearningQuality.benchmark()},Modifier.fillMaxWidth(),height=38.dp,size=11f)
     checks.forEach{(label,ok)->AksaraText((if(ok)"LULUS · " else "GAGAL · ")+label,size=10.5f,color=if(ok)AksaraColors.gold else AksaraColors.muted)}
     AksaraText("Learning audit · 8 peristiwa terakhir",size=12f,weight=650,color=AksaraColors.gold)
     if(m.events.isEmpty())AksaraText("Belum ada peristiwa.",size=10f,color=AksaraColors.muted)
@@ -67,5 +70,37 @@ import my.aksara.nativeapp.core.design.*
     }
     Box(Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(8.dp)).background(AksaraColors.border)){
         Box(Modifier.fillMaxWidth((value.toFloat()/max.coerceAtLeast(1)).coerceIn(0f,1f)).fillMaxHeight().background(AksaraColors.gold))
+    }
+}
+
+@Composable private fun CognitivePulse(m:LearningSnapshot){
+    val samples=m.samples
+    val good=samples.filter{!it.failed&&it.latencyMs>0}
+    val gold=AksaraColors.gold
+    val muted=AksaraColors.muted
+    AksaraGlassSurface(Modifier.fillMaxWidth(),radius=14.dp,border=AksaraModalStyle.border){
+        Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+            AksaraText("Cognitive Pulse · 24 jam",size=13f,weight=650)
+            if(good.isEmpty()) AksaraText("Belum ada sampel masa respons.",size=10f,color=muted)
+            else{
+                val recent=good.takeLast(24)
+                val max=recent.maxOf{it.latencyMs}.coerceAtLeast(1L)
+                Canvas(Modifier.fillMaxWidth().height(64.dp)){
+                    val step=size.width/(recent.size.coerceAtLeast(1))
+                    recent.forEachIndexed{i,s->
+                        val height=(s.latencyMs.toFloat()/max)*size.height
+                        drawLine(gold,Offset((i+0.5f)*step,size.height),Offset((i+0.5f)*step,size.height-height),strokeWidth=(step*0.65f).coerceAtLeast(1f))
+                    }
+                }
+                AksaraText("Purata "+(good.map{it.latencyMs}.average()/1000.0).let{String.format(java.util.Locale.ROOT,"%.1f s",it)}+" · "+good.size+" sampel · puncak "+max+" ms",size=10f,color=muted)
+            }
+            if(samples.isNotEmpty()){
+                LearningBar("Respons dengan retrieval",samples.count{it.retrieved>0},samples.size)
+                LearningBar("Jurang bukti",samples.count{it.gap},samples.size)
+                LearningBar("Kegagalan",samples.count{it.failed},samples.size)
+            }
+            if(m.skillChecks>0) LearningBar("Ujian kontrak lulus",m.skillPasses,m.skillChecks)
+            AksaraText("Metrik setempat; maksimum 96 sampel. Bukan ketepatan model.",size=10f,color=muted)
+        }
     }
 }

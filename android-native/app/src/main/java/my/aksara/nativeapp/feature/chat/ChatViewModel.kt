@@ -428,7 +428,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 val newsFallbackEligible=effective==null&&documentText.isBlank()&&AksaraPublicNews.eligible(question)
                 val news=if(newsFallbackEligible)AksaraPublicNews.fetch()else null
                 val events=if(news!=null)kotlinx.coroutines.flow.flowOf<ChatEvent>(news)else api.chat(payload)
-                events.collect { event ->
+                withTimeout(120_000L){ events.collect { event ->
                     if (activeRequestId != requestId) return@collect
                     if (event is ChatEvent.Delta) {
                         if (!sawFirstDelta) {
@@ -467,6 +467,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         lastRequestMs = if(event is ChatEvent.Done) android.os.SystemClock.elapsedRealtime()-inferenceStarted else value.lastRequestMs,
                         responsePhase = if(event is ChatEvent.Done) "finalizing" else value.responsePhase) }
                 }
+                }
                 val finished=finishedEvent
                 if(finished!=null && savedContext.memoryEnabled && contextReadable && effective==null && documentText.isBlank() && news==null && activeRequestId==requestId){
                     // Review is separate from the answer: no replacement of a successful reply.
@@ -490,10 +491,14 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     if(savedContext.memoryEnabled && activeRequestId==requestId){
                         val old=savedContext
-                        savedContext=AksaraContinuousLearning.reviewed(updated,payload.optString("memoryNotes"),proposed,audit.draft!=null)
+                        savedContext=AksaraContinuousLearning.reviewed(updated,payload.optString("memoryNotes"),proposed,audit.draft!=null,
+                            state.value.lastRequestMs?:0L,payload.optJSONArray("history")?.let{rows->(0 until rows.length()).sumOf{rows.optJSONObject(it)?.optString("content")?.length?:0}}?:0,finished.reviewApplied==true)
                         try{persistContext();mutable.update{it.copy(learning=AksaraContinuousLearning.snapshot(savedContext))}}catch(e:CancellationException){savedContext=old;throw e}catch(_:Exception){savedContext=old}
                     }
                 }
+            } catch (e: TimeoutCancellationException) {
+                if(contextReadable && savedContext.memoryEnabled && effective==null && !finishedAnswer(state.value.messages,assistant.id))savedContext=AksaraContinuousLearning.failed(savedContext,"watchdog-timeout")
+                mutable.update { it.copy(failedRequests=it.failedRequests+1,learning=AksaraContinuousLearning.snapshot(savedContext),error="Had masa respons dicapai. Teks separa dikekalkan; guna Retry jika perlu.") }
             } catch (e: CancellationException) {
                 mutable.update { it.copy(error = if(finishedAnswer(state.value.messages,assistant.id)) null else "Penjanaan dihentikan. Teks separa dikekalkan.") }
             } catch (e: Exception) {

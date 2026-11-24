@@ -8,15 +8,21 @@ data class SkillRecord(
     val positive:Int=0, val negative:Int=0, val updatedAt:Long=0,
     val previous:List<String> = emptyList(), val origin:String="owner"
 )
+data class LearningSample(val at:Long,val latencyMs:Long,val retrieved:Int,val contextChars:Int,val gap:Boolean,val failed:Boolean=false,val reviewed:Boolean=false)
+
 data class LearningLedger(
     val skills:List<SkillRecord> = emptyList(),
     val events:List<String> = emptyList(),
     val reviews:Int=0, val failures:Int=0, val attempts:Int=0, val proposals:Int=0,
-    val lastAttemptAt:Long=0, val evolutions:Int=0, val rollbacks:Int=0
+    val lastAttemptAt:Long=0, val evolutions:Int=0, val rollbacks:Int=0,
+    val samples:List<LearningSample> = emptyList(), val skillChecks:Int=0,val skillPasses:Int=0,
+    val reviewDay:Long=0,val dailyReviews:Int=0
 ) {
     fun encode():JSONObject=JSONObject().put("reviews",reviews).put("failures",failures)
         .put("attempts",attempts).put("proposals",proposals).put("lastAttemptAt",lastAttemptAt)
         .put("evolutions",evolutions).put("rollbacks",rollbacks)
+        .put("skillChecks",skillChecks).put("skillPasses",skillPasses).put("reviewDay",reviewDay).put("dailyReviews",dailyReviews)
+        .put("samples",JSONArray().apply{samples.takeLast(96).forEach{s->put(JSONObject().put("at",s.at).put("ms",s.latencyMs).put("retrieved",s.retrieved).put("context",s.contextChars).put("gap",s.gap).put("failed",s.failed).put("reviewed",s.reviewed))}})
         .put("events",JSONArray().apply{events.takeLast(60).forEach{put(it.take(180))}})
         .put("skills",JSONArray().apply{skills.take(40).forEach{s->
             put(JSONObject().put("topic",s.topic).put("lesson",s.lesson).put("revision",s.revision)
@@ -42,7 +48,10 @@ data class LearningLedger(
                 events=strings(o.optJSONArray("events"),60,180),reviews=o.optInt("reviews").coerceAtLeast(0),
                 failures=o.optInt("failures").coerceAtLeast(0),attempts=o.optInt("attempts").coerceAtLeast(0),
                 proposals=o.optInt("proposals").coerceAtLeast(0),lastAttemptAt=o.optLong("lastAttemptAt"),
-                evolutions=o.optInt("evolutions").coerceAtLeast(0),rollbacks=o.optInt("rollbacks").coerceAtLeast(0)
+                evolutions=o.optInt("evolutions").coerceAtLeast(0),rollbacks=o.optInt("rollbacks").coerceAtLeast(0),
+                skillChecks=o.optInt("skillChecks").coerceAtLeast(0),skillPasses=o.optInt("skillPasses").coerceAtLeast(0),
+                reviewDay=o.optLong("reviewDay"),dailyReviews=o.optInt("dailyReviews").coerceIn(0,12),
+                samples=(o.optJSONArray("samples")?:JSONArray()).let{rows->(maxOf(0,rows.length()-96) until rows.length()).mapNotNull{i->rows.optJSONObject(i)?.let{s->LearningSample(s.optLong("at"),s.optLong("ms").coerceIn(0,180000),s.optInt("retrieved").coerceIn(0,2),s.optInt("context").coerceIn(0,28000),s.optBoolean("gap"),s.optBoolean("failed"),s.optBoolean("reviewed"))}}}
             )
         }
     }

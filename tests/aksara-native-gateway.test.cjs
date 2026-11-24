@@ -30,3 +30,12 @@ test("gateway health does not use Web handler",async()=>{
  assert.equal(data.nativeCore,true);
  assert.equal(data.providers.length,4);
 });
+
+test("native cognitive strategy never reviews private conversations",()=>{
+ const plan={purpose:"chat",task:"critical",effort:"high",providers:["gemini","groq"],verify:true,hypothesis:true};
+ const publicRequest=G.validate(req({nativePlan:plan}));
+ assert.equal(publicRequest.verify,true);
+ assert.match(G.systemFor(publicRequest),/hipotesis/);
+ const privateRequest=G.validate(req({nativePlan:plan,memoryNotes:"owner note"}));
+ assert.equal(privateRequest.verify,false);
+});

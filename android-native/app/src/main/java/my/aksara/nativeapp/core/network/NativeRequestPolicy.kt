@@ -11,6 +11,8 @@ internal object NativeRequestPolicy {
     private val privateWords=Regex("""\b(password|kata laluan|secret|api key|token|medical|kesihatan|diagnosis|alamat|nombor telefon|peribadi|bank|credential)\b|[\w.+-]+@[\w.-]+\.[a-z]{2,}""",RegexOption.IGNORE_CASE)
     private val technical=Regex("""\b(kod|code|kotlin|python|debug|build|compile|linux|gradle|programming|javascript|ralat|error|ujian|test)\b""",RegexOption.IGNORE_CASE)
     private val creative=Regex("""\b(puisi|sajak|caption|pantun|novel|cerpen|karya|puitis)\b""",RegexOption.IGNORE_CASE)
+    private val hypothesis=Regex("""\b(hipotesis|andaian|what if|bagaimana jika|jika benar)\b""",RegexOption.IGNORE_CASE)
+    private val detail=Regex("""\b(terperinci|mendalam|komprehensif|step by step|langkah demi langkah)\b""",RegexOption.IGNORE_CASE)
     private val critical=Regex("""\b(kritik|bantah|hujah|hipotesis|andaian|bandingkan|analisis|audit|why|kenapa|bagaimana)\b""",RegexOption.IGNORE_CASE)
     fun prepare(payload:JSONObject):JSONObject{
         val out=JSONObject(payload.toString())
@@ -35,12 +37,14 @@ internal object NativeRequestPolicy {
             critical.containsMatchIn(q)->"critical"
             else->"general"
         }
-        val effort=if(task in setOf("research","technical","critical") && (q.length>100||out.optString("thoughtMode")=="gelap"))"high" else if(task in setOf("technical","critical","creative","research"))"medium" else "low"
+        val effort=if(task in setOf("research","technical","critical") && (q.length>100||detail.containsMatchIn(q)||hypothesis.containsMatchIn(q)||out.optString("thoughtMode")=="gelap"))"high" else if(task in setOf("technical","critical","creative","research"))"medium" else "low"
         val providers=if(privateContext||purpose in setOf("summary","reflection"))listOf("gemini") else listOf("gemini","groq","workers_ai","openrouter")
         return out.put("nativeProtocol",VERSION).put("nativePlan",JSONObject()
             .put("purpose",purpose).put("task",task).put("effort",effort)
             .put("search",task=="research"&&!privateContext&&purpose=="chat")
             .put("url",url&&!privateContext&&purpose=="chat").put("private",privateContext||purpose in setOf("summary","reflection"))
+            .put("hypothesis",purpose=="chat"&&hypothesis.containsMatchIn(q))
+            .put("verify",purpose=="chat"&&!privateContext&&effort=="high"&&task in setOf("technical","critical"))
             .put("providers",JSONArray(providers)))
     }
 }

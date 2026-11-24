@@ -116,6 +116,7 @@ object ContextPolicy {
         val active=ledger?.skills?.associateBy{it.topic.trim().lowercase(Locale.ROOT)}.orEmpty()
         val ranked=lines.filter{it.startsWith(skillMarker)}.mapNotNull{line->
             val topic=line.removePrefix(skillMarker).substringBefore(" => ").trim()
+            if(!NativeLearningQuality.safeLesson(topic,line.substringAfter(" => ","")))return@mapNotNull null
             val exact=tokens(topic).count{it in tokens(question)}
             val related=conceptTokens(topic).count{it in target}
             val record=active[topic.lowercase(Locale.ROOT)]
@@ -124,12 +125,13 @@ object ContextPolicy {
         }.sortedByDescending{it.second}.distinctBy{it.first.substringBefore(" => ").trim().lowercase(Locale.ROOT)}.take(2).map{it.first}
         val facts=lines.filter{it.startsWith(factMarker)&&
             conceptTokens(it.removePrefix(factMarker).substringBefore(" => ")).any{it in target}}.takeLast(2)
-        val ordinary=lines.filterNot{it.startsWith(skillMarker)||it.startsWith(factMarker)}
+        val preferences=lines.filter{it.startsWith("[Pilihan pengguna] ")}.takeLast(5)
+        val ordinary=lines.filterNot{it.startsWith(skillMarker)||it.startsWith(factMarker)||it.startsWith("[Pilihan pengguna] ")}
         val raw=ordinary.joinToString("\n")
         val selected=mutableListOf<String>()
         var left=2800
         fun add(line:String){if(line.length+2<=left){selected.add(line);left-=line.length+2}}
-        ranked.forEach(::add);facts.forEach(::add)
+        ranked.forEach(::add);facts.forEach(::add);preferences.forEach(::add)
         if(raw.length<=1400){ordinary.forEach(::add)}
         else ordinary.take(80).mapIndexed{i,item->
             Triple(i,item,tokens(item).count{it in target}*8+if(universal.containsMatchIn(item))4 else 0)

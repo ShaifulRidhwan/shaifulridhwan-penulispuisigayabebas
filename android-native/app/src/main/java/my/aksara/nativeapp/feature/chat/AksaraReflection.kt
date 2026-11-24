@@ -46,8 +46,8 @@ internal object AksaraReflection {
     }
     fun record(state:SavedConversationContext,audit:Audit):SavedConversationContext {
         if(!state.memoryEnabled)return state
-        val draft=audit.draft
-        val drafts=if(draft==null||state.adaptiveDrafts.any{it.equals(draft,true)})state.adaptiveDrafts
+        val draft=audit.draft?.takeIf{NativeLearningQuality.safeLesson(it.substringBefore(" => "),it.substringAfter(" => ",""))}
+        val drafts=if(draft==null||state.adaptiveDrafts.any{it.equals(draft,true)}||state.memoryNotes.lines().any{it.equals("[Kemahiran Aksara] $draft",true)})state.adaptiveDrafts
             else (state.adaptiveDrafts+draft).takeLast(12)
         return state.copy(lastReflection=audit.summary.take(400),adaptiveDrafts=drafts)
     }
@@ -65,8 +65,10 @@ internal object AksaraReflection {
         val draft=state.adaptiveDrafts.getOrNull(index)?:return Command("Nombor draf tidak sah. Taip draf kemahiran untuk menyemak.")
         val rest=state.adaptiveDrafts.filterIndexed{i,_->i!=index}
         if(delete)return Command("Draf dibuang.",state.copy(adaptiveDrafts=rest))
+        val checks=NativeLearningQuality.checks(draft.substringBefore(" => "),draft.substringAfter(" => ",""))
+        if(checks.any{!it.second})return Command("Draf gagal ujian keselamatan atau retrieval; tidak diaktifkan.")
         val learning=AksaraAdaptiveLearning.command("belajar: $draft",true,state.memoryNotes)
         val notes=learning?.notes?:return Command(learning?.reply?:"Draf tidak sah.")
-        return Command("Kemahiran diluluskan dan disimpan.",state.copy(memoryNotes=notes,adaptiveDrafts=rest))
+        return Command("Kemahiran diluluskan dan disimpan.",state.copy(memoryNotes=notes,adaptiveDrafts=rest,learning=state.learning.copy(skillChecks=state.learning.skillChecks+checks.size,skillPasses=state.learning.skillPasses+checks.size)))
     }
 }
