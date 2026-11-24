@@ -16,7 +16,7 @@ import my.aksara.nativeapp.core.design.*
     var checks by remember { mutableStateOf<List<Pair<String,Boolean>>>(emptyList()) }
     var details by remember { mutableStateOf(false) }
     AksaraText("Intelligence Laboratory",size=16f,weight=700,family=AksaraTypography.heading)
-    AksaraText("Continuous Learning · V4",size=11f,color=AksaraColors.gold)
+    AksaraText("Continuous Learning · V5",size=11f,color=AksaraColors.gold)
     if(!state.memoryEnabled){
         AksaraText("Memori OFF. Pengumpulan dan paparan pembelajaran dihentikan.",size=11f,color=AksaraColors.muted)
         return
@@ -60,7 +60,7 @@ import my.aksara.nativeapp.core.design.*
     AksaraText("Learning audit · 8 peristiwa terakhir",size=12f,weight=650,color=AksaraColors.gold)
     if(m.events.isEmpty())AksaraText("Belum ada peristiwa.",size=10f,color=AksaraColors.muted)
     m.events.forEach{AksaraText(it,size=10f,line=15f,color=AksaraColors.muted)}
-    AksaraText("Arahan Chat: uji kemahiran: topik · banding versi: topik · pilihan kekal: bahasa => Melayu · graf bukti · semantik on/off · ulang pengalaman terakhir · benchmark model · analitik pembelajaran",size=10f,line=16f,color=AksaraColors.muted)
+    AksaraText("Arahan Chat: uji kemahiran: topik · banding versi: topik · pilihan kekal: bahasa => Melayu · graf bukti · masa fakta · kurikulum pembelajaran · pindah kemahiran: asal => sasaran · semantik on/off · ulang pengalaman terakhir · benchmark model · analitik pembelajaran",size=10f,line=16f,color=AksaraColors.muted)
     }
 }
 @Composable private fun LearningBar(label:String,value:Int,max:Int){
@@ -80,7 +80,7 @@ import my.aksara.nativeapp.core.design.*
     val muted=AksaraColors.muted
     AksaraGlassSurface(Modifier.fillMaxWidth(),radius=14.dp,border=AksaraModalStyle.border){
         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-            AksaraText("Cognitive Pulse · 24 jam",size=13f,weight=650)
+            AksaraText("Cognitive Observatory V2 · 24 jam",size=13f,weight=650)
             if(good.isEmpty()) AksaraText("Belum ada sampel masa respons.",size=10f,color=muted)
             else{
                 val recent=good.takeLast(24)
@@ -94,6 +94,11 @@ import my.aksara.nativeapp.core.design.*
                 }
                 AksaraText("Purata "+(good.map{it.latencyMs}.average()/1000.0).let{String.format(java.util.Locale.ROOT,"%.1f s",it)}+" · "+good.size+" sampel · puncak "+max+" ms",size=10f,color=muted)
             }
+            if(good.size>=3){
+                val sorted=good.map{it.latencyMs}.sorted()
+                val p90=sorted[(kotlin.math.ceil(sorted.size*0.9).toInt()-1).coerceIn(0,sorted.lastIndex)]
+                AksaraText("P90 masa respons: "+p90+" ms · "+good.size+" sampel",size=10f,color=muted)
+            }
             if(samples.isNotEmpty()){
                 LearningBar("Respons dengan retrieval",samples.count{it.retrieved>0},samples.size)
                 LearningBar("Jurang bukti",samples.count{it.gap},samples.size)
@@ -101,6 +106,7 @@ import my.aksara.nativeapp.core.design.*
                 LearningBar("Semakan model dilaporkan",samples.count{it.reviewed},samples.size)
                 LearningBar("Konteks sejarah terakhir (aksara)",samples.last().contextChars,28000)
             }
+            LearningBar("Kuota refleksi hari ini",m.dailyReviews,12)
             if(m.skillChecks>0) LearningBar("Ujian kontrak lulus",m.skillPasses,m.skillChecks)
             AksaraText("Metrik setempat; maksimum 96 sampel. Bukan ketepatan model.",size=10f,color=muted)
         }

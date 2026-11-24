@@ -6,13 +6,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Android-to-Web Brain request contract. Web Netlify remains authoritative for:
- * Context Manager, Intelligence/Thinking, Multi-AI routing, tools, research,
- * knowledge, evidence grading, hallucination checks, and provider recovery.
- *
- * This class does not provide model instructions, model selection, tool declarations
- * or a competing local reasoning engine. ContextPolicy only chooses a bounded
- * transport window because the existing backend accepts at most 24 history rows.
+ * Bounded Android request serialization for both legacy and dedicated native routes.
+ * The native route preserves local context selection and applies NativeRequestPolicy.
+ * No arbitrary client-supplied system instructions or credentials.
  */
 internal object WebBrainBridge {
     private fun safeHistory(rows: List<Message>): JSONArray = JSONArray().apply {
@@ -42,7 +38,7 @@ internal object WebBrainBridge {
         learningLedger: my.aksara.nativeapp.core.storage.LearningLedger? = null,
         semanticTopics:List<String> = emptyList()
     ): JSONObject {
-        val recent = ContextPolicy.selectHistory(completed, question)
+        val recent = ContextPolicy.selectHistory(completed, question,NativeMemoryIntegrity.memoryBudget(question,completed.size))
         val notes = if (memoryEnabled) ContextPolicy.selectMemory(memoryNotes, question, learningLedger, semanticTopics) else ""
         val result = JSONObject()
             // Preserve the on-screen user turn; opt-in writing stages affect only inference.

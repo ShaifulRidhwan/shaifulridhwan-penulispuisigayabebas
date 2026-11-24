@@ -24,6 +24,7 @@ object BackendRoutes {
     const val STUDIO_IMAGE = "/.netlify/functions/studio-image"
     const val STUDIO_ENHANCE = "/.netlify/functions/studio-enhance"
     val configuredOrigin: String get() = BuildConfig.API_ORIGIN
+    val nativeGatewayOrigin: String get() = BuildConfig.NATIVE_API_ORIGIN
 }
 object BackendNetworkErrors {
     fun transportFailed(error: Throwable): Boolean {

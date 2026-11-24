@@ -1,0 +1,19 @@
+package my.aksara.nativeapp.feature.chat
+import my.aksara.nativeapp.core.network.NativeCognitivePlan
+import org.json.JSONArray
+import org.junit.Assert.*
+import org.junit.Test
+class NativeV5ContractTest{
+ @Test fun latestMemoryWins(){
+  val n="[Pengetahuan pengguna] projek => lama\n[Pengetahuan pengguna] projek => baharu"
+  assertFalse(NativeMemoryIntegrity.consolidate(n).contains("lama"))
+  assertTrue(ContextPolicy.selectMemory(n,"projek").contains("baharu"))
+ }
+ @Test fun plannerKeepsContinuityAndPrivateSearchBoundary(){
+  assertEquals("continuity",NativeCognitivePlan.plan("sambung tadi",JSONArray().put("turn"),"low").reasoning)
+  assertEquals("repair",NativeCognitivePlan.plan("maksud aku lain",null,"low").reasoning)
+  assertNull(NativeCognitivePlan.plan("cari sumber awam: kata laluan",null,"low").publicQuery)
+  assertEquals("sejarah komputer",NativeCognitivePlan.plan("cari sumber awam: sejarah komputer",null,"low").publicQuery)
+  assertEquals(1000,NativeCognitivePlan.plan("jawapan ringkas",null,"high").budget)
+ }
+}

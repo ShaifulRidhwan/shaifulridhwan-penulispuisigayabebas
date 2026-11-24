@@ -300,6 +300,29 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     mutable.update { it.copy(responsePhase = "context") }
                 // Local, explicitly requested learning. Do not learn from untrusted documents,
                 // assistant-generated text or a partial response; persist before acknowledging.
+                if(question.trim().startsWith("pindah kemahiran:",true)&&effective==null&&documentText.isBlank()){
+                    val transfer=NativeLearningQuality.transfer(question.trim(),savedContext)
+                    val reply=when{
+                        !savedContext.memoryEnabled->"Memori OFF."
+                        !BuildConfig.NATIVE_CORE_ENABLED->"Native Gateway belum aktif."
+                        transfer==null->"Format: pindah kemahiran: topik aktif => topik sasaran. Kemahiran sensitif atau kuarantin tidak layak."
+                        !AksaraContinuousLearning.canReview(savedContext)||!NativeResourceGovernor.allowExtraWork(getApplication<Application>())->"Kuota refleksi atau sumber peranti belum mengizinkan."
+                        else->try{
+                            val old=savedContext
+                            val attempted=AksaraContinuousLearning.attempted(old)
+                            savedContext=attempted
+                            try{persistContext()}catch(e:Exception){savedContext=old;throw e}
+                            val result=withTimeout(12_000L){api.post(BackendRoutes.CHAT,NativeLearningQuality.transferPayload(transfer))}
+                            val draft=AksaraReflection.parseProposal(result.optString("reply"))?.takeIf{it.substringBefore(" => ").equals(transfer.target,true)}
+                            val updated=if(draft==null)attempted else AksaraReflection.record(attempted,AksaraReflection.Audit("Cadangan pemindahan kemahiran",draft))
+                            savedContext=updated
+                            try{persistContext();mutable.update{it.copy(learning=AksaraContinuousLearning.snapshot(savedContext))}}catch(e:Exception){savedContext=attempted;throw e}
+                            if(updated.adaptiveDrafts!=old.adaptiveDrafts)"Draf pemindahan disimpan untuk semakan. Taip draf kemahiran, uji draf: nombor, kemudian lulus kemahiran: nombor." else "Tiada draf baharu yang memenuhi penapis."
+                        }catch(e:TimeoutCancellationException){"Pemindahan tamat masa."}catch(e:CancellationException){throw e}catch(_:Exception){"Pemindahan tidak berjaya; kemahiran asal dikekalkan."}
+                    }
+                    mutable.update{value->value.copy(messages=value.messages.map{if(it.id==assistant.id)it.copy(text=reply,incomplete=false,provider="aksara_local",model="native-skill-transfer")else it},responsePhase="finalizing")}
+                    return@launch
+                }
                 if(question.trim().equals("ulang pengalaman terakhir",true)&&effective==null&&documentText.isBlank()){
                     val priorAnswer=previous.lastOrNull{it.role=="assistant"&&!it.incomplete&&it.text.isNotBlank()}
                     val priorQuestion=priorAnswer?.let{answer->previous.takeWhile{it.id!=answer.id}.lastOrNull{it.role=="user"}}

@@ -78,11 +78,13 @@ private fun retryAfter(response: Response, payload: JSONObject): String? =
 
 class ChatApi(val origin: String, private val client: OkHttpClient = OkHttpClient.Builder()
     .connectTimeout(20, TimeUnit.SECONDS).readTimeout(165, TimeUnit.SECONDS).callTimeout(170, TimeUnit.SECONDS).build(),
-    private val nativeCore:Boolean = my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED) {
+    private val nativeCore:Boolean = my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED && origin == BackendRoutes.PRODUCTION,
+    private val nativeOrigin:String = if(origin == BackendRoutes.PRODUCTION) my.aksara.nativeapp.BuildConfig.NATIVE_API_ORIGIN else origin) {
+    private fun targetOrigin(path:String):String = if(nativeCore && BackendRoutes.resolve(path,true) in setOf(BackendRoutes.NATIVE_CHAT,BackendRoutes.NATIVE_STREAM)) nativeOrigin else origin
     private fun request(path: String, payload: JSONObject):Request {
         val resolved=BackendRoutes.resolve(path,nativeCore)
         val body=if(nativeCore && (resolved==BackendRoutes.NATIVE_CHAT || resolved==BackendRoutes.NATIVE_STREAM)) NativeRequestPolicy.prepare(payload) else payload
-        return Request.Builder().url(origin + resolved)
+        return Request.Builder().url(targetOrigin(path) + resolved)
             .header("Origin", origin).header("Accept", "application/x-ndjson, application/json")
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
     }
@@ -94,7 +96,7 @@ class ChatApi(val origin: String, private val client: OkHttpClient = OkHttpClien
         val call=client.newCall(request(path,payload))
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object:Callback {
-            override fun onFailure(call:Call,e:IOException){if(continuation.isActive)continuation.resumeWith(Result.failure(BackendNetworkErrors.translate(e,origin)))}
+            override fun onFailure(call:Call,e:IOException){if(continuation.isActive)continuation.resumeWith(Result.failure(BackendNetworkErrors.translate(e,targetOrigin(path))))}
             override fun onResponse(call:Call,response:Response){
                 val result=runCatching {response.use { res ->
                     val data=try{JSONObject(res.body?.string().orEmpty())}catch(_:Exception){JSONObject()}
@@ -111,7 +113,7 @@ class ChatApi(val origin: String, private val client: OkHttpClient = OkHttpClien
         // with publishing its reference. The worker belongs to this flow's scope.
         val call = client.newCall(request(BackendRoutes.STREAM, payload))
         val work = launchSafely(
-            onError = { close(BackendNetworkErrors.translate(it,origin)) },
+            onError = { close(BackendNetworkErrors.translate(it,targetOrigin(BackendRoutes.STREAM))) },
             block = {
                 val response = call.execute()
                 response.use { res ->

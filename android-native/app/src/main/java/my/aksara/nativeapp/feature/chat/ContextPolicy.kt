@@ -60,13 +60,13 @@ object ContextPolicy {
                 .firstOrNull { rows[it].role=="user" && url.containsMatchIn(rows[it].text) }
             if(index!=null) include(index)
         }
-        val query=tokens(question)
+        val query=conceptTokens(question)
         val ordinal=requestedOrdinal(question)
         val followUp=Regex("^(lagi|teruskan|sambung|yang tadi|yang tu|itu|dia|kenapa|bukan tu|pastu|lepas tu|jadi|macam mana|okay|ya)\\b",RegexOption.IGNORE_CASE)
             .containsMatchIn(question.trim())
         val candidates=(0 until recentStart).mapNotNull { i ->
             val row=rows[i]
-            val overlap=tokens(row.text).count { it in query }
+            val overlap=conceptTokens(row.text).count { it in query }
             val correctionHit=row.role=="user"&&correction.containsMatchIn(row.text)
             val ordinalHit=ordinalMention(row.text,ordinal)
             if(overlap==0&&!correctionHit&&!ordinalHit)null else
@@ -112,7 +112,7 @@ object ContextPolicy {
     }
     fun selectMemory(notes:String,question:String,ledger:my.aksara.nativeapp.core.storage.LearningLedger?=null,semanticTopics:List<String> = emptyList()):String {
         val target=conceptTokens(question)
-        val lines=notes.trim().take(8000).lines().map{it.trim()}.filter{it.isNotEmpty()}
+        val lines=NativeMemoryIntegrity.consolidate(notes).trim().take(8000).lines().map{it.trim()}.filter{it.isNotEmpty()&&NativeMemoryIntegrity.eligibleNote(it)}
         val active=ledger?.skills?.associateBy{it.topic.trim().lowercase(Locale.ROOT)}.orEmpty()
         val ranked=lines.filter{it.startsWith(skillMarker)}.mapNotNull{line->
             val topic=line.removePrefix(skillMarker).substringBefore(" => ").trim()

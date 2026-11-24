@@ -51,11 +51,10 @@ private fun voiceStyleInstruction(style:String):String=when(style){
     val startPtt=remember(context) {preferences.getBoolean("push_to_talk",false)}
     // A Gemini Live system instruction is fixed for the socket lifetime.
     // Reconnect cleanly after a style / Thinking Mode change.
-    // Generated from the same authoritative Brain + Identity + Voice Core used by Bilik Antara web.
-    // Do not maintain a second divergent identity prompt in Android.
+    // Native builds load dedicated checked-in Voice assets; legacy builds retain the Web parity assets.
     val webMode=if(mode=="gelap")"gelap" else "cahaya"
     val identity=remember(context,webMode){
-        context.assets.open("voice-web-brain-"+webMode+".txt").bufferedReader().use{it.readText()}
+        context.assets.open((if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED)"voice-native-brain-" else "voice-web-brain-")+webMode+".txt").bufferedReader().use{it.readText()}
     }
     // Exactly the current chat's completed turns, not the user's entire encrypted archive.
     val conversation=remember {
