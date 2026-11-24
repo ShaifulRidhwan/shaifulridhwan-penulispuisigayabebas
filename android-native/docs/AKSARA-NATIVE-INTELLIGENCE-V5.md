@@ -13,3 +13,5 @@ Based on PR336 native-enabled 8c5b8ba. V4 remains independently buildable. V5 is
 - Task Engine excluded; Novel/Library/Alpine unchanged.
 
 Remaining: full held-out model quality validation, genuine claim/source entailment, factual temporal revision, expanded cross-provider arbitration, richer telemetry, complete curriculum/skill transfer and full device QA. These must not be claimed complete.
+
+Second increment: explicit `masa fakta` displays last owner revision metadata and deletes it when the owner forgets the fact; values are not duplicated. `pindah kemahiran: asal => sasaran` requests a bounded Gemini procedural adaptation, validates the target and quarantines the output for explicit approval. P90 latency uses actual samples. Model-based transfer is not automatically activated or objectively graded. Remaining: model quality validation on held-out tasks, real factual entailment, independent multi-provider arbitration and physical QA.

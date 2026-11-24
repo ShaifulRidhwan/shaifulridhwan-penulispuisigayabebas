@@ -30,7 +30,8 @@ internal object AksaraContinuousLearning {
                     uses=0,positive=0,negative=0,updatedAt=now,previous=(prior.previous+prior.lesson).takeLast(3),origin=origin)}
             }
         }
-        var l=s.learning.copy(skills=skills,evolutions=s.learning.evolutions+changes)
+        val factKeys=NativeMemoryIntegrity.factKeys(s.memoryNotes)
+        var l=s.learning.copy(skills=skills,evolutions=s.learning.evolutions+changes,factStamps=s.learning.factStamps.filter{key(it.topic) in factKeys})
         if(created>0)l=event(l,"skill-created: $created · $origin")
         if(changes>0)l=event(l,"skill-evolved: $changes · $origin")
         if(skills.size<old.size)l=event(l,"skill-removed: "+(old.size-skills.size))
@@ -86,6 +87,12 @@ internal object AksaraContinuousLearning {
             val rows=state.learning.skills.filter{!it.retired}.sortedWith(compareByDescending<SkillRecord>{it.negative>it.positive}.thenBy{it.uses}.thenBy{it.updatedAt}).take(8)
             return AksaraReflection.Command(if(rows.isEmpty())"Belum ada kemahiran untuk kurikulum." else rows.mapIndexed{i,s->"${i+1}. "+s.topic+" · "+when{ s.negative>s.positive->"semak pembetulan";s.uses==0->"uji kontrak awal";s.positive==0->"dapatkan maklum balas";else->"nilai pemindahan kemahiran"}}.joinToString("\n")+"\nSusunan berdasarkan penggunaan dan maklum balas, bukan kebolehan model yang disahkan.")
         }
+        if(name=="masa fakta"){
+            if(!state.memoryEnabled)return AksaraReflection.Command("Memori OFF.")
+            val rows=state.learning.factStamps.sortedByDescending{it.at}.take(12)
+            val formatter=java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.ROOT).apply{timeZone=java.util.TimeZone.getTimeZone("Asia/Kuala_Lumpur")}
+            return AksaraReflection.Command(if(rows.isEmpty())"Belum ada cap masa fakta eksplisit." else rows.joinToString("\n"){it.topic+" · revisi "+it.revision+" · "+formatter.format(java.util.Date(it.at))}+"\nMasa kemas kini pengguna, bukan tarikh fakta itu benar.")
+        }
         if(name=="graf bukti"){
             if(!state.memoryEnabled)return AksaraReflection.Command("Memori OFF.")
             val rows=state.learning.evidenceLinks.groupBy{it.batch}.values.toList().takeLast(6)
@@ -118,11 +125,14 @@ internal object AksaraContinuousLearning {
             if(topic.length !in 2..80||topic.any{it.isISOControl()})return AksaraReflection.Command("Topik tidak sah.")
             val lines=s.memoryNotes.lines().filterNot{it.startsWith(factMarker)&&key(it.removePrefix(factMarker).substringBefore(" => "))==key(topic)}
             val next=if(mode=="lupakan fakta:")lines.joinToString("\n") else{
-                if(value.length !in 3..300||value.any{it.isISOControl()}||value.contains("=>"))return AksaraReflection.Command("Format: ingat fakta: topik => maklumat. Jangan simpan rahsia.")
+                if(value.length !in 3..300||value.any{it.isISOControl()}||value.contains("=>")||!NativeMemoryIntegrity.eligibleNote("$topic $value")||NativeSemanticRetrieval.isPrivate("$topic $value"))return AksaraReflection.Command("Format: ingat fakta: topik => maklumat. Jangan simpan rahsia.")
                 (lines.filter{it.isNotBlank()}+("$factMarker$topic => $value")).joinToString("\n")
             }
             if(next.length>8000)return AksaraReflection.Command("Memori penuh.")
-            return AksaraReflection.Command(if(mode=="lupakan fakta:")"Fakta pengguna dibuang." else "Fakta pengguna disimpan, bukan bukti disahkan.",s.copy(memoryNotes=next,learning=event(l,"user-knowledge-updated")))
+            val previous=l.factStamps.firstOrNull{key(it.topic)==key(topic)}
+            val stamps=l.factStamps.filterNot{key(it.topic)==key(topic)}
+            val updated=if(mode=="lupakan fakta:")stamps else (stamps+FactStamp(topic,(previous?.revision?:0)+1,System.currentTimeMillis())).takeLast(40)
+            return AksaraReflection.Command(if(mode=="lupakan fakta:")"Fakta pengguna dan cap masa dibuang." else "Fakta pengguna disimpan sebagai revisi terbaru, bukan bukti disahkan.",s.copy(memoryNotes=next,learning=event(l.copy(factStamps=updated),"user-knowledge-updated")))
         }
         if(name=="peta pengetahuan"){
             val topics=(l.skills.map{it.topic}+s.memoryNotes.lines().filter{it.startsWith(factMarker)}.map{it.removePrefix(factMarker).substringBefore(" => ")}).distinct().take(40)

@@ -15,6 +15,7 @@ internal object NativeMemoryIntegrity{
         val seen=mutableSetOf<String>()
         return notes.take(8000).lines().asReversed().filter{line->val k=key(line.trim());k==null||seen.add(k)}.asReversed().joinToString("\n")
     }
+    fun factKeys(notes:String):Set<String> = consolidate(notes).lines().filter{it.startsWith("[Pengetahuan pengguna] ")}.map{it.removePrefix("[Pengetahuan pengguna] ").substringBefore(" => ").trim().lowercase(Locale.ROOT)}.toSet()
     fun eligibleNote(line:String)=!injection.containsMatchIn(line)&&!line.any{it.isISOControl()}
     fun memoryBudget(question:String,historySize:Int):Int=when{
         historySize<8->28_000
