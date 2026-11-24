@@ -45,7 +45,9 @@ function select(providers,{task="general",thinking="low",prefer="",last="",image
   // Penalize demonstrated failures, never mistake successful HTTP responses
   // for correctness, and avoid trusting fewer than three observations.
   if(total>=3)n+=12*(m.success/total)-22*(m.failure/total);
-  if(!heavy&&m.avgMs)n-=Math.min(8,m.avgMs/3000);
+  if(!heavy&&m.avgMs&&m.success>=3)n-=Math.min(8,m.avgMs/3000);
+  // Fresh measured reliability is stronger for research than a prior preferred provider.
+  if(task==="research"&&total>=5)n-=Math.min(12,12*m.failure/total);
   return n;
  };
  return [...list].sort((a,b)=>score(b)-score(a));
