@@ -175,6 +175,12 @@ internal fun AksaraExplorerInitial() {
             "Eksport berjaya."
         }
     }
+    val treeImport=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()){uri->
+        if(uri!=null){val folder=parts;perform{WorkspaceArchives.importTree(context,root,folder,uri)}}
+    }
+    val treeExport=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()){uri->
+        if(uri!=null){val folder=parts;perform{WorkspaceArchives.exportTree(context,root,folder,uri)}}
+    }
     LaunchedEffect(root, parts, revision) {
         entries = emptyList()
         notice = "Membaca workspace…"
@@ -200,6 +206,10 @@ internal fun AksaraExplorerInitial() {
         BasicTextField(search,{search=it.take(100)},Modifier.fillMaxWidth().padding(10.dp),textStyle=AksaraTypography.style(12f,17f),cursorBrush=SolidColor(AksaraColors.gold))
     }
     AksaraButton("Import dari Android",{importer.launch(arrayOf("*/*"))},Modifier.fillMaxWidth(),height=35.dp,enabled=!busy)
+    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+        AksaraButton("Import folder",{treeImport.launch(null)},Modifier.weight(1f),height=35.dp,enabled=!busy)
+        AksaraButton("Eksport folder",{treeExport.launch(null)},Modifier.weight(1f),height=35.dp,enabled=!busy)
+    }
     AksaraText(notice,size=10f,color=AksaraColors.muted)
     entries.filter { it.name.contains(search,ignoreCase=true) }.forEach { entry ->
         AksaraButton((if(entry.directory)"▸ " else if(selected==entry.name)"✓ " else "")+entry.name+
@@ -215,6 +225,7 @@ internal fun AksaraExplorerInitial() {
     AksaraButton("Folder baharu",{val folder=parts;val n=name;perform{
         Files.createDirectory(WorkspaceOperations.child(root,folder,n).toPath());"Folder dicipta."
     }},Modifier.fillMaxWidth(),height=35.dp,enabled=!busy&&name.isNotBlank())
+    AksaraButton("ZIP folder semasa",{val folder=parts;val n=name;perform{WorkspaceArchives.zipCurrent(context,root,folder,n)}},Modifier.fillMaxWidth(),height=35.dp,enabled=!busy&&name.endsWith(".zip",true))
     if(selected.isNotBlank()){
         AksaraText("Fail: "+selected,size=11f,color=AksaraColors.gold)
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
@@ -234,6 +245,7 @@ internal fun AksaraExplorerInitial() {
                 Files.newInputStream(WorkspaceOperations.regular(root,folder,old).toPath(),NOFOLLOW_LINKS).use {WorkspaceOperations.importFile(root,folder,n,it)};"Salinan dicipta."
             }},Modifier.weight(1f),height=35.dp,enabled=!busy&&name!=selected&&name.isNotBlank())
         }
+        if(selected.endsWith(".zip",true))AksaraButton("Ekstrak ZIP",{val folder=parts;val n=selected;perform{WorkspaceArchives.unzip(context,root,folder,n)}},Modifier.fillMaxWidth(),height=35.dp,enabled=!busy)
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
             AksaraButton("Eksport",{exportFile=parts to selected;exporter.launch(selected)},Modifier.weight(1f),height=35.dp,enabled=!busy)
             AksaraButton(if(confirmDelete)"Sahkan padam" else "Padam",{
