@@ -69,7 +69,7 @@ object ContextPolicy {
             val overlap=tokens(row.text).count { it in query }
             val correctionHit=row.role=="user"&&correction.containsMatchIn(row.text)
             val ordinalHit=ordinalMention(row.text,ordinal)
-            if(overlap==0&&(!correctionHit||!followUp)&&!ordinalHit)null else
+            if(overlap==0&&!correctionHit&&!ordinalHit)null else
                 i to (overlap*6+(if(ordinalHit)19 else 0)+
                     (if(correctionHit)if(followUp)12 else 5 else 0)+i.toDouble()/rows.size)
         }.sortedWith(compareByDescending<Pair<Int,Double>> { it.second }.thenByDescending { it.first })
