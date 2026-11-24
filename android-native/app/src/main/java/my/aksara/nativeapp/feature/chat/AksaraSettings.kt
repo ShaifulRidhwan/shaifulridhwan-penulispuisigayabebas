@@ -202,7 +202,7 @@ internal fun AksaraSettings(
                                     },Modifier.fillMaxWidth(),height=38.dp,size=11f)
                                     Spacer(Modifier.height(8.dp))
                                     SettingsFact("Memori peribadi",if(state.memoryEnabled)"Aktif" else "OFF")
-                                    AksaraText("Adaptive Learning · ON untuk pemasangan baharu. Refleksi menilai respons dan mencipta draf kemahiran bagi tugasan sesuai. Semak: refleksi terakhir / draf kemahiran. Luluskan: lulus kemahiran: nombor. Padam draf: buang draf: nombor. Memori boleh dimatikan.",size=10f,line=15f,color=AksaraColors.muted)
+                                    AksaraText("Adaptive Learning · ON untuk pemasangan baharu. Refleksi menilai respons dan mencipta draf kemahiran bagi tugasan sesuai. Semak: refleksi terakhir / draf kemahiran. Luluskan: lulus kemahiran: nombor. Padam draf: buang draf: nombor. Analitik, maklum balas dan undur versi tersedia melalui Chat; lihat Intelligence Laboratory. Memori boleh dimatikan.",size=10f,line=15f,color=AksaraColors.muted)
                                     SettingsFact("Storan sesi","Android Keystore · AES-GCM")
                                     Spacer(Modifier.height(8.dp))
                                     AksaraGlassSurface(Modifier.fillMaxWidth().height(110.dp),radius=13.dp) {

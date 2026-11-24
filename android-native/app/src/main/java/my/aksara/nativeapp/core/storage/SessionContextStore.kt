@@ -25,7 +25,8 @@ data class SavedConversationContext(
     val memoryNotes:String="",
     val thoughtLedger:List<ThoughtEntry> = emptyList(),
     val adaptiveDrafts:List<String> = emptyList(),
-    val lastReflection:String = ""
+    val lastReflection:String = "",
+    val learning:LearningLedger = LearningLedger()
 )
 class SessionContextStore(context:Context) {
     private val file=AtomicFile(File(context.noBackupFilesDir,"context-v1.enc"))
@@ -56,6 +57,7 @@ class SessionContextStore(context:Context) {
                 (0 until minOf(rows.length(),12)).mapNotNull { i -> (rows.opt(i) as? String)?.take(600) }
             },
             lastReflection=obj.optString("lastReflection").take(400),
+            learning=LearningLedger.decode(obj.optJSONObject("learning")),
             thoughtLedger=(obj.optJSONArray("thoughtLedger") ?: JSONArray()).let { rows ->
                 (0 until rows.length()).mapNotNull { i -> rows.optJSONObject(i)?.let { row ->
                     (row.opt("idea") as? String)?.trim()?.take(170)?.takeIf { it.isNotBlank() }
@@ -72,6 +74,7 @@ class SessionContextStore(context:Context) {
             .put("memoryNotes",data.memoryNotes.take(8000))
             .put("adaptiveDrafts",JSONArray().apply { data.adaptiveDrafts.takeLast(12).forEach { put(it.take(600)) } })
             .put("lastReflection",data.lastReflection.take(400))
+            .put("learning",data.learning.encode())
             .put("thoughtLedger",JSONArray().apply { data.thoughtLedger.takeLast(12).forEach {
                 put(JSONObject().put("idea",it.idea.take(170)).put("status",it.status.take(35)))
             } })

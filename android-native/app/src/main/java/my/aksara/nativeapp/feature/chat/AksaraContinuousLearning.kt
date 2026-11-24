@@ -1,0 +1,98 @@
+package my.aksara.nativeapp.feature.chat
+
+import my.aksara.nativeapp.core.storage.*
+import java.util.Locale
+
+/** Learning records describe observed events, never invented accuracy.
+ * Drafts remain quarantined; approval and feedback are explicit local commands. */
+internal object AksaraContinuousLearning {
+    private const val marker="[Kemahiran Aksara] "
+    private const val staleMs=90L*24*60*60*1000
+    private fun key(s:String)=s.trim().lowercase(Locale.ROOT)
+    private fun notesSkills(notes:String):List<Pair<String,String>> = notes.lineSequence()
+        .filter{it.startsWith(marker)}.map{it.removePrefix(marker)}
+        .mapNotNull{val t=it.substringBefore(" => ").trim();val l=it.substringAfter(" => ","").trim()
+            if(t.length in 2..80&&l.length in 3..500)t to l else null}
+        .distinctBy{key(it.first)}.take(40).toList()
+    private fun event(l:LearningLedger,kind:String):LearningLedger =
+        l.copy(events=(l.events+kind.take(180)).takeLast(60))
+    fun sync(s:SavedConversationContext,origin:String="owner",now:Long=System.currentTimeMillis()):SavedConversationContext{
+        if(!s.memoryEnabled)return s
+        var changes=0
+        var created=0
+        val old=s.learning.skills.associateBy{key(it.topic)}
+        val skills=notesSkills(s.memoryNotes).map{(topic,lesson)->
+            val prior=old[key(topic)]
+            when{
+                prior==null->{created++;SkillRecord(topic,lesson,updatedAt=now,origin=origin)}
+                prior.lesson==lesson->prior
+                else->{changes++;prior.copy(topic=topic,lesson=lesson,revision=prior.revision+1,
+                    uses=0,positive=0,negative=0,updatedAt=now,previous=(prior.previous+prior.lesson).takeLast(3),origin=origin)}
+            }
+        }
+        var l=s.learning.copy(skills=skills,evolutions=s.learning.evolutions+changes)
+        if(created>0)l=event(l,"skill-created: $created · $origin")
+        if(changes>0)l=event(l,"skill-evolved: $changes · $origin")
+        if(skills.size<old.size)l=event(l,"skill-removed: "+(old.size-skills.size))
+        return s.copy(learning=l)
+    }
+    fun snapshot(s:SavedConversationContext,now:Long=System.currentTimeMillis()):LearningSnapshot{
+        if(!s.memoryEnabled)return LearningSnapshot()
+        val l=s.learning
+        return LearningSnapshot(l.skills.size,s.adaptiveDrafts.size,l.reviews,l.failures,l.attempts,l.proposals,
+            l.evolutions,l.rollbacks,l.skills.sumOf{it.uses},l.skills.sumOf{it.positive},l.skills.sumOf{it.negative},
+            l.skills.count{it.updatedAt>0&&now-it.updatedAt>staleMs},s.memoryNotes.length,l.events.takeLast(8).reversed(),
+            l.skills.map{SkillMetric(it.topic,it.revision,it.uses,it.positive,it.negative,it.updatedAt>0&&now-it.updatedAt>staleMs)})
+    }
+    fun canReview(s:SavedConversationContext,now:Long=System.currentTimeMillis()):Boolean =
+        s.memoryEnabled && (s.learning.lastAttemptAt==0L||now-s.learning.lastAttemptAt>=60_000L)
+    fun attempted(s:SavedConversationContext,now:Long=System.currentTimeMillis()):SavedConversationContext =
+        if(!s.memoryEnabled)s else s.copy(learning=event(s.learning.copy(attempts=s.learning.attempts+1,lastAttemptAt=now),"model-review-attempt"))
+    fun reviewed(s:SavedConversationContext,usedNotes:String,proposal:Boolean,hasIssue:Boolean):SavedConversationContext{
+        if(!s.memoryEnabled)return s
+        val used=notesSkills(usedNotes).associate{key(it.first) to it.second}
+        val l=s.learning
+        return s.copy(learning=event(l.copy(reviews=l.reviews+1,proposals=l.proposals+if(proposal)1 else 0,
+            skills=l.skills.map{if(used[key(it.topic)]==it.lesson)it.copy(uses=it.uses+1) else it}),
+            if(hasIssue)"reflection: evidence gap" else "reflection: response complete"))
+    }
+    fun failed(s:SavedConversationContext,kind:String):SavedConversationContext =
+        if(!s.memoryEnabled)s else s.copy(learning=event(s.learning.copy(failures=s.learning.failures+1),"request-failed: $kind"))
+    fun command(q:String,state:SavedConversationContext):AksaraReflection.Command?{
+        val text=q.trim()
+        val name=key(text)
+        val modes=listOf("maklum balas baik:","maklum balas buruk:","undur kemahiran:")
+        val mode=modes.firstOrNull{name.startsWith(it)}
+        if(mode==null&&name !in setOf("analitik pembelajaran","replay pengalaman","konsolidasi memori"))return null
+        if(!state.memoryEnabled)return AksaraReflection.Command("Memori dimatikan.")
+        val s=sync(state)
+        val l=s.learning
+        if(name=="analitik pembelajaran")return AksaraReflection.Command("Refleksi: ${l.reviews}; cubaan model: ${l.attempts}; draf dijana: ${l.proposals}; kegagalan: ${l.failures}; versi baharu: ${l.evolutions}. Ini ukuran aktiviti, bukan skor IQ.")
+        if(name=="replay pengalaman")return AksaraReflection.Command(l.events.takeLast(20).joinToString("\n").ifBlank{"Belum ada rekod pengalaman."})
+        if(name=="konsolidasi memori"){
+            val seen=mutableSetOf<String>()
+            val notes=s.memoryNotes.lines().filter{line->!line.startsWith(marker)||seen.add(key(line.removePrefix(marker).substringBefore(" => ")))}
+                .joinToString("\n")
+            return AksaraReflection.Command("Entri kemahiran bertindih dikonsolidasikan mengikut topik; nota lain dikekalkan.",sync(s.copy(memoryNotes=notes)))
+        }
+        val topic=text.substringAfter(':').trim()
+        val skill=l.skills.firstOrNull{key(it.topic)==key(topic)}?:return AksaraReflection.Command("Topik kemahiran tidak ditemui.")
+        if(mode=="undur kemahiran:"){
+            val previous=skill.previous.lastOrNull()?:return AksaraReflection.Command("Tiada versi lama.")
+            val notes=AksaraAdaptiveLearning.command("belajar: ${skill.topic} => $previous",true,s.memoryNotes)?.notes
+                ?:return AksaraReflection.Command("Gagal mengundur kemahiran.")
+            val next=sync(s.copy(memoryNotes=notes),"rollback")
+            val nextLedger=next.learning.copy(rollbacks=l.rollbacks+1)
+            return AksaraReflection.Command("Versi lama dipulihkan sebagai revisi baharu.",next.copy(learning=event(nextLedger,"skill-rollback")))
+        }
+        val good=mode=="maklum balas baik:"
+        val next=l.skills.map{if(key(it.topic)==key(topic))it.copy(positive=it.positive+if(good)1 else 0,negative=it.negative+if(good)0 else 1)else it}
+        return AksaraReflection.Command("Maklum balas direkodkan untuk versi semasa.",s.copy(learning=event(l.copy(skills=next),if(good)"feedback-positive" else "feedback-negative")))
+    }
+}
+data class SkillMetric(val topic:String,val revision:Int,val uses:Int,val positive:Int,val negative:Int,val stale:Boolean)
+data class LearningSnapshot(
+    val skills:Int=0,val drafts:Int=0,val reviews:Int=0,val failures:Int=0,val attempts:Int=0,val proposals:Int=0,
+    val evolutions:Int=0,val rollbacks:Int=0,val uses:Int=0,val positive:Int=0,val negative:Int=0,
+    val stale:Int=0,val memoryChars:Int=0,val events:List<String> = emptyList(),val detail:List<SkillMetric> = emptyList()
+)

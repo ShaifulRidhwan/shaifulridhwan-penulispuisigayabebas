@@ -24,6 +24,7 @@ import java.util.UUID
 data class ChatState(val messages: List<Message> = emptyList(), val archive: List<Message> = emptyList(), val busy: Boolean = false,
     val error: String? = null, val providers: List<Pair<String, String>> = emptyList(), val providerDetails: Map<String, String> = emptyMap(), val providerHealth: ProviderHealthSnapshot? = null, val sessionStarts: List<String> = emptyList(), val mode: String = "cahaya", val loaded: Boolean = false, val nextJourney: String? = null,
     val memoryEnabled: Boolean = false, val memoryNotes: String = "", val summaryStatus: String = "not_requested",
+    val learning:LearningSnapshot=LearningSnapshot(),
     val resumedFromHistory: Boolean = false,
     val lastProvider: String = "", val lastModel: String = "", val lastResearchStatus: String = "", val lastToolsUsed: List<String> = emptyList(),
     val lastEvidenceLevel: String = "not_checked", val lastReviewApplied: Boolean? = null,
@@ -69,9 +70,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val snapshot = withContext(Dispatchers.IO) { store.loadSnapshot() }
                 val archive = snapshot.messages
-                try { savedContext = withContext(Dispatchers.IO) { contextStore.load() } }
+                try { savedContext = AksaraContinuousLearning.sync(withContext(Dispatchers.IO) { contextStore.load() }) }
                 catch (_: Exception) {
                     contextReadable = false
+                    savedContext=SavedConversationContext(memoryEnabled=false)
                     mutable.update { it.copy(error = "Tetapan konteks tersulit tidak dapat dibaca. Fail asal dikekalkan.") }
                 }
                 val drafts=try { withContext(Dispatchers.IO) { pendingStore.load() } } catch(_:Exception) {
@@ -80,7 +82,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     emptyList()
                 }
                 mutable.update { it.copy(archive = archive, sessionStarts = snapshot.sessionStarts, loaded = true,
-                    memoryEnabled = savedContext.memoryEnabled, memoryNotes = savedContext.memoryNotes,
+                    memoryEnabled = savedContext.memoryEnabled && contextReadable, memoryNotes = if(contextReadable)savedContext.memoryNotes else "",
+                    learning=AksaraContinuousLearning.snapshot(savedContext),
                     pendingDrafts = drafts) }
             } catch (_: Exception) {
                 storageReadable = false
@@ -122,8 +125,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
         savedContext = savedContext.copy(memoryEnabled = enabled, memoryNotes = notes.take(8000),
             adaptiveDrafts=if(!enabled&&notes.isBlank())emptyList() else savedContext.adaptiveDrafts,
-            lastReflection=if(!enabled&&notes.isBlank())"" else savedContext.lastReflection)
-        mutable.update { it.copy(memoryEnabled = enabled, memoryNotes = savedContext.memoryNotes) }
+            lastReflection=if(!enabled&&notes.isBlank())"" else savedContext.lastReflection,
+            learning=if(!enabled&&notes.isBlank())LearningLedger() else savedContext.learning)
+        savedContext=AksaraContinuousLearning.sync(savedContext)
+        mutable.update { it.copy(memoryEnabled = enabled, memoryNotes = savedContext.memoryNotes,learning=AksaraContinuousLearning.snapshot(savedContext)) }
         viewModelScope.launch {
             try { persistContext() }
             catch (_: Exception) { mutable.update { it.copy(error = "Gagal menyimpan nota memori. Cuba lagi.") } }
@@ -295,14 +300,14 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     mutable.update { it.copy(responsePhase = "context") }
                 // Local, explicitly requested learning. Do not learn from untrusted documents,
                 // assistant-generated text or a partial response; persist before acknowledging.
-                val reviewCommand=if(effective==null&&documentText.isBlank()) AksaraReflection.command(question,savedContext) else null
+                val reviewCommand=if(effective==null&&documentText.isBlank()) (AksaraContinuousLearning.command(question,savedContext) ?: AksaraReflection.command(question,savedContext)) else null
                 if(reviewCommand!=null){
                     var reply=reviewCommand.reply
                     if(reviewCommand.updated!=null){
                         check(contextReadable) { "Memori tersulit asal belum dapat dibaca." }
                         val old=savedContext
-                        savedContext=reviewCommand.updated
-                        try { persistContext();mutable.update{it.copy(memoryNotes=savedContext.memoryNotes)} }
+                        savedContext=AksaraContinuousLearning.sync(reviewCommand.updated,"approved")
+                        try { persistContext();mutable.update{it.copy(memoryNotes=savedContext.memoryNotes,learning=AksaraContinuousLearning.snapshot(savedContext))} }
                         catch(e:Exception){savedContext=old;if(e is CancellationException)throw e;reply="Perubahan kemahiran gagal disimpan."}
                     }
                     mutable.update{value->value.copy(messages=value.messages.map{if(it.id==assistant.id)it.copy(text=reply,incomplete=false,provider="aksara_local",model="adaptive-reflection-v2")else it},lastProvider="aksara_local",lastModel="adaptive-reflection-v2",completedRequests=value.completedRequests+1,responsePhase="finalizing")}
@@ -315,10 +320,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     if(learning.notes!=null){
                         check(contextReadable) { "Memori tersulit asal belum dapat dibaca." }
                         val old=savedContext
-                        savedContext=savedContext.copy(memoryNotes=learning.notes)
+                        savedContext=AksaraContinuousLearning.sync(savedContext.copy(memoryNotes=learning.notes))
                         try {
                             persistContext()
-                            mutable.update{it.copy(memoryNotes=savedContext.memoryNotes)}
+                            mutable.update{it.copy(memoryNotes=savedContext.memoryNotes,learning=AksaraContinuousLearning.snapshot(savedContext))}
                         } catch(e:Exception){
                             savedContext=old
                             if(e is CancellationException)throw e
@@ -466,26 +471,35 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     // Review is separate from the answer: no replacement of a successful reply.
                     val audit=AksaraReflection.audit(question,finished)
                     var updated=AksaraReflection.record(savedContext,audit)
-                    if(AksaraReflection.eligible(question,finished)){
+                    var proposed=false
+                    if(AksaraReflection.eligible(question,finished)&&AksaraContinuousLearning.canReview(updated)){
+                        updated=AksaraContinuousLearning.attempted(updated)
                         mutable.update{it.copy(responsePhase="reflecting")}
                         try {
                             val proposal=withTimeoutOrNull(8_000L){
                                 val result=api.post(BackendRoutes.CHAT,AksaraReflection.payload(question,finished.reply))
                                 AksaraReflection.parseProposal(result.optString("reply"))
                             }
-                            if(proposal!=null)updated=AksaraReflection.record(updated,AksaraReflection.Audit(audit.summary+" · Draf model dijana",proposal))
+                            if(proposal!=null){
+                                val before=updated.adaptiveDrafts
+                                updated=AksaraReflection.record(updated,AksaraReflection.Audit(audit.summary+" · Draf model dijana",proposal))
+                                proposed=updated.adaptiveDrafts!=before
+                            }
                         }catch(e:CancellationException){throw e}catch(_:Exception){ /* Review failure never changes the original answer. */ }
                     }
                     if(savedContext.memoryEnabled && activeRequestId==requestId){
                         val old=savedContext
-                        savedContext=updated
-                        try{persistContext()}catch(e:CancellationException){savedContext=old;throw e}catch(_:Exception){savedContext=old}
+                        savedContext=AksaraContinuousLearning.reviewed(updated,payload.optString("memoryNotes"),proposed,audit.draft!=null)
+                        try{persistContext();mutable.update{it.copy(learning=AksaraContinuousLearning.snapshot(savedContext))}}catch(e:CancellationException){savedContext=old;throw e}catch(_:Exception){savedContext=old}
                     }
                 }
             } catch (e: CancellationException) {
                 mutable.update { it.copy(error = if(finishedAnswer(state.value.messages,assistant.id)) null else "Penjanaan dihentikan. Teks separa dikekalkan.") }
             } catch (e: Exception) {
-                mutable.update { it.copy(failedRequests=it.failedRequests+1) }
+                if(contextReadable && savedContext.memoryEnabled && effective==null && !finishedAnswer(state.value.messages,assistant.id)){
+                    savedContext=AksaraContinuousLearning.failed(savedContext,if(e is ApiFailure)"backend" else "transport-or-storage")
+                }
+                mutable.update { it.copy(failedRequests=it.failedRequests+1,learning=AksaraContinuousLearning.snapshot(savedContext)) }
                 val retry = (e as? ApiFailure)?.retryAfter?.toIntOrNull()
                 val message = (e.message ?: "Sambungan gagal. Cuba lagi.") +
                     if(retry != null && retry > 0) " Cuba semula selepas "+retry+" saat." else ""
@@ -582,7 +596,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * Delete one chosen conversation only after a successful encrypted disk write.
      * The active chat clears only when it belongs to the deleted conversation.
-     * OFF-by-default memory and all remaining conversations are left untouched.
+     * Persistent learning and all remaining conversations are left untouched.
      */
     suspend fun deleteSession(startId: String): Boolean = withContext(Dispatchers.Main.immediate) {
         if (!state.value.loaded || state.value.busy || !storageReadable || startId.isBlank()) {
@@ -693,7 +707,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         activeAttachment=null
                         mutable.update { current ->
                             clearAnswerDiagnostics(current.copy(messages=emptyList(),archive=emptyList(),
-                                sessionStarts=emptyList(),memoryEnabled=false,memoryNotes="",
+                                sessionStarts=emptyList(),memoryEnabled=false,memoryNotes="",learning=LearningSnapshot(),
                                 pendingDrafts=emptyList(),resumedFromHistory=false,
                                 summaryStatus="not_requested",nextJourney=null,error=null))
                         }

@@ -114,10 +114,12 @@ internal object AksaraTechRegistry {
     var group by rememberSaveable { mutableStateOf("") }
     var moduleId by rememberSaveable { mutableStateOf("") }
     var showPerformance by rememberSaveable { mutableStateOf(false) }
+    var laboratory by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val selected = AksaraTechRegistry.modules.firstOrNull { it.id == moduleId }
     BackHandler {
         when {
+            laboratory -> laboratory=false
             selected != null -> moduleId = ""
             group.isNotBlank() -> group = ""
             else -> onBack()
@@ -125,18 +127,21 @@ internal object AksaraTechRegistry {
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         AksaraButton("‹  " + when {
+            laboratory -> "Advanced Settings"
             selected != null -> selected.group
             group.isNotBlank() -> "Advanced Settings"
             else -> "Settings"
         }, {
             when {
-                selected != null -> moduleId = ""
+                laboratory -> laboratory=false
+            selected != null -> moduleId = ""
                 group.isNotBlank() -> group = ""
                 else -> onBack()
             }
         }, Modifier.fillMaxWidth(), height = 35.dp, size = 11f)
 
         when {
+            laboratory -> AksaraLearningLaboratory(state)
             selected != null -> {
                 AksaraText(selected.title, size=16f, weight=700, family=AksaraTypography.heading)
                 AksaraText(selected.subtitle, size=10.5f, color=AksaraColors.gold)
@@ -213,6 +218,7 @@ internal object AksaraTechRegistry {
                 AksaraText("Di Sebalik Aksara",size=11f,color=AksaraColors.gold)
                 AksaraText("Katalog komponen sebenar, bukan timbunan suis. Kehadiran kod tidak bermakna fungsi sudah diuji live.",
                     size=10.5f,line=16f,color=AksaraColors.muted)
+                AdvancedCard("brain","Intelligence Laboratory","Continuous Learning · runtime metrics"){laboratory=true}
                 AksaraTechRegistry.groups.forEach { (name,icon,detail) ->
                     AdvancedCard(icon,name,detail){group=name}
                 }
