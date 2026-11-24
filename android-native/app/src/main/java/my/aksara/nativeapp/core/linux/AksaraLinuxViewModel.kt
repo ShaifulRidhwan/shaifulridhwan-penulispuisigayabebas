@@ -31,9 +31,14 @@ import java.io.File
  * No root, su or automatic privileged commands are used.
  */
 internal object LinuxMonitorSnapshot {
-    private val mutable=kotlinx.coroutines.flow.MutableStateFlow<List<String>>(emptyList())
-    val sessions:kotlinx.coroutines.flow.StateFlow<List<String>> = mutable
-    fun publish(rows:List<String>){mutable.value=rows}
+    data class Session(val name:String,val pid:Int,val running:Boolean,val ended:Boolean,val exitCode:Int?)
+    private val mutable=kotlinx.coroutines.flow.MutableStateFlow<List<Session>>(emptyList())
+    val sessions:kotlinx.coroutines.flow.StateFlow<List<Session>> = mutable
+    private var owner=java.lang.ref.WeakReference<AksaraLinuxViewModel>(null)
+    fun attach(vm:AksaraLinuxViewModel){owner=java.lang.ref.WeakReference(vm)}
+    fun detach(vm:AksaraLinuxViewModel){if(owner.get()===vm){owner.clear();publish(emptyList())}}
+    fun publish(rows:List<Session>){mutable.value=rows}
+    fun stop(pid:Int):Boolean=owner.get()?.stopOwnedSession(pid)?:false
 }
 
 class AksaraLinuxViewModel(app: Application) : AndroidViewModel(app),
@@ -81,6 +86,7 @@ class AksaraLinuxViewModel(app: Application) : AndroidViewModel(app),
     private var nextSlotNumber = 1
 
     init {
+        LinuxMonitorSnapshot.attach(this)
         addSession()
         viewModelScope.launch {
             snapshotFlow { slots.map { slot -> slot.name+" · "+if(slot.ended)"Tamat (exit "+(slot.exitCode?.toString()?:"?")+")" else "PTY tersedia" } }
@@ -404,7 +410,7 @@ class AksaraLinuxViewModel(app: Application) : AndroidViewModel(app),
     override fun onCleared() {
         slots.forEach { it.terminal.finishIfRunning() }
         slots.clear()
-        LinuxMonitorSnapshot.publish(emptyList())
+        LinuxMonitorSnapshot.detach(this)
         terminalView = null
         super.onCleared()
     }
@@ -420,9 +426,15 @@ class AksaraLinuxViewModel(app: Application) : AndroidViewModel(app),
     }
     private fun publishMonitorSessions(){
         LinuxMonitorSnapshot.publish(slots.map{slot->
-            val pid=slot.terminal.pid.takeIf{it>0}?.toString()?:"belum dimulakan"
-            slot.name+" · PID "+pid+" · "+if(slot.ended)"Tamat (exit "+(slot.exitCode?.toString()?:"?")+")" else if(slot.terminal.isRunning)"Aktif" else "Belum aktif"
+            LinuxMonitorSnapshot.Session(slot.name,slot.terminal.pid,slot.terminal.isRunning,slot.ended,slot.exitCode)
         })
+    }
+    internal fun stopOwnedSession(pid:Int):Boolean{
+        if(pid<=0)return false
+        val slot=slots.firstOrNull{it.terminal.pid==pid&&!it.ended&&it.terminal.isRunning}?:return false
+        slot.terminal.finishIfRunning()
+        publishMonitorSessions()
+        return true
     }
     override fun onSessionFinished(finishedSession: TerminalSession) {
         slots.firstOrNull { it.terminal === finishedSession }?.let {
