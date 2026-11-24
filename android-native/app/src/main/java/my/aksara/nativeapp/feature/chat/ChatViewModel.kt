@@ -290,6 +290,20 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (activeRequestId == requestId)
                     mutable.update { it.copy(responsePhase = "context") }
+                // Explicit module facts are authoritative and do not depend on stale cloud identity.
+                val localAnswer=if(effective==null&&documentText.isBlank())withContext(Dispatchers.IO){
+                    runCatching{
+                        val facts=getApplication<Application>().assets.open("aksara_local_knowledge_v2.json").bufferedReader().use{it.readText()}
+                        AksaraIntelligenceV8.answer(question,facts)
+                    }.getOrNull()
+                }else null
+                if(localAnswer!=null){
+                    mutable.update{value->value.copy(
+                        messages=value.messages.map{if(it.id==assistant.id)it.copy(text=localAnswer,incomplete=false,provider="aksara_local",model="project-registry-v8")else it},
+                        lastProvider="aksara_local",lastModel="project-registry-v8",completedRequests=value.completedRequests+1,
+                        responsePhase="finalizing")}
+                    return@launch
+                }
                 val firstId = previous.firstOrNull()?.id ?: user.id
                 if (savedContext.sessionFirstId != firstId) {
                     savedContext = savedContext.copy(sessionFirstId = firstId, summary = "", summarizedThrough = 0, thoughtLedger = emptyList())
@@ -379,7 +393,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     mutable.update { value -> value.copy(messages = value.messages.map { m ->
                         if (m.id != assistant.id) m else when (event) {
                             is ChatEvent.Delta -> m.copy(text = m.text + event.text)
-                            is ChatEvent.Done -> m.copy(text = event.reply +
+                            is ChatEvent.Done -> m.copy(text = AksaraIntelligenceV8.repairLegacyGuard(event.reply,event.sources) +
                                 my.aksara.nativeapp.core.network.EvidenceIntegrity.formatSources(
                                     event.sources,event.evidenceLevel),
                                 incomplete = false, provider = ProviderIdentity.normalize(event.provider),
