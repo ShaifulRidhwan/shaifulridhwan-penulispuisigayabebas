@@ -44,8 +44,28 @@ internal object NativeCognitivePlan {
         Regex("""\b(?:tiga|3) ayat\b""",RegexOption.IGNORE_CASE).containsMatchIn(question)->"three_sentences"
         Regex("""\b(?:dua|2) ayat\b""",RegexOption.IGNORE_CASE).containsMatchIn(question)->"two_sentences"
         Regex("""\b(?:satu|1) ayat\b""",RegexOption.IGNORE_CASE).containsMatchIn(question)->"one_sentence"
+        Regex("""\b(jangan|tak nak|tak mahu)\s+(terlalu\s+)?(ringkas|pendek)\b""",RegexOption.IGNORE_CASE).containsMatchIn(question)->"default"
         concise.containsMatchIn(question)->"concise"
         else->"default"
+    }
+    fun depth(question:String,history:JSONArray?):String {
+        val q=normalizeIntent(question)
+        if(Regex("""\b(jangan|tak nak|tak mahu)\s+(terlalu\s+)?(ringkas|pendek)\b""",RegexOption.IGNORE_CASE).containsMatchIn(q))return "deep"
+        if(format(q)!="default")return if(format(q)=="json")"normal" else "brief"
+        if(Regex("""\b(detail|terperinci|mendalam|kupas|huraikan|elaborate|langkah demi langkah)\b""",RegexOption.IGNORE_CASE).containsMatchIn(q))return "deep"
+        if((history?.length()?:0)>0&&Regex("""^(lagi|sambung|teruskan|jelaskan lagi|terangkan lagi)[?.!\s]*$""",RegexOption.IGNORE_CASE).matches(q))return "deep"
+        return "normal"
+    }
+    fun skills(question:String,task:String,document:Boolean,media:Boolean):List<String>{
+        val q=normalizeIntent(question)
+        val skills=mutableListOf<String>()
+        if(document||media&&Regex("""\b(pdf|dokumen|lampiran|fail|file)\b""",RegexOption.IGNORE_CASE).containsMatchIn(q))skills.add("document")
+        if(task=="research")skills.add("research")
+        if(domain(q)=="coding"&&Regex("""\b(audit|debug|fix|baiki|ujian|uji|test|error|ralat|build|deploy|merge)\b""",RegexOption.IGNORE_CASE).containsMatchIn(q))skills.add("debug")
+        if(Regex("""\b(csv|xlsx|dataset|dataframe|analisis data|statistik)\b""",RegexOption.IGNORE_CASE).containsMatchIn(q))skills.add("data")
+        if(task=="critical")skills.add("critique")
+        if(domain(q)=="literature"||task=="creative")skills.add("writing")
+        return skills.distinct().take(2)
     }
     fun deniesSearch(question:String)=denySearch.containsMatchIn(question)
 }

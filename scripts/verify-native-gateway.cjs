@@ -27,6 +27,7 @@ function checkReply(data){
  assert.equal(health.nativePatch,"context-routing-v5.4","Native contextual routing patch not yet deployed");
  assert.equal(health.identityRevision,2);
  assert.equal(health.providerHealthRevision,2);
+ assert.equal(health.nativeParityRevision,1);
  assert.ok(Array.isArray(health.freeModels?.models),"OpenRouter catalogue contract missing");
  assert.ok(Array.isArray(health.providers)&&health.providers.some(p=>["ready","online"].includes(p.status)),"No configured provider");
  console.log("Native health: "+health.providers.map(p=>p.id+":"+p.status).join(", "));

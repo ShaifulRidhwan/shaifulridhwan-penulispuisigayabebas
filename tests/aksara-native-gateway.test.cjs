@@ -108,3 +108,12 @@ test("session affinity does not permanently outrank healthy primary",()=>{
  assert.equal(r.order(["gemini","groq"],"low",1000,"groq")[0],"gemini");
  r.observe("gemini",false,5,404,1000);assert.deepEqual(r.order(["gemini","groq"],"low",1001,"groq"),["groq"]);
 });
+
+test("native parity bounds independent playbooks and reports only heuristic issues",()=>{
+ const P=require("../netlify/functions/aksara-native-parity-v5");
+ assert.deepEqual(P.plan({depth:"deep",skills:["debug","arbitrary","writing","data"]}),{depth:"deep",skills:["debug","writing"]});
+ assert.deepEqual(P.plan({skills:["debug"]},"summary").skills,[]);
+ assert.match(P.guidance({purpose:"chat",depth:"deep",skills:["debug"],history:[]}),/rollback/);
+ assert.deepEqual(P.audit("not JSON",{format:"json"}).issues,["invalid_json"]);
+ assert.equal(P.recovery(429,""),"respect_quota_retry_after");
+});
