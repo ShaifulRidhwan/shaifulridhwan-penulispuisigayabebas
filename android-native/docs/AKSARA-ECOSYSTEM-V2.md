@@ -1,17 +1,38 @@
-# AKSARA ECOSYSTEM V2 — owner-approved scope
-Base: rebuild/aksara-android-native-v1, initial commit 7f00aba6. Keep the PR draft until full Linux CI and physical-device QA.
+# AKSARA ECOSYSTEM V2 — Absolute Upgrade (PR336)
+Base: rebuild/aksara-android-native-v1, original baseline 7f00aba6. Android owner preview remains draft/unmerged. This document distinguishes source implementation from runtime acceptance.
 
-## Scope and delivery status
-- P0: isolated branch, workspace-only Explorer boundary, no added permissions, truthful runtime metrics, regression tests (added, not run).
-- P1: initial read-only Explorer and System Monitor accessible from Settings > Tools & Research. Remaining: SAF document tree integration, safe file operations, previews/checksum/archives, Linux process inspector, provider latency, diagnostics and performance. Do not claim these are implemented yet.
-- P2: Context V4, semantic/hybrid retrieval, intent routing, adaptive reasoning, provider selection, response recovery, attachments, evidence, developer self-awareness. Preserve session boundaries and default memory OFF.
-- P3: Deep Research, explicit task start, bounded parallel retrieval, checkpoint/stop/retry, verified citations, report export. Backend is authoritative; no fabricated sources or fake execution.
-- P4: Android share target, quick settings tile, app shortcuts, widget, user-requested notification status, biometric vault, media engine. Version-gate APIs and validate URI grants; never assume FFmpeg is available until probed.
-- P5: regression/security/performance, avoid global or permanent polling and excessive storage.
-- P6: one Full Alpine ARM64 single APK, 700–900 MB class, verified source SHA, rootfs/ABI/checksum, physical device QA. Legacy targetSdk28 preview remains a sideload experiment; no production/Play Store claim.
+## P0–P6 implementation and acceptance checklist
+| Workstream | Source implementation | Owner / CI acceptance |
+|---|---|---|
+| Explorer | Workspace navigation, file search, bounded preview (text/image/media metadata and frame), checksum/permission inspector, copy/move/rename/delete, SAF file import/export, recursive SAF folder transfer, ZIP/extract | Try normal, duplicate, symlink, archive traversal, cancelled SAF grant, full disk, large file and concurrent guest mutation |
+| System Monitor | OS RAM/storage/battery/thermal, process heap/PSS/CPU, UID traffic, owned PTY PIDs/status/explicit stop, measured backend RTT/first token, debug frames, historical Android exit codes | Verify real readings, stop only chosen PTY, close/background sampling, no false device-wide metrics |
+| Deep Research | 3 research angles, max 2 concurrent backend requests, synthesis, source URLs/evidence grades, domain diversity, unsupported URL warnings, stop/retry, optional encrypted checkpoint and Markdown export | Test real backend availability, partial results, cancel, restart, denied notifications, export and missing sources; never claim fact verification from URL counts |
+| Context V4 | 300 candidate active-session messages, bounded 24 rows/28k chars, correction/ordinal retrieval | Long session and no cross-session leakage |
+| Semantic Knowledge | Curated bilingual concept equivalence, existing lexical scoring and ambiguity rejection | No unrelated facts; not a vector embedding system |
+| Intent V2 | Explicit deep research and no-web request detection, existing Malay/live-data router | Regressions for simple/live questions and user opt-out |
+| Adaptive Reasoning | High-depth research effort, existing short/complex distinction | No extra hidden calls on simple prompts |
+| Provider Intelligence | Observed sample-gated latency and research reliability weighting; existing capability and free-only guardrails | Verify no paid/unsupported fallback |
+| Response Recovery | Partial archive checkpoint each 5s when changed, manual replay of interrupted answer as new branch | Stop, process death, retry and no duplicate/spliced messages |
+| Attachment Intelligence | New code/log/config formats within bounded reader and structured data evidence instructions | PDF/CSV/JSON/log/source/image, unsupported format and file bounds |
+| Evidence Engine | Tool evidence levels, distinct hosts, unsupported synthesis URLs flagged | No promotion of links into verified claims |
+| Developer Self-Awareness | Updated source inventory and vetted facts | CI generator matches asset; source presence is not runtime health |
+| Android Share Target | Text/content URI into existing composer/approval flow | No automatic message send or unapproved remote upload |
+| Quick Settings Tile | Opens Chat from system tile | Android tile availability/device test |
+| App Shortcuts | Chat, Voice, Linux, Today | Verify existing app reused and no surprise voice permission |
+| Home Widget | Malaysia clock and timestamp-limited cached Today data | No background location fetch, expiry/revocation test |
+| Notifications | Optional real research progress/end state | Permission and cancellation tests; not a background research service |
+| Biometric Vault | Opt-in whole-app UI gate with strong biometric/device credential and FLAG_SECURE | Cold start, idle/background lock, manual unlock, cancelled authentication. Existing encrypted chat preserved; Linux workspace is not independently encrypted by this gate |
+| Media Engine | Fixed-argument FFmpeg WAV extraction and MP4 clip in existing Alpine, SAF export | Real ARM64 execution, codec, cancellation, bounds; no shell injection |
+| Performance/security | Lifecycle-aware sampling, bounded file/ZIP/media/research tasks, no extra rootfs, explicit user actions | Actual Android stress, thermal, memory and security tests |
+| Full APK | PR336-only owner workflow, FFmpeg/ffprobe/tmux bundled and checked, one ARM64 Full Linux APK, rootfs/signature/checksum/size gates | Latest-head green CI, APK bytes and physical-device acceptance required |
 
-## Non-negotiable
-Novel & Perpustakaan untouched; Today fixed 5 cards/no signals/no scroll; official wallpaper and Liquid Glass; no new Nexus, no Agentic or wake-word experiment, no second Linux runtime, no root; no merge before owner approval.
+Backend changes are committed in this PR, not automatically deployed to production Netlify. Android's existing API origin remains authoritative; validate new backend in a configured preview deployment before claiming end-to-end new server behavior. CI may run unit/mock tests without exercising live providers.
 
-## Initial manual checks
-Open Settings > Tools & Research > Explorer: empty/noninstalled state, directory navigation, symlink omission, back and refresh; no network transfer. System Monitor: real OS RAM, filesystem capacity, process heap/CPU, thermal, battery, transport; sampling stops when panel is removed or Activity is not resumed. No whole-phone CPU or Linux guest PID claim. The Explorer initial implementation is read-only; concurrent guest mutation and SAF write design require additional testing before enabling any mutations.
+## Locked
+Novel & Perpustakaan untouched. Today five-card one-screen layout, no signals/minimap. Official wallpaper and Liquid Glass retained. One Alpine runtime, no forced root, no Nexus/Agentic/wake-word reintroduction. Memory defaults OFF. No silent uploads, fake source verification or merge before owner device approval.
+
+## Manual route
+Settings > Tools & Research: Explorer, System Monitor, Deep Research, Media Engine. Settings > Memori & Privasi: optional access gate. Add Today widget and tile through Android launcher/system UI. Long-press launcher icon for shortcuts. For research, explicitly enable encrypted checkpoint or notifications if desired.
+
+## Known scope limits
+Explorer uses app-private workspace + selected SAF documents, not full Android filesystem access. Rootless userland and Android app share a UID; concurrent hostile changes inside workspace are not an OS isolation boundary. Media preview is bounded image/metadata/video-frame, not a full media player. Source-domain diversity is not independent factual verification. Widget uses cached data only; OS controls widget update cadence. System Monitor cannot inspect arbitrary Android process IDs. Full Linux owner APK still uses experimental targetSdk28 sideload compatibility and is not Play Store-ready.
