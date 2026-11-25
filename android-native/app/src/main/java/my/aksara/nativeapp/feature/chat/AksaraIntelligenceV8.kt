@@ -31,7 +31,7 @@ internal object AksaraIntelligenceV8 {
         val q=LocalJourneyMatcher.normalize(question)
         return entries(raw).filter{entry->
             val name=LocalJourneyMatcher.normalize(entry.title)
-            val short=when(entry.id){"monitor"->"system monitor";"research"->"deep research";"media"->"media engine";"explorer"->"aksara explorer";"linux"->"aksara linux";else->name}
+            val short=when(entry.id){"monitor"->"system monitor";"research"->"deep research";"media"->"media engine";"explorer"->"aksara explorer";"linux"->"aksara linux";"studio"->"studio antara";"voice"->"gemini live voice";else->name}
             (" "+q+" ").contains(" "+name+" ")||(" "+q+" ").contains(" "+short+" ")
         }.sortedBy{entry->val full=q.indexOf(LocalJourneyMatcher.normalize(entry.title));if(full>=0)full else q.indexOf(LocalJourneyMatcher.normalize(entry.title.removePrefix("Aksara ")))}
     }
@@ -49,6 +49,8 @@ internal object AksaraIntelligenceV8 {
             if(entry.id=="monitor")rest=rest.replace("system monitor"," ")
             if(entry.id=="research")rest=rest.replace("deep research"," ")
             if(entry.id=="media")rest=rest.replace("media engine"," ")
+            if(entry.id=="studio")rest=rest.replace("studio antara"," ")
+            if(entry.id=="voice")rest=rest.replace("gemini live voice"," ")
         }
         val allowed=setOf("apa","apakah","itu","fungsi","beza","perbezaan","maksud","bezakan","bandingkan","terangkan","jelaskan","kenalkan","what","is","difference","between","and","dengan","dan","antara","vs","versus","secara","ringkas","detail","lebih","sikit","sebenarnya","tu","ni","ini","tentang","the","dalam","app","aplikasi","aksara")
         if(rest.split(Regex("\\s+")).any{it.isNotBlank()&&it !in allowed})return null

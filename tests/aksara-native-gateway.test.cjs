@@ -183,4 +183,5 @@ test("V6.6 bundled registry and curated journey stay grounded",()=>{
  assert.match(G.systemFor(r),/Native System Bridge/);
  assert.match(G.systemFor(r),/Tiada arbitrary shell/);
  assert.doesNotMatch(G.systemFor(G.validate(req({question:"Terangkan fotosintesis"}))),/REGISTRI PROJEK NATIVE/);
+ assert.doesNotMatch(G.systemFor(G.validate(req({question:"Terangkan continuous learning dalam machine learning"}))),/REGISTRI PROJEK NATIVE/);
 });

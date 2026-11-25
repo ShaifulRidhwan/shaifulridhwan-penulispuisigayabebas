@@ -7,7 +7,7 @@ const entries=registry.entries.filter(e=>ids.has(e.id));
 function normalize(value){return String(value||"").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();}
 function matching(question){
  const q=" "+normalize(question)+" ";
- return entries.filter(e=>[e.title, ...(["monitor","research","media"].includes(e.id)?[e.title.replace(/^Aksara /,"")]:[])].some(n=>q.includes(" "+normalize(n)+" "))).sort((a,b)=>{const pos=e=>{const i=q.indexOf(normalize(e.title));return i>=0?i:q.indexOf(normalize(e.title.replace(/^Aksara /,"")));};return pos(a)-pos(b);});
+ return entries.filter(e=>[e.title, ...(["monitor","research","media"].includes(e.id)?[e.title.replace(/^Aksara /,"")]:[]),...(e.id==="studio"?["Studio Antara"]:e.id==="voice"?["Gemini Live Voice"]:[])].some(n=>q.includes(" "+normalize(n)+" "))).sort((a,b)=>{const pos=e=>{const i=q.indexOf(normalize(e.title));return i>=0?i:q.indexOf(normalize(e.title.replace(/^Aksara /,"")));};return pos(a)-pos(b);});
 }
 function answer(question){
  const q=String(question||"").trim();
@@ -17,7 +17,7 @@ function answer(question){
  const compare=/\b(?:beza|perbezaan|bezakan|bandingkan|difference)\b/i.test(q);
  if(!hits.length||hits.length>3||(compare&&hits.length<2))return null;
  let rest=normalize(q);
- for(const e of hits){rest=rest.replace(normalize(e.title)," ");if(["monitor","research","media"].includes(e.id))rest=rest.replace(normalize(e.title.replace(/^Aksara /,""))," ");}
+ for(const e of hits){rest=rest.replace(normalize(e.title)," ");if(["monitor","research","media"].includes(e.id))rest=rest.replace(normalize(e.title.replace(/^Aksara /,""))," ");if(e.id==="studio")rest=rest.replace("studio antara"," ");if(e.id==="voice")rest=rest.replace("gemini live voice"," ");}
  const allowed=new Set("apa apakah itu fungsi beza perbezaan maksud bezakan bandingkan terangkan jelaskan kenalkan what is difference between and dengan dan antara vs versus secara ringkas detail lebih sikit sebenarnya tu ni ini tentang the dalam app aplikasi aksara kau".split(" "));
  if(rest.trim().split(/\s+/).some(w=>w&&!allowed.has(w)))return null;
  return (compare?"Bezanya terletak pada peranan masing-masing dalam ekosistem Aksara Android.\n\n":"")+hits.map(e=>"**"+e.title+"**\n"+e.facts.join(" ")).join("\n\n")+"\n\nFakta ini daripada registri projek, bukan ukuran status langsung. ⚙️📚";

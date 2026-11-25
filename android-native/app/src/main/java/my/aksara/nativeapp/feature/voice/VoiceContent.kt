@@ -73,7 +73,7 @@ private fun voiceStyleInstruction(style:String):String=when(style){
             val raw=context.assets.open("aksara_local_knowledge_v2.json").bufferedReader().use{it.readText()}
             my.aksara.nativeapp.feature.chat.AksaraIntelligenceV8.entries(raw)
                 .filter{it.id in setOf("linux","explorer","monitor","research","media","today","intelligence","native_core","bridge","memory","learning","runtime","studio","providers","release")}
-                .joinToString("\n"){it.title+": "+it.facts.first()}
+                .joinToString("\n"){it.title+": "+it.facts.take(if(it.id in setOf("memory","studio","bridge","release","providers"))2 else 1).joinToString(" ")}
         }.getOrDefault("")
     }
     val sessionClock=remember(context){my.aksara.nativeapp.feature.chat.AksaraIntelligenceV8.clock()}

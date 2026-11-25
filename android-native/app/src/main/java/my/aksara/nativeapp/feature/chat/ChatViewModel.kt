@@ -462,7 +462,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                             run {
                                 val curated=JSONArray(getApplication<Application>().assets.open("journey.json").bufferedReader().use{it.readText()})
                                 val normalized=LocalJourneyMatcher.normalize(question)
-                                val matches=(0 until curated.length()).map{curated.getJSONObject(it)}.filter{LocalJourneyMatcher.normalize(it.getString("question"))==normalized}
+                                val matches=(1 until curated.length()).map{curated.getJSONObject(it)}.filter{LocalJourneyMatcher.normalize(it.getString("question"))==normalized}
                                 matches.singleOrNull()?.getString("answer")
                             }
                     }.getOrNull()
