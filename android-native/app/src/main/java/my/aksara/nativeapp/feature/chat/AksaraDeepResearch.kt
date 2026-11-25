@@ -56,9 +56,9 @@ internal object DeepResearchEngine {
             append(" | Model: ").append(f.answer.model.ifBlank{"Tidak dilaporkan"})
             append(" | Bukti backend: ").append(f.answer.evidenceLevel)
             append(" | Alat: ").append(f.answer.toolsUsed.joinToString().ifBlank{"Tiada dilaporkan"}).append("\n")
-            f.answer.nativeAudit.filterKeys{it.startsWith("Claims ")}.forEach{(key,value)->append(key).append(": ").append(value).append("\n")}
+            f.answer.nativeAudit.filterKeys{it.startsWith("Claims ")||it.startsWith("Evidence ")}.forEach{(key,value)->append(key).append(": ").append(value).append("\n")}
             if(f.answer.evidenceLinks.isNotEmpty()){
-                append("Pautan dakwaan → sumber (sitasi atau padanan kata, bukan bukti kebenaran):\n")
+                append("Pautan dakwaan → sumber (sitasi, petikan atau padanan kata, bukan bukti kebenaran):\n")
                 f.answer.evidenceLinks.take(12).forEach{link->append("- ").append(link.claim).append(" → ").append(link.sourceTitle).append(" (").append(link.relation).append(")\n")}
             }
             f.answer.sources.distinctBy{it.second}.take(20).forEach { (title,url)->append("- ").append(title).append(": ").append(url).append("\n") }
@@ -151,6 +151,7 @@ internal fun AksaraDeepResearch() {
                     catch(e:Exception){failures=failures+"Sintesis: permintaan gagal"}
                 }
                 status=if(findings.size==DeepResearchEngine.angles.size&&summary!=null&&failures.isEmpty())"Laporan tersedia · semak bukti" else "Laporan separa · boleh cuba semula"
+                if(BuildConfig.NATIVE_CORE_ENABLED&&findings.isNotEmpty()&&summary!=null)NativeEcosystemBridge.researchCompleted()
             }catch(e:CancellationException){status="Dihentikan · hasil yang diterima dikekalkan";throw e}
             finally{
                 withContext(NonCancellable){saveProgress()}

@@ -18,12 +18,25 @@ internal object NativeEpisodicMemory {
         }
         return Request(q.substringAfter(':').trim().take(300),prefix.startsWith("rujuk"))
     }
+    /** Remove recalled excerpts and local device diagnostics before later cloud/voice context. */
+    fun cloudHistory(rows:List<Message>):List<Message>{
+        var localTurn=false
+        return rows.filter{m->
+            if(m.role=="user"){
+                val q=m.text.trim().lowercase(java.util.Locale.ROOT)
+                localTurn=request(q)!=null||q.startsWith("diagnostik linux:")||q in setOf("status linux","status peranti","status workspace")
+                !localTurn
+            }else if(m.role=="assistant"){
+                !localTurn&&m.model !in setOf("native-episodic-v1","native-ecosystem-v1")
+            }else false
+        }
+    }
     fun retrieve(archive:List<Message>,starts:List<String>,exclude:Set<String>,topic:String):List<Hit>{
         val target=ContextPolicy.conceptTokens(topic)
         if(target.isEmpty())return emptyList()
         return groupSessions(archive,starts).takeLast(40).filter{session->session.messages.none{it.id in exclude}}
             .flatMap{session->
-                val rows=session.messages.filter{!it.incomplete&&it.text.isNotBlank()}.takeLast(100)
+                val rows=cloudHistory(session.messages).filter{!it.incomplete&&it.text.isNotBlank()}.takeLast(100)
                 rows.mapIndexedNotNull{i,row->
                     if(row.role!="user"||request(row.text)!=null)return@mapIndexedNotNull null
                     val next=rows.getOrNull(i+1)?.takeIf{it.role=="assistant"}?:return@mapIndexedNotNull null

@@ -14,6 +14,10 @@ class NativeEcosystemContractTest{
   assertFalse(NativeEpisodicMemory.request("ingat sesi lama: Kotlin")!!.cloud)
   assertTrue(NativeEpisodicMemory.request("rujuk sesi lama: Kotlin")!!.cloud)
  }
+ @Test fun recalledAndLocalDiagnosticsAreNotReplayedToCloud(){
+  val rows=listOf(Message("1","user","ingat sesi lama: Kotlin"),Message("2","assistant","private quote",model="native-episodic-v1"),Message("3","user","status peranti"),Message("4","assistant","private status",model="native-ecosystem-v1"),Message("5","user","rujuk sesi lama: Kotlin"),Message("6","assistant","private answer",provider="gemini"),Message("7","user","hello"),Message("8","assistant","hello"))
+  assertEquals(listOf("7","8"),NativeEpisodicMemory.cloudHistory(rows).map{it.id})
+ }
  @Test fun episodeNeverUsesOrdinaryFallback(){
   val p=NativeRequestPolicy.prepare(JSONObject().put("question","rujuk sesi lama: Kotlin").put("episodicContext","archive").put("contextFallback",true))
   val plan=p.getJSONObject("nativePlan")

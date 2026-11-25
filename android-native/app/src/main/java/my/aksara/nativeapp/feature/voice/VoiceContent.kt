@@ -58,10 +58,10 @@ private fun voiceStyleInstruction(style:String):String=when(style){
     }
     // Exactly the current chat's completed turns, not the user's entire encrypted archive.
     val conversation=remember {
-        VoiceContextSync.snapshot(chatHistory.filterNot{it.incomplete}
+        VoiceContextSync.snapshot((if(BuildConfig.NATIVE_CORE_ENABLED)my.aksara.nativeapp.feature.chat.NativeEpisodicMemory.cloudHistory(chatHistory)else chatHistory).filterNot{it.incomplete}
             .map{VoiceContextTurn(it.role,it.text)},limit=12,maxChars=4600)
     }
-    val notes=if(memoryEnabled)my.aksara.nativeapp.feature.chat.ContextPolicy.selectMemory(memoryNotes,chatHistory.lastOrNull{it.role=="user"}?.text.orEmpty()).take(700) else ""
+    val notes=if(!memoryEnabled)"" else if(BuildConfig.NATIVE_CORE_ENABLED)my.aksara.nativeapp.feature.chat.ContextPolicy.selectMemory(memoryNotes,my.aksara.nativeapp.feature.chat.NativeEpisodicMemory.cloudHistory(chatHistory).lastOrNull{it.role=="user"}?.text.orEmpty()).take(700) else memoryNotes.take(700)
     val modePrompt=if(mode=="gelap")"Kritikal, mendalam dan sinis secara beralasan." else "Santai, jelas dan responsif."
     val lock="UTAMAKAN Bahasa Melayu Malaysia (ms-MY) sepanjang perbualan. " +
         "Jangan tiba-tiba bertukar ke bahasa Sepanyol, Inggeris atau bahasa lain. " +

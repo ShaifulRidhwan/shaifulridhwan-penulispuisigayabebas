@@ -22,6 +22,9 @@ internal object NativeResponseAudit {
         val graph=item.optJSONObject("evidenceGraph")
         number("Claims linked",graph,"linkedClaims")
         number("Claims unlinked",graph,"unlinkedClaims")
+        number("Evidence quotes matched",graph,"quotesMatched")
+        number("Evidence quotes unmatched",graph,"quotesUnmatched")
+        number("Evidence conflict candidates",graph,"conflictCandidates")
         val issues=item.optJSONObject("responseAudit")?.optJSONArray("issues")
         if(issues!=null)put("Format audit",(0 until minOf(issues.length(),8)).map{issues.optString(it)}.filter{it in setOf("empty","invalid_json","possibly_too_brief","possible_language_drift")}.joinToString().ifBlank{"No detected issue"})
     }

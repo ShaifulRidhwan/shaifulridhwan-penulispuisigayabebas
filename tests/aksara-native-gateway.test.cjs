@@ -140,3 +140,10 @@ test("table profile preserves quoted CSV and missing cells",()=>{
  assert.equal(x.rows,3);assert.equal(x.columns,2);assert.equal(x.stats[1].missing,1);assert.equal(x.stats[1].mean,3);
  assert.equal(A.table("plain text"),null);
 });
+
+test("evidence checks quote presence and flags only potential numerical conflicts",()=>{
+ const A=require("../netlify/functions/aksara-native-analysis-v5");
+ const refs=[{url:"https://example.org/a",title:"A",extract:"The benchmark reports average request latency under controlled laboratory conditions as 20 ms."},{url:"https://example.com/b",title:"B",extract:"The benchmark reports average request latency under controlled laboratory conditions as 30 ms."}];
+ const graph=A.graph('A report says "average request latency under controlled laboratory conditions".',refs);
+ assert.equal(graph.quotesMatched,1);assert.equal(graph.conflictCandidates,1);assert.match(graph.scope,/not_entailment/);
+});
