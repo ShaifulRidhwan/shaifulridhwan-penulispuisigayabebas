@@ -11,7 +11,8 @@ export default async function(request,context){
  const store=name=>getStore({name,consistency:"strong"});
  const result=await gateway.makeHandler({
   storeFactory:()=>store("aksara-telegram-v1"),
-  infer:async({question,history,memoryNotes})=>native.infer({question,history,memoryNotes,signal:request.signal,ip:context.ip||"telegram"}),
+  infer:async({question,history,memoryNotes,publicMode})=>native.infer({question,history,memoryNotes,publicMode,signal:request.signal,ip:context.ip||"telegram"}),
+  providerStatus:()=>native.health({signal:request.signal,ip:context.ip||"telegram"}),
   linkCommand:text=>link.makeLink({store:store("aksara-device-link-v1")}).telegram(text),
   sharedNotes:()=>link.config(process.env).enabled?link.makeLink({store:store("aksara-device-link-v1")}).sharedNotes():"",
   agentCommand:text=>agent.makeRuntime({store:store("aksara-agent-v1"),infer:native.infer,research:native.research,notify:delivery.notifier()}).command(text)

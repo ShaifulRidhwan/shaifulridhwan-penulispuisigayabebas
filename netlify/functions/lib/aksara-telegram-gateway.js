@@ -31,7 +31,7 @@ function unseal(value,key,owner){
 }
 function send(chat,text){return reply(200,{method:"sendMessage",chat_id:chat,text:String(text).slice(0,MAX_TEXT),link_preview_options:{is_disabled:true}});}
 function fresh(state,update){return !state||update.date>state.date||update.date===state.date&&update.id>state.id;}
-function makeHandler({env=process.env,storeFactory,infer,agentCommand,linkCommand,sharedNotes,now=Date.now}){
+function makeHandler({env=process.env,storeFactory,infer,agentCommand,linkCommand,sharedNotes,providerStatus,now=Date.now}){
  return async function(event){
   const cfg=settings(env);
   if(!cfg.enabled)return reply(503,{error:"Gateway disabled"});
@@ -51,7 +51,7 @@ function makeHandler({env=process.env,storeFactory,infer,agentCommand,linkComman
   let phase="STORE_OPEN";
   try{
    // Read-only help is safe after owner authentication, even when persistence is down.
-   if(text==="/start"||text==="/help")return send(chat,"Aksara A.I. · Telegram Gateway\nWebhook dan identiti pemilik disahkan.\n/status · /memory on · /memory off · /reset\n/agent objektif · /research kata kunci awam · /job · /cancel · /resume · /schedule · /unschedule · /notify · /forgetjob · /agentstatus\n/skillapprove nama · /skills · /skillrun nama · /skillrollback nama · /skillforget nama\n/pair · /devicestatus · /remote · /remoteresult · /remotecancel · /unlink\n/shared on · /remember · /forget · /shared list\n/status menguji storan. Telegram bukan chat hujung-ke-hujung.");
+   if(text==="/start"||text==="/help")return send(chat,"Aksara A.I. · Telegram Gateway\nWebhook dan identiti pemilik disahkan.\n/status · /providerstatus · /public soalan · /memory on · /memory off · /reset\n/agent objektif · /research kata kunci awam · /job · /cancel · /resume · /schedule · /unschedule · /notify · /forgetjob · /agentstatus\n/skillapprove nama · /skills · /skillrun nama · /skillrollback nama · /skillforget nama\n/pair · /devicestatus · /remote · /remoteresult · /remotecancel · /unlink\n/shared on · /remember · /forget · /shared list\n/status menguji storan. Telegram bukan chat hujung-ke-hujung.");
    phase="STORE_OPEN";
    const store=await storeFactory();
    let entry,next,claimed=false;
@@ -74,6 +74,8 @@ function makeHandler({env=process.env,storeFactory,infer,agentCommand,linkComman
    }
    phase="COMMAND";
    if(text==="/status")return send(chat,"Telegram Gateway: authenticated · storage OK\nMemory: "+(next.memory&&cfg.key?"ON (Telegram sahaja)":"OFF")+"\nAndroid: gunakan /devicestatus.\nProvider: belum diperiksa.");
+   if(text==="/memory")return send(chat,"Memory: "+(next.memory&&cfg.key?"ON":"OFF")+"\n/memory on atau /memory off");
+   if(text==="/providerstatus"&&providerStatus){phase="PROVIDER_STATUS";return send(chat,await providerStatus());}
    if(text==="/memory off"||text==="/reset"){
     if(!await save(false,null))return send(chat,"Memori belum dapat dipadam. Cuba semula.");
     return send(chat,"Memori Telegram dipadam dan dimatikan. Untuk nota bersama gunakan /shared off. Memori Android tidak berubah.");
@@ -85,16 +87,19 @@ function makeHandler({env=process.env,storeFactory,infer,agentCommand,linkComman
    }
    if(text.startsWith("/")&&linkCommand){const answer=await linkCommand(text);if(answer!==null)return send(chat,answer);}
    if(text.startsWith("/")&&agentCommand){const answer=await agentCommand(text);if(answer!==null)return send(chat,answer);}
-   if(text.startsWith("/"))return send(chat,"Arahan tidak disokong. Guna /help.");
-   const history=next.memory&&cfg.key?unseal(next.history,cfg.key,cfg.owner):[];
+   const publicMode=text.startsWith("/public ");
+   if(text==="/public")return send(chat,"Format: /public soalan awam. Tiada memori, sejarah atau nota dihantar; provider boleh bertukar.");
+   if(text.startsWith("/")&&!publicMode)return send(chat,"Arahan tidak disokong. Guna /help.");
+   const question=publicMode?text.slice(8).trim():text;
+   const history=!publicMode&&next.memory&&cfg.key?unseal(next.history,cfg.key,cfg.owner):[];
    let memoryNotes="";
-   if(sharedNotes){try{memoryNotes=await sharedNotes();}catch(_){return send(chat,"Nota bersama tidak dapat diperiksa. Cuba semula.");}}
+   if(!publicMode&&sharedNotes){try{memoryNotes=await sharedNotes();}catch(_){return send(chat,"Nota bersama tidak dapat diperiksa. Cuba semula.");}}
    phase="INFERENCE";
-   const result=await infer({question:text,history,memoryNotes});
+   const result=await infer({question,history,memoryNotes,publicMode});
    if(!result||typeof result.reply!=="string"||!result.reply.trim())return send(chat,"Native Gateway belum berjaya menjawab. Cuba semula.");
    const answer=result.reply.trim().slice(0,MAX_TEXT-200);
    let warning="";
-   if(next.memory&&cfg.key){
+   if(!publicMode&&next.memory&&cfg.key){
     try{
      const saved=await save(true,seal([...history,{role:"user",content:text},{role:"assistant",content:answer}].slice(-MAX_HISTORY),cfg.key,cfg.owner));
      if(!saved)warning="\nMemori tidak dikemas kini.";
@@ -102,8 +107,14 @@ function makeHandler({env=process.env,storeFactory,infer,agentCommand,linkComman
    }
    const provider=typeof result.provider==="string"?result.provider.slice(0,40):"unknown";
    const model=typeof result.model==="string"?result.model.slice(0,80):"unknown";
-   return send(chat,answer+"\n\n["+provider+" · "+model+"]"+warning);
-  }catch(err){console.warn("AKSARA_TELEGRAM",phase,safeError(err));return send(chat,"Gateway gagal ["+phase+"/"+safeError(err).name+"]. Cuba semula. Tiada token atau butiran peribadi dipaparkan.");}
+   return send(chat,answer+"\n\n["+provider+" · "+model+"]"+(publicMode?"\nMode awam: tiada memori disimpan.":"")+warning);
+  }catch(err){
+   const safe=safeError(err);
+   const category=["QUOTA_GUARD","MAINTENANCE","REQUEST_INVALID","RATE_LIMIT","PROVIDER_FAILURE","PROVIDER_UNAVAILABLE","NATIVE_UNAVAILABLE","EMPTY_REPLY","PUBLIC_QUERY_REJECTED"].includes(err?.category)?err.category:"";
+   const attempts=(Array.isArray(err?.attempts)?err.attempts:[]).filter(a=>["gemini","groq","workers_ai","openrouter"].includes(a.provider)&&Number.isInteger(a.status)&&a.status>=400&&a.status<=599).map(a=>a.provider+" HTTP "+a.status).slice(0,4).join(", ");
+   console.warn("AKSARA_TELEGRAM",phase,{...safe,category,attempts});
+   return send(chat,"Gateway gagal ["+phase+"/"+(category||safe.name)+(safe.status?" HTTP "+safe.status:"")+"]."+(attempts?"\n"+attempts:"")+(err?.retryAfterSeconds>0?"\nCuba lagi selepas "+Math.min(3600,Math.round(err.retryAfterSeconds))+" saat.":"")+(phase==="INFERENCE"?"\n/providerstatus untuk diagnostik. /public soalan untuk chat awam tanpa memori.":""));
+  }
  };
 }
 module.exports={makeHandler,seal,unseal,settings};
