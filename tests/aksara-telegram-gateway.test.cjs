@@ -28,3 +28,21 @@ test("authenticated help works without storage; status diagnoses unavailable sto
  r=await handler(f.event(2,"/status"));assert.match(JSON.parse(r.body).text,/STORE_OPEN/);assert.doesNotMatch(r.body,/private information/);
  assert.equal((await handler(f.event(3,"/start",456))).statusCode,200);assert.equal(JSON.parse((await handler(f.event(3,"/start",456))).body).method,undefined);
 });
+
+test("Fetch transport preserves authentication header and rejects oversized body",async()=>{
+ const {requestEvent,responseOf}=require("../netlify/functions/lib/aksara-function-request");
+ const body=JSON.stringify({message:"aksara"});
+ const request=new Request("https://example.org/.netlify/functions/aksara-telegram",{method:"POST",headers:{"x-telegram-bot-api-secret-token":"secret"},body});
+ const event=await requestEvent(request,1000);assert.equal(event.body,body);assert.equal(event.headers["x-telegram-bot-api-secret-token"],"secret");assert.equal(event.httpMethod,"POST");
+ assert.equal(await requestEvent(new Request("https://example.org",{method:"POST",body:"123456"}),5),null);
+ assert.equal(await responseOf({statusCode:200,body:"hello"}).text(),"hello");
+});
+test("gateway endpoints use modern Fetch functions and never connect legacy Lambda context",()=>{
+ const fs=require("node:fs");const path=require("node:path");
+ for(const name of ["aksara-telegram","aksara-device-link","aksara-whatsapp"]){
+  const base=path.join(__dirname,"../netlify/functions",name);
+  assert.equal(fs.existsSync(base+".js"),false);
+  const code=fs.readFileSync(base+".mjs","utf8");
+  assert.match(code,/export default async function/);assert.match(code,/consistency:"strong"/);assert.doesNotMatch(code,/connectLambda|openStore/);
+ }
+});
