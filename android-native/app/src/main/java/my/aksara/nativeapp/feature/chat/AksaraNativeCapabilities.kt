@@ -107,6 +107,14 @@ internal object WorkspaceOperations {
             Files.move(staging,target) // no replacement
         } finally { Files.deleteIfExists(staging) }
     }
+    fun textProfile(file:File):String {
+        require(Files.isRegularFile(file.toPath(),NOFOLLOW_LINKS))
+        val bytes=Files.newInputStream(file.toPath(),NOFOLLOW_LINKS).use{it.readNBytes(65536)}
+        require(bytes.none{it==0.toByte()}){"Fail binari; profil teks tidak tersedia."}
+        val text=Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+        val lines=text.lineSequence().count()
+        return "Profil setempat · "+bytes.size+" bait sampel · "+lines+" baris · "+text.split(Regex("\\s+")).count{it.isNotBlank()}+" perkataan anggaran"+if(file.length()>bytes.size)" (sampel terhad)" else ""
+    }
     fun inspect(file:File):String {
         val md=MessageDigest.getInstance("SHA-256")
         require(file.length()<=MAX_BYTES)
@@ -144,7 +152,7 @@ internal fun AksaraExplorer() {
     var busy by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var exportFile by remember { mutableStateOf<Pair<List<String>,String>?>(null) }
-    fun perform(work:()->String) {
+    fun perform(work:suspend ()->String) {
         if(busy)return
         busy=true
         scope.launch {
@@ -278,6 +286,12 @@ internal fun AksaraExplorer() {
             }},Modifier.weight(1f),height=35.dp,enabled=!busy)
             AksaraButton("SHA-256",{val folder=parts;val n=selected;perform{WorkspaceOperations.inspect(WorkspaceOperations.regular(root,folder,n))}},Modifier.weight(1f),height=35.dp,enabled=!busy)
         }
+        if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED&&my.aksara.nativeapp.core.platform.NativeLocalOcr.supports(selected)){
+            AksaraButton("OCR setempat (Latin)",{val folder=parts;val n=selected;perform{
+                my.aksara.nativeapp.core.platform.NativeLocalOcr.read(context,WorkspaceOperations.regular(root,folder,n))
+            }},Modifier.fillMaxWidth(),height=35.dp,enabled=!busy)
+        }
+        AksaraButton("Analisis teks setempat",{val folder=parts;val n=selected;perform{WorkspaceOperations.textProfile(WorkspaceOperations.regular(root,folder,n))}},Modifier.fillMaxWidth(),height=35.dp,enabled=!busy)
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
             AksaraButton("Rename",{val folder=parts;val old=selected;val n=name;perform{
                 Files.move(WorkspaceOperations.regular(root,folder,old).toPath(),WorkspaceOperations.child(root,folder,n).toPath());"Nama ditukar; segar semula pilihan."
@@ -382,7 +396,7 @@ internal fun AksaraSystemMonitor(state:ChatState) {
                 previous=null; current=null; cpu=null
                 notice="Sampel OS tidak tersedia."
             }
-            delay(2000)
+            delay(if(NativeResourceGovernor.allowExtraWork(context))2000L else 5000L)
         }
         }
     }
@@ -391,6 +405,8 @@ internal fun AksaraSystemMonitor(state:ChatState) {
     AksaraRuntimeGraph("CPU proses · % satu teras",cpuHistory,100.0)
     AksaraRuntimeGraph("PSS proses · MiB",pssHistory,1.0)
     current?.let { sample ->
+        if(sample.thermal in setOf("Teruk","Kritikal","Kecemasan","Shutdown")) AksaraText("Tekanan haba dikesan oleh Android; kurangkan kerja berat.",size=11f,color=AksaraColors.gold)
+        if(sample.network=="Tiada rangkaian aktif") AksaraText("Tiada rangkaian aktif; inferens cloud mungkin gagal.",size=11f,color=AksaraColors.gold)
         listOf("RAM fizikal (OS)" to sample.memory, "Storan app" to sample.storage,
             "Java heap proses" to sample.heap, "Thermal OS" to sample.thermal,
             "Bateri" to sample.battery, "Rangkaian aktif" to sample.network,

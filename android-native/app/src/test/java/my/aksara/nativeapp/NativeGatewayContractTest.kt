@@ -43,6 +43,20 @@ class NativeGatewayContractTest {
             assertEquals(1,web.requestCount)
         }}
     }
+    @Test fun ordinaryHistoryFallbackRequiresConsent(){
+        val history=org.json.JSONArray().put(JSONObject().put("role","user").put("content","Kotlin concurrency"))
+        val payload=JSONObject().put("question","Pendekkan kepada tiga ayat").put("history",history)
+        assertEquals(1,NativeRequestPolicy.prepare(payload).getJSONObject("nativePlan").getJSONArray("providers").length())
+        payload.put("contextFallback",true)
+        val plan=NativeRequestPolicy.prepare(payload).getJSONObject("nativePlan")
+        assertEquals(4,plan.getJSONArray("providers").length())
+        assertTrue(plan.getBoolean("private"))
+        assertFalse(plan.getBoolean("search"))
+        payload.put("history",org.json.JSONArray().put(JSONObject().put("role","user").put("content","OTP 123456")))
+        assertEquals(1,NativeRequestPolicy.prepare(payload).getJSONObject("nativePlan").getJSONArray("providers").length())
+        payload.put("memoryNotes","nota pemilik")
+        assertEquals(1,NativeRequestPolicy.prepare(payload).getJSONObject("nativePlan").getJSONArray("providers").length())
+    }
     @Test fun privateNotesOnlySelectGemini(){
         val p=NativeRequestPolicy.prepare(JSONObject().put("question","cari sumber").put("memoryNotes","nota pemilik"))
         val plan=p.getJSONObject("nativePlan")

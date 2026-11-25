@@ -6,6 +6,21 @@ import android.os.PowerManager
 
 /** Do not block normal chat. Only skip optional learning work under resource pressure. */
 internal object NativeResourceGovernor{
+    @Volatile private var lastSampleAt=Long.MIN_VALUE
+    @Volatile private var lastInterval=80L
+    @Synchronized fun streamInterval(context:Context):Long {
+        val now=android.os.SystemClock.elapsedRealtime()
+        if(lastSampleAt==Long.MIN_VALUE||now-lastSampleAt>=2000L){
+            lastInterval=if(allowExtraWork(context))32L else 80L
+            lastSampleAt=now
+        }
+        return lastInterval
+    }
+    fun batteryPercent(context:Context):Int?=runCatching{
+        context.getSystemService(android.os.BatteryManager::class.java)?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf{it in 0..100}
+    }.getOrNull()
+    fun charging(context:Context):Boolean=runCatching{context.getSystemService(android.os.BatteryManager::class.java)?.isCharging==true}.getOrDefault(false)
+    fun heavyWorkBatteryWarning(context:Context):Boolean=(batteryPercent(context)?:100)<20&&!charging(context)
     fun allowExtraWork(context:Context):Boolean=runCatching{
         val am=context.getSystemService(ActivityManager::class.java)
         val power=context.getSystemService(PowerManager::class.java)

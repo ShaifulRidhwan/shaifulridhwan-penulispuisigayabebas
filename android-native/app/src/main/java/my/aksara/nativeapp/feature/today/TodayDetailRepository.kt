@@ -132,13 +132,13 @@ internal class TodayDetailRepository(context:Context) {
         }
     }
     private suspend fun <T> cached(
-        key:String,ttl:Long,parser:(String)->T,request:suspend()->String
+        key:String,ttl:Long,parser:(String)->T,force:Boolean=false,request:suspend()->String
     ):TodayFeed<T> = withContext(Dispatchers.IO) {
         val raw=prefs.getString(key,null)
         val at=prefs.getLong("$key:at",0L)
         val old=raw?.let { runCatching { parser(it) }.getOrNull() }
         val now=System.currentTimeMillis()
-        if(old!=null && at>0L && now>=at && now-at<ttl)
+        if(!force && old!=null && at>0L && now>=at && now-at<ttl)
             return@withContext TodayFeed(old,true,at,TodayFreshness.CACHED)
         try {
             val text=request()
@@ -157,10 +157,10 @@ internal class TodayDetailRepository(context:Context) {
         prefs.edit().apply { keys.forEach { remove(it) } }.apply()
     }
 
-    suspend fun forecast(lat:Double,lon:Double):TodayFeed<TodayForecast> {
+    suspend fun forecast(lat:Double,lon:Double,force:Boolean=false):TodayFeed<TodayForecast> {
         val a=String.format(Locale.US,"%.3f",lat)
         val b=String.format(Locale.US,"%.3f",lon)
-        return cached("forecast:$a:$b",30L*60_000L,TodayDetailParsers::forecast) {
+        return cached("forecast:$a:$b",30L*60_000L,TodayDetailParsers::forecast,force) {
             get("https://api.open-meteo.com/v1/forecast?latitude=$a&longitude=$b"+
                 "&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation_probability"+
                 "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max"+

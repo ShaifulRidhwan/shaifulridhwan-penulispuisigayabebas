@@ -18,6 +18,7 @@ internal object AksaraReflection {
         if(Regex("""\b(terkini|latest|berita hari ini|sekarang)\b""",RegexOption.IGNORE_CASE).containsMatchIn(question)&&event.sources.isEmpty()&&event.toolsUsed.isEmpty())problems.add("maklumat semasa tanpa bukti luaran")
         if(event.evidenceLevel=="links_only")problems.add("pautan sahaja, bukan bukti kandungan")
         if(event.researchStatus.contains("insufficient",true)||event.researchStatus in setOf("unverified","tavily-disabled","not-configured-or-ineligible","upstream-timeout","page-extract-failed"))problems.add("bukti tidak mencukupi")
+        event.nativeAudit["Format audit"]?.takeIf{it!="No detected issue"}?.let{problems.add("format respons perlu semakan")}
         val summary="Semakan metadata: "+(if(problems.isEmpty())"tiada isu metadata dikesan; ketepatan fakta belum disahkan" else problems.joinToString("; "))+
             "; semakan backend="+(event.reviewApplied?.toString()?:"tidak dilaporkan")
         val draft=if(problems.any{it.contains("bukti")||it.contains("pautan")})
@@ -54,6 +55,14 @@ internal object AksaraReflection {
     }
     fun command(question:String,state:SavedConversationContext):Command? {
         val q=question.trim()
+        if(q.startsWith("pembetulan pengalaman:",true)){
+            if(!state.memoryEnabled)return Command("Memori OFF.")
+            val value=q.substringAfter(':').trim()
+            val topic=value.substringBefore("=>").trim();val lesson=value.substringAfter("=>","").trim()
+            if(!NativeLearningQuality.safeLesson(topic,lesson))return Command("Format: pembetulan pengalaman: topik => prosedur selamat")
+            val updated=record(state,Audit("Pembetulan prosedur oleh pengguna","$topic => $lesson"))
+            return Command(if(updated.adaptiveDrafts==state.adaptiveDrafts)"Draf sama sudah ada." else "Pembetulan dikuarantin. Taip draf kemahiran, uji draf: nombor, kemudian lulus kemahiran: nombor.",updated)
+        }
         val last=q.equals("refleksi terakhir",true)
         val list=q.equals("draf kemahiran",true)
         val approve=q.startsWith("lulus kemahiran:",true)

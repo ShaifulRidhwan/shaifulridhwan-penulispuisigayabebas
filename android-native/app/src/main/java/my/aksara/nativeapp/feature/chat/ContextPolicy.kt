@@ -20,7 +20,7 @@ object ContextPolicy {
     }
     private val stop=setOf("yang","dan","atau","untuk","dalam","adalah","dengan","saya",
         "aku","kau","kamu","awak","pada","dari","tentang","apa","bagaimana","kenapa","itu","ini")
-    private val correction=Regex("maksud aku|bukan begitu|bukan macam tu|sebenarnya|pembetulan|jangan ubah|jangan usik|aku pilih|keputusan akhir|kekalkan|yang aku nak",RegexOption.IGNORE_CASE)
+    private val correction=Regex("revert|batalkan|default|maksud aku|bukan begitu|bukan macam tu|sebenarnya|pembetulan|jangan ubah|jangan usik|aku pilih|keputusan akhir|kekalkan|yang aku nak",RegexOption.IGNORE_CASE)
     private val universal=Regex("bahasa|gaya|format|panggil|sentiasa|kekalkan|jangan|elakkan|pilihan|aku suka|aku tak suka|aku nak",RegexOption.IGNORE_CASE)
     private val ordinalWords=listOf("pertama","kedua","ketiga","keempat","kelima","keenam")
     private fun requestedOrdinal(question:String):Int {
@@ -40,10 +40,19 @@ object ContextPolicy {
         val rows=messages.filter { !it.incomplete && it.text.isNotBlank() && it.role in setOf("user","assistant") }.takeLast(300)
         if(rows.isEmpty())return emptyList()
         val chosen=mutableSetOf<Int>()
+        val compressed=mutableMapOf<Int,Message>()
         var remaining=maxChars.coerceIn(1000,60_000)
         fun include(i:Int):Boolean {
-            if(rows[i].text.length > remaining || chosen.contains(i) || chosen.size>=24)return false
-            chosen.add(i);remaining -= rows[i].text.length
+            if(chosen.contains(i) || chosen.size>=24 || remaining<256)return false
+            val original=rows[i]
+            if(original.text.length>remaining){
+                if(i<rows.size-2)return false
+                val limit=minOf(remaining,16000)
+                val marker="\n[... konteks dipendekkan ...]\n"
+                val head=(limit-marker.length)*2/3
+                compressed[i]=original.copy(text=original.text.take(head)+marker+original.text.takeLast(limit-marker.length-head))
+            }
+            chosen.add(i);remaining -= (compressed[i]?:original).text.length
             return true
         }
         val recentStart=(rows.size-7).coerceAtLeast(0)
@@ -60,13 +69,13 @@ object ContextPolicy {
                 .firstOrNull { rows[it].role=="user" && url.containsMatchIn(rows[it].text) }
             if(index!=null) include(index)
         }
-        val query=tokens(question)
+        val query=conceptTokens(question)
         val ordinal=requestedOrdinal(question)
         val followUp=Regex("^(lagi|teruskan|sambung|yang tadi|yang tu|itu|dia|kenapa|bukan tu|pastu|lepas tu|jadi|macam mana|okay|ya)\\b",RegexOption.IGNORE_CASE)
             .containsMatchIn(question.trim())
         val candidates=(0 until recentStart).mapNotNull { i ->
             val row=rows[i]
-            val overlap=tokens(row.text).count { it in query }
+            val overlap=conceptTokens(row.text).count { it in query }
             val correctionHit=row.role=="user"&&correction.containsMatchIn(row.text)
             val ordinalHit=ordinalMention(row.text,ordinal)
             if(overlap==0&&!correctionHit&&!ordinalHit)null else
@@ -85,7 +94,7 @@ object ContextPolicy {
         // Keep retrieved older assistant option lists even when the initiating user
         // turn falls outside the bounded history. Dropping everything before the
         // first selected user silently loses the numbered choice being referenced.
-        return rows.filterIndexed { i,_ -> i in chosen }
+        return rows.mapIndexedNotNull { i,row -> if(i in chosen)compressed[i]?:row else null }
     }
     fun summaryWindow(size:Int,summarizedThrough:Int):IntRange? {
         val start=summarizedThrough.coerceIn(0,size)
@@ -112,7 +121,7 @@ object ContextPolicy {
     }
     fun selectMemory(notes:String,question:String,ledger:my.aksara.nativeapp.core.storage.LearningLedger?=null,semanticTopics:List<String> = emptyList()):String {
         val target=conceptTokens(question)
-        val lines=notes.trim().take(8000).lines().map{it.trim()}.filter{it.isNotEmpty()}
+        val lines=NativeMemoryIntegrity.consolidate(notes).trim().take(8000).lines().map{it.trim()}.filter{it.isNotEmpty()&&NativeMemoryIntegrity.eligibleNote(it)}
         val active=ledger?.skills?.associateBy{it.topic.trim().lowercase(Locale.ROOT)}.orEmpty()
         val ranked=lines.filter{it.startsWith(skillMarker)}.mapNotNull{line->
             val topic=line.removePrefix(skillMarker).substringBefore(" => ").trim()
@@ -122,7 +131,7 @@ object ContextPolicy {
             val semantic=semanticTopics.indexOfFirst{it.equals(topic,true)}
             val record=active[topic.lowercase(Locale.ROOT)]
             if((related==0&&semantic<0&&!topic.equals(question.trim(),true))||record!=null&&(record.retired||record.negative>=2&&record.negative>record.positive))null
-            else line to (exact*20+related*4+(if(semantic>=0)12-semantic*3 else 0)+(record?.let{(it.positive-it.negative).coerceIn(-4,4)}?:0))
+            else line to (exact*20+related*4+(if(semantic>=0)12-semantic*3 else 0)+(record?.let{(it.positive-it.negative).coerceIn(-4,4)-(if(it.updatedAt>0&&System.currentTimeMillis()-it.updatedAt>90L*86400000L)2 else 0)}?:0))
         }.sortedByDescending{it.second}.distinctBy{it.first.substringBefore(" => ").trim().lowercase(Locale.ROOT)}.take(2).map{it.first}
         val facts=lines.filter{it.startsWith(factMarker)&&
             conceptTokens(it.removePrefix(factMarker).substringBefore(" => ")).any{it in target}}.takeLast(2)

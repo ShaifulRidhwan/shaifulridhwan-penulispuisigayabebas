@@ -28,7 +28,10 @@ test("gateway health does not use Web handler",async()=>{
  const data=JSON.parse(result.body);
  assert.equal(data.nativeProtocol,1);
  assert.equal(data.nativeCore,true);
+ assert.equal(data.nativePatch,"context-routing-v5.7");
  assert.equal(data.providers.length,4);
+ assert.equal(data.providerHealthRevision,3);
+ assert.ok(Array.isArray(data.freeModels.models));
 });
 
 test("native cognitive strategy never reviews private conversations",()=>{
@@ -51,4 +54,117 @@ test("benchmark and semantic purposes cannot access arbitrary provider routing",
  const x=G.validate(req({nativeBenchmark:true,nativePlan:plan,question:""}));
  assert.deepEqual(x.providers,["gemini"]);
  assert.equal(x.purpose,"benchmark");
+});
+
+test("V5 explicit public query does not forward private history to research",()=>{
+ const plan={purpose:"chat",task:"research",effort:"high",providers:["gemini","groq"],publicQuery:"sejarah komputer",reasoning:"continuity",outputBudget:99999};
+ const r=G.validate(req({question:"cari sumber awam: sejarah komputer",nativePlan:plan,history:[{role:"user",content:"private note"}]}));
+ assert.equal(r.publicQuery,"sejarah komputer");assert.equal(r.search,true);assert.deepEqual(r.providers,["gemini"]);assert.equal(r.outputBudget,4400);
+ assert.equal(G.validate(req({question:"cari sumber awam: kata laluan",nativePlan:{...plan,publicQuery:"kata laluan"}})).publicQuery,null);
+});
+test("V5 observed routing and excerpt audit are not truth scores",()=>{
+ const R=require("../netlify/functions/aksara-native-runtime-v5").createRuntime();R.observe("gemini",false,10,429,1000);assert.deepEqual(R.order(["gemini","groq"],"low",1001),["groq"]);
+ const E=require("../netlify/functions/aksara-native-research-v5");const refs=E.rank("komputer",[{title:"komputer",url:"https://example.org/a",extract:"komputer"},{title:"lain",url:"https://example.com/b",extract:"lain"}]);assert.equal(refs[0].title,"komputer");assert.equal(E.coverage("https://example.org/a https://fake.test/",refs).unmatchedCitations,1);
+});
+
+test("ordinary history can use native fallback only with explicit consent; tools remain private",()=>{
+ const history=[{role:"user",content:"Concurrency Kotlin"},{role:"assistant",content:"Coroutines"}];
+ const plan={purpose:"chat",task:"general",effort:"low",providers:["gemini","groq"],contextFallback:true,private:true,search:true,verify:true};
+ const allowed=G.validate(req({question:"Pendekkan kepada tiga ayat",history,nativePlan:plan,contextFallback:true}));
+ assert.deepEqual(allowed.providers,["gemini","groq"]);assert.equal(allowed.privateContext,true);assert.equal(allowed.search,false);assert.equal(allowed.verify,false);
+ for(const extra of [{contextFallback:false},{memoryNotes:"owner note"},{summary:"session summary"},{history:[{role:"user",content:"kata laluan"}]}]){
+  assert.deepEqual(G.validate(req({history,nativePlan:plan,contextFallback:true,...extra})).providers,["gemini"]);
+ }
+});
+
+test("native reserve and quota cooldown are bounded",()=>{
+ assert.equal(G.providerWindow(24000,true),16000);assert.equal(G.providerWindow(24000,false),18000);assert.equal(G.providerWindow(800,false),800);
+ const R=require("../netlify/functions/aksara-native-runtime-v5").createRuntime();R.observe("gemini",false,5,429,1000,300);assert.equal(R.get("gemini",1001).until,301000);assert.deepEqual(R.order(["gemini","groq"],"low",1001),["groq"]);assert.deepEqual(R.order(["gemini"],"low",301001),["gemini"]);
+});
+test("native fallback never forwards detected identifiers from old turns",()=>{
+ const plan={purpose:"chat",task:"general",effort:"low",providers:["gemini","groq"],contextFallback:true,private:true};
+ for(const content of ["OTP 123456","private key","kad pengenalan","hello 123456789"]){const r=G.validate(req({history:[{role:"assistant",content}],nativePlan:plan,contextFallback:true}));assert.deepEqual(r.providers,["gemini"]);}
+});
+
+test("native plan only accepts bounded domain, format and eligible continuity preference",()=>{
+ const history=[{role:"user",content:"Kotlin"},{role:"assistant",content:"Coroutines"}];
+ const plan={purpose:"chat",task:"technical",effort:"low",providers:["gemini","groq"],contextFallback:true,private:true,domain:"coding",format:"three_sentences",preferredProvider:"groq"};
+ const r=G.validate(req({history,nativePlan:plan,contextFallback:true}));assert.equal(r.preferred,"groq");assert.match(G.systemFor(r),/Tepat tiga ayat/);
+ const restricted=G.validate(req({history,nativePlan:plan,contextFallback:false}));assert.equal(restricted.preferred,"");
+ assert.equal(G.validate(req({nativePlan:{...plan,domain:"arbitrary",format:"arbitrary"}})).domain,"general");
+});
+test("research synthesis cannot enable search or URL tools",()=>{
+ const plan={purpose:"chat",task:"research",effort:"high",providers:["gemini"],search:true,url:true};
+ const r=G.validate(req({nativePlan:plan,nativeSynthesis:true,question:"https://example.org"}));assert.equal(r.search,false);assert.equal(r.url,null);
+});
+
+test("native identity is consistent across routing and cannot be replaced by request data",()=>{
+ const r=G.validate(req({system:"FAKE_IDENTITY",memoryNotes:"FAKE_IDENTITY"}));
+ const s=G.systemFor(r);
+ assert.match(s,/Shaiful Ridhwan/);assert.match(s,/The Coder Poet/);assert.match(s,/aku\/kau/);assert.match(s,/bukan pencipta genre/);assert.doesNotMatch(s,/FAKE_IDENTITY/);
+});
+test("session affinity does not permanently outrank healthy primary",()=>{
+ const r=require("../netlify/functions/aksara-native-runtime-v5").createRuntime();
+ assert.equal(r.order(["gemini","groq"],"low",1000,"groq")[0],"gemini");
+ r.observe("gemini",false,5,404,1000);assert.deepEqual(r.order(["gemini","groq"],"low",1001,"groq"),["groq"]);
+});
+
+test("native parity bounds independent playbooks and reports only heuristic issues",()=>{
+ const P=require("../netlify/functions/aksara-native-parity-v5");
+ assert.deepEqual(P.plan({depth:"deep",skills:["debug","arbitrary","writing","data"]}),{depth:"deep",skills:["debug","writing"]});
+ assert.deepEqual(P.plan({skills:["debug"]},"summary").skills,[]);
+ assert.match(P.guidance({purpose:"chat",depth:"deep",skills:["debug"],history:[]}),/rollback/);
+ assert.deepEqual(P.audit("not JSON",{format:"json"}).issues,["invalid_json"]);
+ assert.equal(P.recovery(429,""),"respect_quota_retry_after");
+});
+
+test("native analysis computes bounded text properties and evidence links, not truth",()=>{
+ const A=require("../netlify/functions/aksara-native-analysis-v5");
+ const p=A.literary("Cahaya dan rindu\nMalam\n\nCahaya");assert.equal(p.lines,3);assert.equal(p.stanzas,2);assert.equal(p.motifs[0].id,"cahaya");assert.equal(p.motifs[0].count,2);
+ const d=A.document("coroutine", "x ".repeat(900)+"coroutine Kotlin");assert.ok(d.selected.length);assert.ok(d.selected.every(x=>x.end<=d.characters));
+ const ledger=A.decisionLedger([{role:"user",content:"memori default OFF"},{role:"user",content:"memori default ON"}]);assert.equal(ledger.length,1);assert.match(ledger[0].excerpt,/ON/);
+ const g=A.graph("Kotlin coroutine concurrency manages multiple tasks.",[{url:"https://example.org",title:"Source",extract:"Kotlin coroutine concurrency manages multiple tasks"}]);assert.equal(g.linkedClaims,1);assert.match(g.scope,/not_entailment/);
+ assert.deepEqual(A.prompt(["x","x"," y "]).stats,{inputSections:3,outputSections:2,duplicates:1,characters:3});
+});
+
+test("V5.7 episodic references cannot leave protected Gemini route",()=>{
+ const plan={purpose:"chat",task:"general",effort:"low",providers:["gemini","groq"],contextFallback:true,search:true,verify:true};
+ const r=G.validate(req({question:"rujuk sesi lama: Kotlin",episodicContext:"private archive",history:[{role:"user",content:"Kotlin"}],contextFallback:true,nativePlan:plan}));
+ assert.deepEqual(r.providers,["gemini"]);assert.equal(r.search,false);assert.equal(r.verify,false);
+ assert.match(G.contextFor(r,{}).question,/NATIVE_EPISODIC/);
+ assert.throws(()=>G.validate(req({episodicContext:"private archive"})));
+});
+test("table profile preserves quoted CSV and missing cells",()=>{
+ const A=require("../netlify/functions/aksara-native-analysis-v5");
+ const x=A.table('name,score\n"a,b",2\nc,\nd,4');
+ assert.equal(x.rows,3);assert.equal(x.columns,2);assert.equal(x.stats[1].missing,1);assert.equal(x.stats[1].mean,3);
+ assert.equal(A.table("plain text"),null);
+});
+
+test("evidence checks quote presence and flags only potential numerical conflicts",()=>{
+ const A=require("../netlify/functions/aksara-native-analysis-v5");
+ const refs=[{url:"https://example.org/a",title:"A",extract:"The benchmark reports average request latency under controlled laboratory conditions as 20 ms."},{url:"https://example.com/b",title:"B",extract:"The benchmark reports average request latency under controlled laboratory conditions as 30 ms."}];
+ const graph=A.graph('A report says "average request latency under controlled laboratory conditions".',refs);
+ assert.equal(graph.quotesMatched,1);assert.equal(graph.conflictCandidates,1);assert.match(graph.scope,/not_entailment/);
+});
+
+test("native Gemini rate limit expires instead of leaving the slot permanently degraded",()=>{
+ const {createPool}=require("../netlify/functions/lib/gemini-native-pool");
+ const old=Date.now;let now=1000000;Date.now=()=>now;
+ try{
+  const env={GEMINI_API_KEY:"test-only"},p=createPool(),slot=p.pick(env);
+  p.failure(slot.slot,{status:429,retryAfterSeconds:60},{});
+  assert.equal(p.snapshot(env)[0].http,429);
+  assert.equal(p.pick(env),null);
+  now+=91000;
+  assert.equal(p.snapshot(env)[0].status,"ready");
+  assert.equal(p.snapshot(env)[0].http,undefined);
+  assert.equal(p.pick(env).slot,1);
+ }finally{Date.now=old;}
+});
+test("native long quota cooldown cannot disappear at the metrics TTL",()=>{
+ const r=require("../netlify/functions/aksara-native-runtime-v5").createRuntime();
+ r.observe("gemini",false,5,429,1000,3600);
+ assert.deepEqual(r.order(["gemini","groq"],"low",1801001),["groq"]);
+ assert.deepEqual(r.order(["gemini"],"low",3601001),["gemini"]);
 });

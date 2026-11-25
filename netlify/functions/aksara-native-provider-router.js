@@ -6,7 +6,7 @@
  * Groq requires explicit confirmation of an account's free tier.
  */
 const {boundedHistory,boundedText,requestControl,readSSE}=require("./lib/aksara-transport");
-const Registry=require("./aksara-model-registry");
+const Registry=require("./aksara-native-model-registry-v5");
 const CircuitV7=require("./aksara-circuit-breaker-v7").create();
 const Capabilities=require("./aksara-capabilities");
 const cooldown=new Map();
@@ -137,7 +137,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
  ]:null;
  const messages=[
   {role:"system",content:safeMessage(system)+(nativeTransport?"":"\nSANDARAN: Identiti kekal Aksara A.I., pembantu buatan Shaiful Ridhwan. Kekalkan Bahasa Melayu Malaysia santai dan kata ganti AKU, bukan SAYA. Ikut nada serta konteks terdahulu. Jawab dalam Melayu walaupun model asal dilatih untuk bahasa lain. Jangan hasilkan fakta atau sumber rekaan. Tiada alat carian web, pelaksanaan kod atau URL Context aktif pada laluan ini; imej hanya tersedia apabila benar-benar dilampirkan dan pengguna membenarkan sandaran imej. Puisi gaya bebas sudah wujud sebelum Shaiful; beliau tidak mencipta genre itu.")},
-  ...boundedHistory(history,images.length?18000:30000),
+  ...(nativeTransport&&!images.length&&Array.isArray(history)?history.slice(-24).filter(m=>m&&["user","assistant"].includes(m.role)&&typeof m.content==="string").map(m=>({role:m.role,content:m.content.slice(0,32000)})):boundedHistory(history,images.length?18000:30000)),
   {role:"user",content:imageContent||boundedText(question,30000)}
  ];
  const attempts=[];
@@ -169,7 +169,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
    // Preserve medium reasoning for concept and follow-up questions. Only genuine
    // low-effort turns should be reduced to the fastest GPT-OSS setting.
    const simple=!!reaction||(["conversation","general","explain"].includes(task)&&reasoningLevel==="low");
-   const outputLimit=Math.min(reaction?500:simple?1500:6000,Math.max(400,maxTokens,reasoningLevel==="high"&&["technical","critique","hypothetical"].includes(task)?2200:0));
+   const outputLimit=nativeTransport?Math.max(400,Math.min(4400,maxTokens)):Math.min(reaction?500:simple?1500:6000,Math.max(400,maxTokens,reasoningLevel==="high"&&["technical","critique","hypothetical"].includes(task)?2200:0));
    // Keep the complete intentional personality in an identical first message.
    // Per-turn guidance has its own system message, allowing whole-message
    // prefix caching without rewriting or shortening that personality.
@@ -292,13 +292,14 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
 }
 // Optional second-model critique: never silently overwrite a user's answer.
  // Requires AKSARA_CROSS_REVIEW=true; default OFF to protect free quotas.
-async function crossReview({question,reply,originalProvider,task="general",timeoutMs=3500}){
+async function crossReview({question,reply,originalProvider,task="general",timeoutMs=3500,signal}){
  if(process.env.AKSARA_CROSS_REVIEW!=="true"||!["technical","explain","critique"].includes(task))return null;
  if(!question||!reply||question.length>2500||reply.length>5000)return null;
  const reviewer=configured().find(p=>p.id!==originalProvider&&p.id!=="workers_ai"&&
   (process.env.AKSARA_HYBRID_ROUTER==="false"||p.id!=="openrouter")&&Date.now()>=(cooldown.get(p.id)||0));
  if(!reviewer)return null;
  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),timeoutMs);
+ const abort=()=>ctrl.abort();if(signal?.aborted)abort();else signal?.addEventListener("abort",abort,{once:true});
  try{
   const headers={"Content-Type":"application/json","Authorization":"Bearer "+process.env[reviewer.key]};
   if(reviewer.id==="openrouter"){headers["HTTP-Referer"]="https://shaifulridhwan-penulispuisigayabebas.netlify.app";headers["X-Title"]="Aksara A.I.";}
@@ -318,7 +319,7 @@ async function crossReview({question,reply,originalProvider,task="general",timeo
   if(!issue||parsed.confidence!=="high")return {checked:true,flag:null,reviewer:reviewer.id};
   return {checked:true,flag:issue,reviewer:reviewer.id};
  }catch(_){return null;}
- finally{clearTimeout(timer);}
+ finally{clearTimeout(timer);signal?.removeEventListener("abort",abort);}
 }
 
 // Public model metadata, not individual availability probes. Do not spend free chat quota.

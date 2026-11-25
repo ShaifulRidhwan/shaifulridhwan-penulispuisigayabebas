@@ -3,6 +3,8 @@ package my.aksara.nativeapp.feature.studio
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -49,7 +51,15 @@ internal object StudioTemplates {
         ImageTemplate("literature","Sastera","✎","Ilustrasi puisi",
             "sastera","4:5",
             "A poetic still life of a handwritten notebook and a single wilted rose beside a rain-soaked window, introspective mood, cinematic film grain, quiet chiaroscuro lighting, elegant subtle literary symbolism",
-            Color(0xff775947),Color(0xff1a2028))
+            Color(0xff775947),Color(0xff1a2028)),
+        ImageTemplate("book","Kulit Buku","▤","Editorial sastera","sastera","4:5","A premium literary book cover composition, a solitary figure in a vast midnight-blue landscape, muted gold moon, textured paper, generous negative space for title, no text",Color(0xff665746),Color(0xff19212e)),
+        ImageTemplate("wallpaper","Wallpaper","✧","Telefon · 9:16","langit","9:16","Vertical smartphone wallpaper, luminous golden moon above misty mountains, deep sapphire sky, clean central negative space, delicate atmospheric light",Color(0xff2f5579),Color(0xff101827)),
+        ImageTemplate("cinema","Sinematik","◈","Frame filem","realistic","16:9","Cinematic widescreen film still of an empty rain-washed urban alley, golden practical lights, natural reflections, 35mm film texture, deep atmosphere",Color(0xff694b3a),Color(0xff162431)),
+        ImageTemplate("product","Produk","◉","Kempen premium","realistic","4:5","Luxury product editorial, a sculptural glass perfume bottle on black basalt, subtle amber rim light, elegant shadow, refined studio photography",Color(0xffa07953),Color(0xff251e28)),
+        ImageTemplate("comic","Komik","✳","Panel cerita","illustration","4:5","Illustrated graphic novel panel, expressive silhouette at a train station, atmospheric inking, controlled color palette, dynamic composition, no text",Color(0xff714e85),Color(0xff211e39)),
+        ImageTemplate("architecture","Seni Bina","⌂","Konsep ruang","realistic","16:9","Architectural visualization of a contemporary tropical library with open atrium, timber and stone, soft daylight, balanced perspective, realistic materials",Color(0xff557d76),Color(0xff142d32)),
+        ImageTemplate("cosmos","Kosmos","☾","Angkasa & sains","langit","3:2","Scientific-inspired deep space panorama of a luminous nebula and distant stars, delicate dust lanes, physically inspired lighting, rich indigo and warm gold",Color(0xff3c558b),Color(0xff171832)),
+        ImageTemplate("fashion","Fesyen","◇","Editorial visual","realistic","4:5","High-end fashion editorial of an elegant dark tailored outfit with fine golden embroidery, dramatic studio light, subtle movement, uncluttered backdrop",Color(0xff94715a),Color(0xff241c28))
     )
     fun byId(id: String): ImageTemplate? = all.firstOrNull { it.id == id }
 }
@@ -60,7 +70,11 @@ internal fun StudioTemplateGallery(onSelect:(ImageTemplate)->Unit) {
     AksaraText("Pilih gaya, ubah prompt, kemudian jana dengan enjin sebenar.",
         size=10.5f,color=AksaraColors.muted)
     Spacer(Modifier.height(10.dp))
-    StudioTemplates.all.chunked(2).forEach { row ->
+    var category by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("Semua") }
+    val categories=listOf("Semua","Sastera","Visual","Reka bentuk")
+    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){categories.forEach{c->AksaraButton(c,{category=c},Modifier.weight(1f),height=32.dp,size=9f,contentColor=if(category==c)AksaraColors.gold else AksaraColors.muted)}}
+    Spacer(Modifier.height(8.dp))
+    StudioTemplates.all.filter{when(category){"Sastera"->it.id in setOf("literature","book","fantasy","wallpaper");"Visual"->it.id in setOf("portrait","cinema","cosmos","fashion","illustration","comic");"Reka bentuk"->it.id in setOf("poster","logo","interior","product","architecture","sticker");else->true}}.chunked(2).forEach { row ->
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
             row.forEach { template ->
                 AksaraGlassSurface(
@@ -74,7 +88,7 @@ internal fun StudioTemplateGallery(onSelect:(ImageTemplate)->Unit) {
                         }
                         AksaraText(template.title,size=12.5f,weight=700,
                             color=Color.White)
-                        AksaraText(template.subtitle,size=9.5f,
+                        AksaraText(template.subtitle+" · "+template.ratio,size=9.5f,
                             color=Color(237,234,230,208))
                     }
                 }

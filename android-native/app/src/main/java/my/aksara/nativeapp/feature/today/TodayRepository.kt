@@ -270,6 +270,7 @@ internal class TodayRepository(context:Context) {
                     prefs.edit().remove(it).remove(it+":at").apply()
                 }
             }
+            my.aksara.nativeapp.feature.chat.NativeRuntimeBus.publish("today."+key.substringBefore(':'),"live")
             TodayFeed(value,false,received,TodayFreshness.LIVE)
         } catch (e:Exception) {
             if(e is CancellationException) throw e
@@ -339,13 +340,13 @@ internal class TodayRepository(context:Context) {
         }
 
     suspend fun github(force:Boolean=false):TodayFeed<TodayCommit> =
-        cached("github",TodayRefreshCoordinator.GITHUB_TTL_MS,force,TodayParsers::commit) {
+        cached("github-v6",TodayRefreshCoordinator.GITHUB_TTL_MS,force,TodayParsers::commit) {
             val base="https://api.github.com/repos/ShaifulRidhwan/shaifulridhwan-penulispuisigayabebas"
-            val commits=JSONArray(request(base+"/commits?sha=rebuild%2Faksara-android-native-v1&per_page=1"))
+            val commits=JSONArray(request(base+"/commits?sha=feature%2Faksara-native-v6&per_page=1"))
             require(commits.length()>0) { "Tiada commit" }
             // CI may be temporarily unavailable; preserve the real commit and mark CI unknown.
             val runs=runCatching {
-                JSONObject(request(base+"/actions/runs?branch=rebuild%2Faksara-android-native-v1&per_page=10"))
+                JSONObject(request(base+"/actions/runs?branch=feature%2Faksara-native-v6&per_page=10"))
                     .optJSONArray("workflow_runs") ?: JSONArray()
             }.getOrDefault(JSONArray())
             // Public events are optional: rate limits must not hide a confirmed commit.
