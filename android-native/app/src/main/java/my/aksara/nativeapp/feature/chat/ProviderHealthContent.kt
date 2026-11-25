@@ -52,7 +52,6 @@ import java.util.Date
                     }
                 }
             }
-            AksaraText("Ready ≠ inferens disahkan. Refresh tidak menggunakan kuota inferens.",size=9f,line=12f,color=AksaraColors.muted)
         }else{
             val detail=snapshot?.providers?.firstOrNull{it.id==expandedId}
             val rows=buildList<Pair<String,String>>{
