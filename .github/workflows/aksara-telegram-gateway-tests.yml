@@ -5,6 +5,7 @@ on:
       - 'netlify/functions/aksara-telegram.mjs'
       - 'netlify/functions/lib/aksara-telegram-gateway.js'
       - 'netlify/functions/lib/aksara-telegram-format.js'
+      - 'netlify/functions/lib/aksara-telegram-public*.js'
       - 'netlify/functions/lib/aksara-function-request.js'
       - 'tests/aksara-telegram-gateway.test.cjs'
       - 'tests/aksara-agent-runtime.test.cjs'

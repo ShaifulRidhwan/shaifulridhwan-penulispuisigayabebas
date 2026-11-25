@@ -68,8 +68,8 @@ test("agent output is split without silent clipping",async()=>{
 
 test("public beta is opt-in, and nonowner never invokes owner services",async()=>{
  const {makePublic}=require("../netlify/functions/lib/aksara-telegram-public");
- let row=null,seq=0,calls=0,ownerCalls=0;
- const store={getWithMetadata:async()=>row?structuredClone(row):null,setJSON:async(k,data,o)=>{if(o.onlyIfNew&&row||o.onlyIfMatch&&o.onlyIfMatch!==row?.etag)return {modified:false};row={data:structuredClone(data),etag:String(++seq)};return {modified:true};}};
+ let rows=new Map(),seq=0,calls=0,ownerCalls=0;
+ const store={getWithMetadata:async k=>rows.has(k)?structuredClone(rows.get(k)):null,setJSON:async(k,data,o)=>{const row=rows.get(k);if(o.onlyIfNew&&row||o.onlyIfMatch&&o.onlyIfMatch!==row?.etag)return {modified:false};rows.set(k,{data:structuredClone(data),etag:String(++seq)});return {modified:true};}};
  const opts={env:{...env,AKSARA_TELEGRAM_PUBLIC_ENABLED:"true",AKSARA_TELEGRAM_PUBLIC_USER_DAILY:"2"},now:()=>1000000,storeFactory:()=>store,infer:async x=>{calls++;assert.deepEqual(x.history,[]);assert.equal(x.memoryNotes,"");assert.equal(x.publicMode,true);return {reply:"public answer",provider:"groq",model:"test"};}};
  const make=fixture();
  const handler=makeHandler({env,now:()=>1000000,storeFactory:()=>{ownerCalls++;throw Error("owner");},linkCommand:()=>{ownerCalls++;},agentCommand:()=>{ownerCalls++;},publicHandler:makePublic(opts)});
@@ -78,16 +78,36 @@ test("public beta is opt-in, and nonowner never invokes owner services",async()=
  for(const c of ["/pair","/remote monitor","/shared list","/agent x","/remember x y","/run","/forgetjob","/routing context"])assert.match((await read(2,c)).text,/tidak tersedia/);
  assert.match((await read(3,"hello")).text,/public answer/);assert.equal((await read(3,"hello")).method,undefined);
  assert.match((await read(4,"another")).text,/public answer/);assert.match((await read(5,"more")).text,/Kuota harian/);
- assert.equal(calls,2);assert.equal(ownerCalls,0);assert.doesNotMatch(JSON.stringify(row),/hello|another|456/);
+ assert.equal(calls,2);assert.equal(ownerCalls,0);assert.doesNotMatch(JSON.stringify([...rows.values()]),/hello|another/);
  const closed=makeHandler({env,now:()=>1000000,publicHandler:makePublic({...opts,env})});assert.equal(JSON.parse((await closed(make.event(1,"hello",456))).body).method,undefined);
  assert.equal(JSON.parse((await handler(make.event(9,"hello",456,"wrong"))).body).error,"Forbidden");
 });
 test("public global cap is shared across users and does not store text",async()=>{
- const {reserve}=require("../netlify/functions/lib/aksara-telegram-public");let row=null;
- const store={getWithMetadata:async()=>row,setJSON:async(k,data)=>{row={data,etag:"x"};return {modified:true};}};
+ const {reserve}=require("../netlify/functions/lib/aksara-telegram-public");const rows=new Map();
+ const store={getWithMetadata:async k=>rows.get(k)||null,setJSON:async(k,data)=>{rows.set(k,{data,etag:"x"});return {modified:true};}};
  const cfg={daily:1,perUser:5,perMinute:2};
  assert.equal((await reserve(store,{id:"userA",update:{id:1,date:1},now:1000,cfg})).ok,true);
  assert.equal((await reserve(store,{id:"userB",update:{id:2,date:1},now:1000,cfg})).reason,"global");
  assert.equal((await reserve(store,{id:"userB",update:{id:3,date:86401},now:86401000,cfg})).ok,true);
- assert.equal(row.data.users.userA,undefined);
+ assert.equal(rows.get("public-global-v2").data.day,1);assert.equal(rows.get("public-global-v2").data.used,1);
+});
+
+function budgetStore(){let seq=0;const rows=new Map();return {rows,getWithMetadata:async k=>rows.has(k)?structuredClone(rows.get(k)):null,setJSON:async(k,data,o)=>{const row=rows.get(k);if(o.onlyIfNew&&row||o.onlyIfMatch&&o.onlyIfMatch!==row?.etag)return {modified:false};rows.set(k,{data:structuredClone(data),etag:String(++seq)});return {modified:true};}};}
+test("public capacity accepts requested 10000/1000 and distributes user state",async()=>{
+ const {config}=require("../netlify/functions/lib/aksara-telegram-public"),b=require("../netlify/functions/lib/aksara-telegram-public-budget");
+ const cfg=config({AKSARA_TELEGRAM_PUBLIC_DAILY:"10000",AKSARA_TELEGRAM_PUBLIC_USER_DAILY:"1000"});assert.equal(cfg.daily,10000);assert.equal(cfg.perUser,1000);
+ const store=budgetStore();let now=1000000;for(let k=0;k<1000;k++){now+=60000;const day=Math.floor(now/86400000);assert.equal(day,0);const c=await b.reserve(store,{id:"one",update:{id:k+1,date:Math.floor(now/1000)},now,cfg});assert.ok(c.ok);await b.finish(store,c,{now,ok:true,provider:"groq"});}
+ assert.equal((await b.reserve(store,{id:"one",update:{id:1001,date:Math.floor(now/1000)},now,cfg})).reason,"user");assert.equal(store.rows.get("public-global-v2").data.used,1000);
+});
+test("public concurrency, circuit and emergency pause preserve owner controls",async()=>{
+ const b=require("../netlify/functions/lib/aksara-telegram-public-budget"),store=budgetStore(),cfg={enabled:true,daily:100,perUser:10,perMinute:2,globalMinute:30,concurrent:1};const now=1000000;
+ const reserve=(id,k)=>b.reserve(store,{id,update:{id:k,date:1000},now,cfg});
+ const first=await reserve("a",1);assert.ok(first.ok);assert.equal((await reserve("b",2)).reason,"busy");await b.finish(store,first,{now,trip:true});
+ for(let k=0;k<4;k++){const c=await reserve("user"+k,k+3);assert.ok(c.ok);await b.finish(store,c,{now,trip:true});}
+ assert.equal((await reserve("c",10)).reason,"circuit");await b.setPaused(store,true);assert.equal((await reserve("d",11)).reason,"paused");await b.setPaused(store,false);assert.match(await b.stats(store,cfg,now),/Circuit breaker: OPEN/);
+});
+test("v1 quota migrates into bounded v2 counter without clearing daily usage",async()=>{
+ const b=require("../netlify/functions/lib/aksara-telegram-public-budget"),store=budgetStore();const cfg={daily:10,perUser:5,perMinute:2,globalMinute:30,concurrent:4};
+ await store.setJSON("public-budget-v1",{day:0,used:3,users:{u:{used:2,minute:0,count:1,last:2,date:10}}},{onlyIfNew:true});
+ const c=await b.reserve(store,{id:"u",update:{id:3,date:100},now:100000,cfg});assert.equal(c.remaining,2);assert.equal(store.rows.get("public-global-v2").data.used,4);
 });
