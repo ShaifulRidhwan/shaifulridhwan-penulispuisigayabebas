@@ -1,4 +1,5 @@
 import {getStore} from "@netlify/blobs";
+import publicJobs from "./lib/aksara-telegram-public-jobs.js";
 import publicGateway from "./lib/aksara-telegram-public.js";
 import gateway from "./lib/aksara-telegram-gateway.js";
 import native from "./lib/aksara-agent-native-inference.js";
@@ -14,9 +15,10 @@ export default async function(request,context){
  const store=name=>getStore({name,consistency:"strong"});
  const runtime=()=>agent.makeRuntime({store:store("aksara-agent-v1"),infer:native.infer,research:native.research,notify:delivery.notifier()});
  const bot=experience.botApi();
+ const jobs=publicJobs.makeJobs({jobStore:()=>store("aksara-public-jobs-v4"),budgetStore:()=>store("aksara-telegram-public-v1"),cfg:publicGateway.config(),infer:native.infer,research:native.research,bot});
  const result=await gateway.makeHandler({
   bot,
-  publicHandler:publicGateway.makePublic({bot,memoryFactory:()=>store("aksara-telegram-public-memory-v1"),storeFactory:()=>store("aksara-telegram-public-v1"),infer:x=>native.infer({...x,signal:request.signal}),research:x=>native.research({...x,signal:request.signal})}),
+  publicHandler:publicGateway.makePublic({jobs,bot,memoryFactory:()=>store("aksara-telegram-public-memory-v1"),storeFactory:()=>store("aksara-telegram-public-v1"),infer:x=>native.infer({...x,signal:request.signal}),research:x=>native.research({...x,signal:request.signal})}),
   stepAgent:async()=>{const a=runtime();const state=await a.tick();return "Checkpoint: "+state+"\n"+await a.command("/job");},
   storeFactory:()=>store("aksara-telegram-v1"),
   infer:async({question,history,memoryNotes,publicMode,routing,media})=>native.infer({question,history,memoryNotes,publicMode,routing,media,signal:request.signal,ip:context.ip||"telegram"}),

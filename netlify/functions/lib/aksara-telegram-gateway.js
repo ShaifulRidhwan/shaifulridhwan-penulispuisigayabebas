@@ -31,7 +31,7 @@ function unseal(value,key,owner){
  if(!Array.isArray(history)||history.length>MAX_HISTORY||history.some(x=>!["user","assistant"].includes(x?.role)||typeof x.content!=="string"||x.content.length>MAX_TEXT))throw Error("Invalid memory");
  return history;
 }
-function send(chat,text){return reply(200,{method:"sendMessage",chat_id:chat,text:String(text).slice(0,MAX_TEXT),link_preview_options:{is_disabled:true}});}
+function send(chat,text,markup){return reply(200,{method:"sendMessage",chat_id:chat,text:String(text).slice(0,MAX_TEXT),link_preview_options:{is_disabled:true},...(markup?{reply_markup:markup}:{})});}
 function fresh(state,update){return !state||update.date>state.date||update.date===state.date&&update.id>state.id;}
 function makeHandler({env=process.env,storeFactory,infer,agentCommand,linkCommand,sharedNotes,providerStatus,bot,stepAgent,publicHandler,now=Date.now}){
  return async function(event){
@@ -49,7 +49,7 @@ function makeHandler({env=process.env,storeFactory,infer,agentCommand,linkComman
    (typeof m?.text!=="string"&&!m?.photo&&!m?.voice&&!m?.audio&&!m?.document))return ack();
   if(String(m.from.id)!==cfg.owner){
    if(!publicHandler)return ack();
-   try{const answer=await publicHandler({message:m,update:{id:u.update_id,date:m.date}});return typeof answer==="string"&&answer?send(m.chat.id,answer):ack();}catch(_){return ack();}
+   try{const answer=await publicHandler({message:m,update:{id:u.update_id,date:m.date}});return typeof answer==="string"&&answer?send(m.chat.id,answer):answer&&typeof answer.text==="string"?send(m.chat.id,answer.text,answer.replyMarkup):ack();}catch(_){return ack();}
   }
   const attachment=!!(m.photo||m.voice||m.audio||m.document);
   const original=typeof m.text==="string"?m.text.trim():typeof m.caption==="string"?m.caption.trim():m.voice||m.audio?"Transkripsikan audio ini dan tandakan bahagian yang tidak jelas.":"Analisis lampiran ini berdasarkan kandungannya.";

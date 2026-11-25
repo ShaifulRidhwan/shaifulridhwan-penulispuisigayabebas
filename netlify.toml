@@ -147,3 +147,6 @@
 
 [functions."aksara-agent-run-background"]
   external_node_modules = ["@netlify/blobs"]
+
+[functions."aksara-public-run-background"]
+  external_node_modules = ["@netlify/blobs"]
