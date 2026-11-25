@@ -33,13 +33,14 @@ data class ChatState(val messages: List<Message> = emptyList(), val archive: Lis
     val modelRegistry: List<P3Intelligence.ModelInfo> = emptyList(),
     val pendingDrafts: List<PendingDraft> = emptyList(),
     val completedRequests: Int = 0, val failedRequests: Int = 0,
-    val nativeTrace:NativeRequestTrace?=null, val responsePhase: String = "idle", val lastRequestMs:Long?=null, val lastFirstTokenMs:Long?=null, val healthRoundTripMs:Long?=null)
+    val executionTools:Map<String,String> = emptyMap(), val nativeTrace:NativeRequestTrace?=null, val responsePhase: String = "idle", val lastRequestMs:Long?=null, val lastFirstTokenMs:Long?=null, val healthRoundTripMs:Long?=null)
 
 /** Real request stages only; no simulated provider connection or fake progress %. */
 internal object ChatResponseLifecycle {
     fun label(phase:String):String = when(phase) {
         "saving" -> "Menyimpan mesej"
         "context" -> "Menyediakan konteks"
+        "recall" -> "Mencari ingatan sesi setempat"
         "native_tool" -> "Menyemak modul native"
         "connecting" -> "Menghubungi backend"
         "streaming" -> "Menjana respons"
@@ -285,7 +286,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         if (newAttachment) activeAttachment=effective
         mutable.update { clearAnswerDiagnostics(it.copy(messages = previous + user + assistant,
             sessionStarts = if (previous.isEmpty() || it.resumedFromHistory) (it.sessionStarts + user.id).distinct() else it.sessionStarts,
-            resumedFromHistory = false, busy = true, responsePhase = "saving",
+            resumedFromHistory = false, busy = true, responsePhase = "saving", executionTools=emptyMap(),
             error = null, nextJourney = null)) }
         requestJob = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             // Every delta remains recoverable; only UI publishes are batched to frames.
@@ -316,17 +317,24 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 if (activeRequestId == requestId)
                     mutable.update { it.copy(responsePhase = "context") }
                 // Native observations precede provider inference; an unavailable tool cannot be replaced with guessed facts.
-                val nativeAgent=question.trim().startsWith("/agent native:",ignoreCase=true)
+                val explicitAgent=question.trim().startsWith("/agent native:",ignoreCase=true)
+                val automaticAgent=LiveExecutionIntent.agentObjective(question)
+                val nativeAgent=explicitAgent || automaticAgent!=null
                 val nativeRequest=if(BuildConfig.NATIVE_CORE_ENABLED&&effective==null&&documentText.isBlank())
-                    (if(nativeAgent)NativeRuntimePlanner.agentPlan(question) else NativeRuntimePlanner.plan(question,previous))?.let{NativeRuntimePlanner.adapt(it,savedContext)} else null
+                    (if(nativeAgent)NativeRuntimePlanner.agentPlan(automaticAgent?.let{"/agent native: "+it}?:question) else NativeRuntimePlanner.plan(LiveExecutionIntent.nativeQuestion(question),previous))?.let{NativeRuntimePlanner.adapt(it,savedContext)} else null
                 if(nativeRequest!=null||nativeAgent){
-                    mutable.update{it.copy(responsePhase="native_tool")}
+                    mutable.update{it.copy(responsePhase="native_tool",executionTools=nativeRequest?.requests?.associate{r->r.tool.id to "queued"}?:emptyMap())}
+                    val progress:(String,String)->Unit={tool,status->
+                        if(activeRequestId==requestId)mutable.update{it.copy(executionTools=it.executionTools+(tool to status))}
+                    }
                     val started=android.os.SystemClock.elapsedRealtime()
                     val result=if(nativeRequest==null){
                         ChatEvent.Done("Native Agent hanya menerima pemerhatian setempat yang dibenarkan: status peranti, status Linux, semak GCC dan Python. Native Core mesti aktif; lampiran tidak disokong. Tiada arahan dihantar ke cloud.","aksara_local",emptyList(),model="native-agent",researchStatus="native_unavailable")
-                    }else if(nativeAgent)nativeBridge.executeAgent(nativeRequest)
+                    }else if(nativeAgent)nativeBridge.executeAgent(nativeRequest,progress)
                     else if(nativeRequest.requests.singleOrNull()?.tool==NativeToolRouter.Tool.PROVIDER_HEALTH){
+                        progress("provider.health","running")
                         refreshProviders(false).join()
+                        progress("provider.health",if(state.value.providerHealth==null)"unavailable" else "returned")
                         val snapshot=state.value.providerHealth
                         val rows=state.value.providers
                         val report=buildString{
@@ -342,7 +350,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                             append("\nNative tools dan Cloud Studio mempunyai laluan berasingan. Degraded tidak semestinya semua provider gagal.")
                         }
                         ChatEvent.Done(report,"aksara_local",emptyList(),model="native-system-bridge-v6",researchStatus=if(snapshot==null)"native_unavailable" else "native_observation",toolsUsed=listOf("provider.health"),evidenceLevel=if(snapshot==null)"no_external_evidence" else "native_observation")
-                    }else nativeBridge.executePlan(nativeRequest)
+                    }else nativeBridge.executePlan(nativeRequest,progress)
                     ensureActive()
                     if(activeRequestId!=requestId)return@launch
                     val reply=result.reply+if(result.sources.isNotEmpty())
@@ -365,7 +373,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         completedRequests=value.completedRequests+1,responsePhase="finalizing")}
                     return@launch
                 }
-                val episode=if(BuildConfig.NATIVE_CORE_ENABLED&&effective==null&&documentText.isBlank())NativeEpisodicMemory.request(question)else null
+                val episode=if(BuildConfig.NATIVE_CORE_ENABLED&&effective==null&&documentText.isBlank())NativeEpisodicMemory.request(LiveExecutionIntent.memoryQuestion(question))else null
+                if(episode!=null&&savedContext.memoryEnabled&&contextReadable)mutable.update{it.copy(responsePhase="recall")}
                 val recalled=if(episode!=null&&savedContext.memoryEnabled&&contextReadable)withContext(Dispatchers.Default){NativeEpisodicMemory.retrieve(state.value.archive,state.value.sessionStarts,(previous.map{it.id}+user.id+assistant.id).toSet(),episode.topic)}else emptyList()
                 val localEpisode=if(episode==null)null else if(!savedContext.memoryEnabled||!contextReadable)"Memori tidak tersedia." else if(episode.topic.isBlank())"Format: ingat sesi lama: topik (setempat), atau rujuk sesi lama: soalan (Gemini sahaja)." else if(!episode.cloud||recalled.isEmpty())NativeEpisodicMemory.render(recalled) else null
                 val localBridge=if(BuildConfig.NATIVE_CORE_ENABLED&&effective==null&&documentText.isBlank()&&episode==null)withContext(Dispatchers.IO){runCatching{NativeEcosystemBridge.answer(getApplication<Application>(),question)}.getOrElse{"Snapshot setempat tidak tersedia."}}else null

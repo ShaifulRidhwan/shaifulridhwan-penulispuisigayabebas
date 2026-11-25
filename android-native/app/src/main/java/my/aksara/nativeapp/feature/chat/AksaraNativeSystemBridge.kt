@@ -95,18 +95,18 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
         researchStatus=if(available)"native_observation" else "native_unavailable",toolsUsed=listOf(r.tool.id),
         evidenceLevel=if(available)"native_observation" else "no_external_evidence")
     private fun unavailable(r:NativeToolRouter.Request,why:String)=answer(r,"Aksara tidak dapat mengesahkan data "+r.tool.id+": "+why+". Tiada angka atau status direka.",false)
-    suspend fun executeAgent(plan:NativeRuntimePlanner.Plan):ChatEvent.Done {
-        val first=executePlan(plan)
+    suspend fun executeAgent(plan:NativeRuntimePlanner.Plan,progress:(String,String)->Unit={_,_->}):ChatEvent.Done {
+        val first=executePlan(plan,progress)
         val retry=first.researchStatus=="native_unavailable" && NativeResourceGovernor.allowExtraWork(context)
-        val result=if(retry)executePlan(plan.copy(sequential=true)) else first
+        val result=if(retry)executePlan(plan.copy(sequential=true),progress) else first
         val status=if(result.researchStatus=="native_observation") "Pemerhatian tersedia" else "Pemerhatian belum lengkap"
         return result.copy(reply="**Native Agent Loop**\n\nPlan: "+plan.requests.joinToString{it.tool.id}+
             "\nExecute: pemerhatian setempat · "+(if(retry)"1 retry berurutan" else "1 percubaan")+
             "\nVerify: "+status+" (bukan pengesahan fakta luar)\n\n"+result.reply)
     }
-    suspend fun executePlan(plan:NativeRuntimePlanner.Plan):ChatEvent.Done=coroutineScope {
-        val results=if(plan.sequential||!NativeResourceGovernor.allowExtraWork(context))plan.requests.map{execute(it)}
-            else plan.requests.map{r->async{execute(r)}}.awaitAll()
+    suspend fun executePlan(plan:NativeRuntimePlanner.Plan,progress:(String,String)->Unit={_,_->}):ChatEvent.Done=coroutineScope {
+        val results=if(plan.sequential||!NativeResourceGovernor.allowExtraWork(context))plan.requests.map{execute(it,progress)}
+            else plan.requests.map{r->async{execute(r,progress)}}.awaitAll()
         if(results.size==1)return@coroutineScope results.first()
         val ok=results.count{it.researchStatus=="native_observation"}
         val any=results.any{it.researchStatus!="native_unavailable"}
@@ -122,13 +122,15 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
             model="native-system-bridge-v6",researchStatus=if(ok==results.size)"native_observation" else if(!any)"native_unavailable" else "native_partial",
             toolsUsed=results.flatMap{it.toolsUsed}.distinct(),evidenceLevel=if(any)"native_observation" else "no_external_evidence")
     }
-    suspend fun execute(r:NativeToolRouter.Request):ChatEvent.Done{
+    suspend fun execute(r:NativeToolRouter.Request,progress:(String,String)->Unit={_,_->}):ChatEvent.Done{
+        progress(r.tool.id,"running")
         val started=android.os.SystemClock.elapsedRealtime()
-        val result=executeOne(r)
+        val result=executeOne(r,progress)
+        progress(r.tool.id,when(result.researchStatus){"native_unavailable"->"unavailable";"research_partial","native_partial","native_stale"->"partial";else->"returned"})
         NativeRuntimeBus.publish(r.tool.id,if(result.researchStatus=="native_unavailable")"unavailable" else if(result.researchStatus in setOf("research_partial","native_partial","native_stale"))"partial" else "ok",android.os.SystemClock.elapsedRealtime()-started,true)
         return result
     }
-    private suspend fun executeOne(r:NativeToolRouter.Request):ChatEvent.Done=try{
+    private suspend fun executeOne(r:NativeToolRouter.Request,progress:(String,String)->Unit):ChatEvent.Done=try{
         withTimeoutOrNull(when(r.tool){NativeToolRouter.Tool.RESEARCH,NativeToolRouter.Tool.STUDIO_GENERATE->110_000L;NativeToolRouter.Tool.CRYPTO->45_000L;else->25_000L}){
             when(r.tool){
                 NativeToolRouter.Tool.CRYPTO->crypto(r)
@@ -137,7 +139,7 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
                 NativeToolRouter.Tool.MONITOR->monitor(r)
                 NativeToolRouter.Tool.LINUX->linux(r)
                 NativeToolRouter.Tool.EXPLORER->files(r)
-                NativeToolRouter.Tool.RESEARCH->research(r)
+                NativeToolRouter.Tool.RESEARCH->research(r,progress)
                 NativeToolRouter.Tool.LINUX_PROBE->answer(r,NativeLinuxProbe.run(context,r.argument))
                 NativeToolRouter.Tool.STUDIO->studio(r)
                 NativeToolRouter.Tool.STUDIO_GENERATE->generateStudio(r)
@@ -273,12 +275,15 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
             return answer(r,"**Studio Antara · imej siap**\n\n"+row.model+" · "+row.width+"×"+row.height+"\n\nDisimpan dalam galeri Studio.").copy(studioImageId=row.id)
         }finally{result.bitmap.recycle()}
     }
-    private suspend fun research(r:NativeToolRouter.Request):ChatEvent.Done{
+    private suspend fun research(r:NativeToolRouter.Request,progress:(String,String)->Unit):ChatEvent.Done{
         val findings=mutableListOf<DeepResearchEngine.Finding>()
         val failures=mutableListOf<String>()
-        for(angle in DeepResearchEngine.angles){
+        for((index,angle) in DeepResearchEngine.angles.withIndex()){
+            val step="research.angle."+(index+1)
+            progress(step,"running")
             val result=try{withTimeoutOrNull(32_000L){DeepResearchEngine.query(api,DeepResearchEngine.prompt(r.argument,angle))}}catch(e:CancellationException){throw e}catch(_:Exception){null}
             if(result!=null&&result.sources.isNotEmpty()&&result.evidenceLevel !in setOf("no_external_evidence","links_only"))findings.add(DeepResearchEngine.Finding(angle,result))else failures.add(angle+": bukti tidak mencukupi atau tamat masa")
+            progress(step,if(findings.any{it.angle==angle})"returned" else "unavailable")
         }
         if(findings.isEmpty())return unavailable(r,"Deep Research tidak menerima bukti mencukupi daripada gateway")
         val sources=findings.flatMap{it.answer.sources}.distinctBy{it.second}.take(12)

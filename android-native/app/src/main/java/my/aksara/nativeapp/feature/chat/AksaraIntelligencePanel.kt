@@ -33,7 +33,7 @@ internal object IntelligenceCatalogue{
     val m=state.learning
     fun ask(q:String){if(!state.busy&&q.isNotBlank())onAsk(q)}
     if(page.isBlank()){
-        AksaraText("Native Cognitive Architecture · V6.6",size=10.5f,color=AksaraColors.gold)
+        AksaraText("Native Cognitive Architecture · V7.0",size=10.5f,color=AksaraColors.gold)
         IntelligenceCatalogue.entries.forEach{entry->
             AksaraGlassSurface(Modifier.fillMaxWidth(),radius=13.dp,border=AksaraModalStyle.border){
                 Row(Modifier.fillMaxWidth().clickable{page=entry.title}.padding(horizontal=10.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
@@ -78,43 +78,18 @@ internal object IntelligenceCatalogue{
                     IntelligenceFact("Ringkasan",t.summaryChars.toString()+" aksara")
                     IntelligenceFact("Episodik",t.episodicChars.toString()+" aksara")
                 }
-                var topic by rememberSaveable{mutableStateOf("")}
-                var preview by remember{mutableStateOf("")}
-                IntelligenceInput(topic,{topic=it.take(300)},"Topik ingatan")
-                AksaraButton("Pratonton pemilihan nota setempat",{val unavailable=m.detail.filter{it.retired||it.negative>=2&&it.negative>it.positive}.map{it.topic.lowercase(java.util.Locale.ROOT)}.toSet();val eligibleNotes=state.memoryNotes.lines().filterNot{line->line.startsWith("[Kemahiran Aksara] ")&&line.removePrefix("[Kemahiran Aksara] ").substringBefore(" => ").trim().lowercase(java.util.Locale.ROOT) in unavailable}.joinToString("\n");preview=ContextPolicy.selectMemory(eligibleNotes,topic).ifBlank{"Tiada nota terpilih."}},Modifier.fillMaxWidth(),height=35.dp,enabled=topic.isNotBlank())
-                if(preview.isNotBlank())IntelligenceNote(preview)
-                AksaraButton("Ingat sesi lama",{ask("ingat sesi lama: "+topic)},Modifier.fillMaxWidth(),height=35.dp,enabled=topic.isNotBlank()&&!state.busy)
-                AksaraButton("Rujuk sesi lama melalui Gemini",{ask("rujuk sesi lama: "+topic)},Modifier.fillMaxWidth(),height=35.dp,enabled=topic.isNotBlank()&&!state.busy)
-                IntelligenceNote("Pratonton nota tidak menggunakan embedding atau ledger penuh. Rujukan cloud memerlukan tindakan eksplisit; ingatan biasa kekal setempat.")
+                IntelligenceNote("Retrieval biasa berjalan automatik mengikut konteks. Untuk arkib setempat, tanya dalam Bilik Antara: ingat semula tentang projek Linux.")
+                IntelligenceNote("Rujukan cloud kekal eksplisit: rujuk sesi lama: topik. Memori OFF dihormati.")
             }
         }
         "Continuous Learning"->{
-            AksaraLearningLaboratory(state)
+            IntelligenceFact("Memori",if(state.memoryEnabled)"ON" else "OFF")
             if(state.memoryEnabled){
-                IntelligenceNote("Kitaran evolusi: pengalaman berulang → calon prosedur → ujian kontrak → draf → kelulusan → retrieval. Model tidak melatih semula beratnya.")
-                AksaraButton("Semak draf kemahiran",{ask("draf kemahiran")},Modifier.fillMaxWidth(),height=35.dp,enabled=!state.busy)
-                AksaraButton("Kurikulum pembelajaran",{ask("kurikulum pembelajaran")},Modifier.fillMaxWidth(),height=35.dp,enabled=!state.busy)
-                var number by rememberSaveable{mutableStateOf("")}
-                IntelligenceInput(number,{number=it.filter{c->c.isDigit()}.take(2)},"Nombor draf")
-                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                    AksaraButton("Uji draf",{ask("uji draf: "+number)},Modifier.weight(1f),height=35.dp,enabled=number.isNotBlank()&&!state.busy)
-                    AksaraButton("Lulus draf",{ask("lulus kemahiran: "+number)},Modifier.weight(1f),height=35.dp,enabled=number.isNotBlank()&&!state.busy)
-                }
-                var topic by rememberSaveable{mutableStateOf("")}
-                IntelligenceInput(topic,{topic=it.take(80)},"Topik kemahiran")
-                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                    AksaraButton("Banding versi",{ask("banding versi: "+topic)},Modifier.weight(1f),height=35.dp,enabled=topic.isNotBlank()&&!state.busy)
-                    AksaraButton("Uji kemahiran",{ask("uji kemahiran: "+topic)},Modifier.weight(1f),height=35.dp,enabled=topic.isNotBlank()&&!state.busy)
-                }
-                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                    AksaraButton("Maklum balas baik",{ask("maklum balas baik: "+topic)},Modifier.weight(1f),height=35.dp,enabled=topic.isNotBlank()&&!state.busy)
-                    AksaraButton("Maklum balas buruk",{ask("maklum balas buruk: "+topic)},Modifier.weight(1f),height=35.dp,enabled=topic.isNotBlank()&&!state.busy)
-                }
-                var confirmRollback by remember(topic){mutableStateOf(false)}
-                AksaraButton(if(confirmRollback)"Sahkan undur kemahiran" else "Undur kemahiran",{if(confirmRollback){ask("undur kemahiran: "+topic);confirmRollback=false}else confirmRollback=true},Modifier.fillMaxWidth(),height=35.dp,enabled=topic.isNotBlank()&&!state.busy)
-                var correction by rememberSaveable{mutableStateOf("")}
-                IntelligenceInput(correction,{correction=it.take(500)},"Pembetulan prosedur")
-                AksaraButton("Cadang pembetulan",{ask("pembetulan pengalaman: "+topic+" => "+correction)},Modifier.fillMaxWidth(),height=35.dp,enabled=topic.isNotBlank()&&correction.isNotBlank()&&!state.busy)
+                IntelligenceFact("Refleksi",m.reviews.toString())
+                IntelligenceFact("Evolusi / rollback",m.evolutions.toString()+" / "+m.rollbacks)
+                m.events.takeLast(8).forEach{IntelligenceNote(it)}
+                IntelligenceNote("Pembelajaran berjalan dalam chat. Taip draf kemahiran, uji draf: nombor, atau kurikulum pembelajaran. Kelulusan dan rollback kekal arahan eksplisit; tiada promosi autonomi.")
+                IntelligenceNote("Untuk pembetulan: pembetulan pengalaman: topik => prosedur. Kemahiran asal tidak ditukar tanpa arahan pengguna.")
             }
         }
         "Knowledge Intelligence"->{
@@ -122,9 +97,7 @@ internal object IntelligenceCatalogue{
                 val links=remember(state.archive,state.messages){P3Intelligence.topicLinks((state.archive+state.messages).distinctBy{it.id}.takeLast(300))}
                 links.take(12).forEach{IntelligenceFact(it.first+" + "+it.second,it.mentions.toString()+" sebutan")}
                 if(links.isEmpty())IntelligenceNote("Belum ada hubungan topik yang dikesan.")
-                IntelligenceNote("Hubungan co-occurrence, bukan fakta yang disahkan.")
-                AksaraButton("Peta pengetahuan",{ask("peta pengetahuan")},Modifier.fillMaxWidth(),height=35.dp,enabled=!state.busy)
-                AksaraButton("Masa fakta",{ask("masa fakta")},Modifier.fillMaxWidth(),height=35.dp,enabled=!state.busy)
+                IntelligenceNote("Hubungan co-occurrence, bukan fakta yang disahkan. Tanya peta pengetahuan atau masa fakta dalam chat.")
             }
         }
         "Identity & Personality"->{
@@ -144,7 +117,6 @@ internal object IntelligenceCatalogue{
             IntelligenceFact("Carian terakhir",state.lastResearchStatus.ifBlank{"Belum dilaporkan"})
             IntelligenceFact("Semakan model",state.lastReviewApplied?.toString()?:"Belum dilaporkan")
             state.nativeTrace?.audit?.filterKeys{it.contains("Claim",true)||it.contains("Evidence",true)||it.contains("Quote",true)||it.contains("Conflict",true)}?.forEach{(k,v)->IntelligenceFact(k,v)}
-            AksaraButton("Graf bukti tersimpan",{ask("graf bukti")},Modifier.fillMaxWidth(),height=35.dp,enabled=state.memoryEnabled&&!state.busy)
             IntelligenceNote("Padanan petikan dan konflik calon bukan pengesahan fakta bebas.")
         }
         "Intelligence Benchmark"->{
@@ -152,8 +124,7 @@ internal object IntelligenceCatalogue{
             AksaraButton("Jalankan ujian setempat",{checks=NativeEvolution.benchmark()},Modifier.fillMaxWidth(),height=36.dp)
             checks.forEach{(k,v)->IntelligenceFact(k,if(v)"LULUS" else "GAGAL")}
             if(checks.isNotEmpty())IntelligenceFact("Kontrak",checks.count{it.second}.toString()+"/"+checks.size)
-            AksaraButton("Benchmark model cloud",{ask("benchmark model")},Modifier.fillMaxWidth(),height=36.dp,enabled=!state.busy)
-            IntelligenceNote("Ujian cloud sedia ada menggunakan Gemini; ujian setempat ialah kontrak logik, bukan ujian IQ atau semua provider.")
+            IntelligenceNote("Taip benchmark model dalam chat untuk ujian cloud eksplisit. Ujian cloud sedia ada menggunakan Gemini; ujian setempat ialah kontrak logik, bukan ujian IQ atau semua provider.")
         }
         "Evolution Analytics"->{
             val feedback=remember(context){NativeQualityFeedback(context)}

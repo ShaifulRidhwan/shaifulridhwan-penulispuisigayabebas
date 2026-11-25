@@ -64,7 +64,7 @@ internal fun AksaraSettings(
     val routingPrefs=remember(context){context.getSharedPreferences("aksara_native_routing",android.content.Context.MODE_PRIVATE)}
     var contextFallback by rememberSaveable { mutableStateOf(routingPrefs.getBoolean("context_fallback",true)) }
     val tabs=listOf(
-        Triple("Kecerdasan & Model","Thinking, model dan laluan inferens",SettingsCategoryIcons.getValue("Kecerdasan & Model")),
+        Triple("Kecerdasan & Model","Keutamaan Thinking dan privasi routing",SettingsCategoryIcons.getValue("Kecerdasan & Model")),
         Triple("Chat & Lampiran","Konteks sesi, fail, eksport dan draf",SettingsCategoryIcons.getValue("Chat & Lampiran")),
         Triple("Voice & Audio","Gemini Live, bahasa dan peranti audio",SettingsCategoryIcons.getValue("Voice & Audio")),
         Triple("Memori & Privasi","Pembelajaran, kunci dan perlindungan data",SettingsCategoryIcons.getValue("Memori & Privasi")),
@@ -107,7 +107,7 @@ internal fun AksaraSettings(
                             SettingsGroup(name,description,icon,false,{notice="";expanded=name}) {}
                         }
                         SettingsGroup("Advanced Settings","Seni bina, integrasi dan diagnostik runtime","settings",false,{notice="";expanded="";advancedDetail=false;advancedPage=true}) {}
-                        SettingsGroup("Aksara Intelligence","Kognitif, pembelajaran dan evolusi kecerdasan","research",false,{notice="";expanded="";intelligenceDetail=false;intelligencePage=true}) {}
+                        SettingsGroup("Aksara Intelligence","Pemerhatian kognitif dan evolusi kecerdasan","research",false,{notice="";expanded="";intelligenceDetail=false;intelligencePage=true}) {}
                     } else {
                         when(expanded) {
                                 "Kecerdasan & Model" -> {
@@ -134,7 +134,7 @@ internal fun AksaraSettings(
                                             routingPrefs.edit().putBoolean("context_fallback",contextFallback).apply()
                                         },Modifier.fillMaxWidth(),height=38.dp,size=11f,enabled=!state.busy)
                                     }
-                                    AksaraButton("Semak Provider Health",onRefresh,Modifier.fillMaxWidth(),height=36.dp,size=10.5f)
+                                    AksaraText("Untuk diagnostik langsung, taip status multi ai dalam Bilik Antara.",size=10.5f,color=AksaraColors.muted)
                                     state.providers.forEach { (id,status) -> SettingsFact(id,status) }
                                 }
                                 "Chat & Lampiran" -> {
