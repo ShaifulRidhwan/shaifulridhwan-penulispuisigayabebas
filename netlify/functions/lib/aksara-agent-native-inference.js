@@ -1,7 +1,7 @@
 "use strict";
 const native=require("../aksara-native-chat");
-async function infer({question,history=[],signal,ip="aksara-agent-owner",effort="low"}){
- const body={nativeProtocol:1,question,history,nativePlan:{purpose:"chat",task:"general",effort,providers:["gemini"],private:true,search:false,url:false,verify:false,outputBudget:1200}};
+async function infer({question,history=[],memoryNotes="",signal,ip="aksara-agent-owner",effort="low"}){
+ const body={nativeProtocol:1,question,history,memoryNotes:memoryNotes.slice(0,8000),nativePlan:{purpose:"chat",task:"general",effort,providers:["gemini"],private:true,search:false,url:false,verify:false,outputBudget:1200}};
  const r=await native.handler({httpMethod:"POST",headers:{"x-nf-client-connection-ip":ip},body:JSON.stringify(body),signal});
  if(r.statusCode!==200)throw Object.assign(Error("Native inference unavailable"),{status:r.statusCode});
  const data=JSON.parse(r.body);

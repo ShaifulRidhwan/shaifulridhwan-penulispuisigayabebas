@@ -22,7 +22,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Verify Native V6 source contracts
-        run: node --test tests/aksara-native-gateway.test.cjs tests/aksara-agent-runtime.test.cjs tests/aksara-telegram-gateway.test.cjs
+        run: node --test tests/aksara-native-gateway.test.cjs tests/aksara-agent-runtime.test.cjs tests/aksara-telegram-gateway.test.cjs tests/aksara-device-link.test.cjs
       - name: Check deployed Native V6 readiness
         id: gateway
         continue-on-error: true

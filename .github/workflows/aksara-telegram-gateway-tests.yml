@@ -6,6 +6,8 @@ on:
       - 'netlify/functions/lib/aksara-telegram-gateway.js'
       - 'tests/aksara-telegram-gateway.test.cjs'
       - 'tests/aksara-agent-runtime.test.cjs'
+      - 'tests/aksara-device-link.test.cjs'
+      - 'netlify/functions/**/aksara-device-link*'
       - 'netlify/functions/**/aksara-agent-*'
       - 'netlify/functions/**/aksara-whatsapp*'
       - '.github/workflows/aksara-telegram-gateway-tests.yml'
@@ -23,4 +25,4 @@ jobs:
         with:
           node-version: '22'
       - run: node --check netlify/functions/aksara-telegram.js
-      - run: node --test tests/aksara-telegram-gateway.test.cjs tests/aksara-agent-runtime.test.cjs
+      - run: node --test tests/aksara-telegram-gateway.test.cjs tests/aksara-agent-runtime.test.cjs tests/aksara-device-link.test.cjs
