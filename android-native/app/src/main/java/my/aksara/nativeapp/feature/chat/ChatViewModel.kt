@@ -313,7 +313,24 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 if(nativeRequest!=null){
                     mutable.update{it.copy(responsePhase="native_tool")}
                     val started=android.os.SystemClock.elapsedRealtime()
-                    val result=nativeBridge.executePlan(nativeRequest)
+                    val result=if(nativeRequest.requests.singleOrNull()?.tool==NativeToolRouter.Tool.PROVIDER_HEALTH){
+                        refreshProviders(false).join()
+                        val snapshot=state.value.providerHealth
+                        val rows=state.value.providers
+                        val report=buildString{
+                            append("**Diagnostik Multi A.I.**\n\nStatus: "+ProviderConnectionStatus.label(rows)+"\n\n")
+                            if(snapshot==null)append(rows.firstOrNull{it.first=="backend"}?.second?:"Gateway belum disahkan")
+                            else snapshot.providers.forEach{p->
+                                val normalized=rows.firstOrNull{it.first==p.id}?.second?:p.status
+                                append("- **"+p.name+"**: "+normalized+" · "+(p.http?.let{"HTTP $it"}?:"HTTP tidak dilaporkan"))
+                                if(p.latencyMs!=null)append(" · "+p.latencyMs+" ms")
+                                if(p.reason.isNotBlank())append(" · "+p.reason)
+                                append("\n")
+                            }
+                            append("\nNative tools dan Cloud Studio mempunyai laluan berasingan. Degraded tidak semestinya semua provider gagal.")
+                        }
+                        ChatEvent.Done(report,"aksara_local",emptyList(),model="native-system-bridge-v6",researchStatus=if(snapshot==null)"native_unavailable" else "native_observation",toolsUsed=listOf("provider.health"),evidenceLevel=if(snapshot==null)"no_external_evidence" else "native_observation")
+                    }else nativeBridge.executePlan(nativeRequest)
                     ensureActive()
                     if(activeRequestId!=requestId)return@launch
                     val reply=result.reply+if(result.sources.isNotEmpty())
@@ -327,7 +344,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     mutable.update{value->value.copy(
                         messages=value.messages.map{if(it.id==assistant.id)it.copy(text=reply,incomplete=false,
                             provider=result.provider,model=result.model,researchStatus=result.researchStatus,
-                            toolsUsed=result.toolsUsed,evidenceLevel=result.evidenceLevel)else it},
+                            toolsUsed=result.toolsUsed,evidenceLevel=result.evidenceLevel,studioImageId=result.studioImageId)else it},
                         lastProvider=result.provider,lastModel=result.model,lastResearchStatus=result.researchStatus,
                         lastToolsUsed=result.toolsUsed,lastEvidenceLevel=result.evidenceLevel,
                         lastRequestMs=android.os.SystemClock.elapsedRealtime()-started,

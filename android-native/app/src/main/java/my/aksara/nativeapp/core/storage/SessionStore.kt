@@ -22,7 +22,7 @@ data class Message(
     // Optional per-answer backend facts. Defaults preserve older encrypted archives.
     val model: String? = null, val researchStatus: String? = null,
     val toolsUsed: List<String> = emptyList(), val evidenceLevel: String? = null,
-    val reviewApplied: Boolean? = null
+    val reviewApplied: Boolean? = null, val studioImageId:String?=null
 )
 data class SessionSnapshot(val messages: List<Message>, val sessionStarts: List<String> = emptyList())
 
@@ -76,7 +76,7 @@ class SessionStore(context: Context) {
                     }
                 } ?: emptyList(),
                 it.optString("evidenceLevel").takeIf { v -> v.isNotBlank() && v != "null" },
-                it.opt("reviewApplied") as? Boolean)
+                it.opt("reviewApplied") as? Boolean, it.optString("studioImageId").takeIf{v->v.matches(Regex("[a-f0-9-]{36}"))})
         }
         val fromIndex = runCatching {
             if (!index.baseFile.exists()) emptyList()
@@ -96,7 +96,7 @@ class SessionStore(context: Context) {
                 .put("researchStatus", it.researchStatus ?: JSONObject.NULL)
                 .put("toolsUsed", JSONArray(it.toolsUsed.take(12)))
                 .put("evidenceLevel", it.evidenceLevel ?: JSONObject.NULL)
-                .put("reviewApplied", it.reviewApplied ?: JSONObject.NULL)) }
+                .put("reviewApplied", it.reviewApplied ?: JSONObject.NULL).put("studioImageId",it.studioImageId ?: JSONObject.NULL)) }
         }
         // Write the original v1 shape so an older APK can still open this archive.
         writeEncrypted(file, data.toString())

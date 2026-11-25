@@ -18,7 +18,7 @@ internal object NativeToolRouter {
         CRYPTO("today.crypto"), WEATHER("today.weather"), FORECAST("today.forecast"),
         PRAYER("today.prayer"), COMMIT("today.github"), MONITOR("system.monitor"),
         LINUX("linux.inventory"), EXPLORER("explorer.list"), RESEARCH("deep_research"),
-        LINUX_PROBE("linux.probe"), STUDIO("studio.history"), STUDIO_GENERATE("studio.generate"), REGISTRY("system.registry")
+        LINUX_PROBE("linux.probe"), STUDIO("studio.history"), STUDIO_GENERATE("studio.generate"), REGISTRY("system.registry"), PROVIDER_HEALTH("provider.health")
     }
     data class Request(val tool:Tool,val argument:String="",val refresh:Boolean=false)
     private fun norm(s:String)=s.lowercase(Locale.ROOT).trim().trimEnd('?','!','.')
@@ -30,7 +30,9 @@ internal object NativeToolRouter {
         val q=norm(text)
         if(q.length>500 || text.contains('\n'))return null
         if(q in setOf("status ekosistem","status native bridge","senarai keupayaan native"))return Request(Tool.REGISTRY)
-        if(q in setOf("senarai semua pakej linux","senarai semua pakej alpine"))return Request(Tool.LINUX,"all")
+        if(q in setOf("diagnostik multi ai","diagnostik multi a.i","status provider","status multi ai","status multi a.i"))return Request(Tool.PROVIDER_HEALTH)
+        if(q in setOf("senarai semua pakej linux","senarai semua pakej alpine"))return Request(Tool.LINUX,"all:1")
+        Regex("^(?:senarai )?pakej (?:linux|alpine) (?:halaman|page) ([1-9][0-9]?)$").matchEntire(q)?.let{return Request(Tool.LINUX,"all:"+it.groupValues[1])}
         if(q in setOf("status studio","sejarah studio","senarai imej studio","imej terakhir studio"))return Request(Tool.STUDIO)
         if(q.startsWith("jana imej:")&&text.substringAfter(':').trim().isNotBlank())return Request(Tool.STUDIO_GENERATE,text.substringAfter(':').trim())
         if(q.startsWith("uji binari ")){
@@ -104,7 +106,7 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
             val installed=AksaraLinuxRuntime.installed(context)
             val gcc=File(AksaraLinuxRuntime.rootfs(context),"usr/bin/gcc").exists()
             val cpp=File(AksaraLinuxRuntime.rootfs(context),"usr/bin/g++").exists()
-            val assessment=when{!installed||!gcc||!cpp->"Belum sedia: Alpine/GCC/G++ belum disahkan.";!resources->"Tangguh kompilasi berat: sumber peranti di bawah ambang kerja tambahan.";else->"Sedia untuk ujian kompilasi kecil; saiz projek besar masih perlu diukur."}
+            val assessment=when{!installed||!gcc||!cpp->"Belum sedia: Alpine/GCC/G++ belum disahkan.";NativeResourceGovernor.heavyWorkBatteryWarning(context)->"Tangguh kompilasi berat: bateri di bawah 20% dan tidak dicas.";!resources->"Tangguh kompilasi berat: sumber peranti di bawah ambang kerja tambahan.";else->"Sedia untuk ujian kompilasi kecil; saiz projek besar masih perlu diukur."}
             "## Penilaian kesiapsiagaan\n"+assessment+"\nIni saringan sumber, bukan benchmark."
         }else "## Semakan rentas modul"
         ChatEvent.Done(summary+"\n\n"+results.joinToString("\n\n---\n\n"){it.reply},"aksara_local",results.flatMap{it.sources}.distinctBy{it.second},
@@ -131,6 +133,7 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
                 NativeToolRouter.Tool.STUDIO->studio(r)
                 NativeToolRouter.Tool.STUDIO_GENERATE->generateStudio(r)
                 NativeToolRouter.Tool.REGISTRY->registry(r)
+                NativeToolRouter.Tool.PROVIDER_HEALTH->unavailable(r,"gunakan diagnostik provider melalui chat")
             }
         }?:unavailable(r,"had masa semakan dicapai")
     }catch(e:CancellationException){throw e}catch(_:Exception){unavailable(r,"sumber atau modul tidak tersedia")}
@@ -163,12 +166,12 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
             rows.forEach{q->
                 append("**"+q.symbol+"/USD:** US$"+number(q.price))
                 q.change?.let{append(" · 24j "+(if(it>=0)"+" else "")+number(it)+"%")}
-                append("\n"+q.source+" · "+stamp(q.at?.toEpochMilli())+(if(q.cached)" · cache" else "")+(if(!fresh(q))" · LAPUK / masa sumber tidak disahkan" else "")+"\n\n")
+                append("\n\n"+q.source+" · "+stamp(q.at?.toEpochMilli())+(if(q.cached)" · cache" else "")+(if(!fresh(q))" · LAPUK / masa sumber tidak disahkan" else "")+"\n\n")
             }
             if(missing.isNotEmpty())append("Tiada sebut harga: "+missing.joinToString()+"\n")
             append("Sumber: [CoinPaprika](https://api.coinpaprika.com/v1/tickers)")
             if(attempted)append(" · [CoinGecko](https://www.coingecko.com/)")
-            append("\nIni bukan harga pelaksanaan bursa.")
+            append("\n\nIni bukan harga pelaksanaan bursa.")
         }
         val status=if(missing.isNotEmpty())"native_partial" else if(rows.any{!fresh(it)})"native_stale" else "native_observation"
         return answer(r,text).copy(researchStatus=status,toolsUsed=if(attempted)listOf(r.tool.id,"market.coingecko") else listOf(r.tool.id))
@@ -210,7 +213,7 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
     }
     private suspend fun monitor(r:NativeToolRouter.Request)=withContext(Dispatchers.IO){
         val s=AksaraRuntimeSampler.sample(context)
-        answer(r,"**Aksara System Monitor**\n\nRAM: "+s.memory+"\nStoran: "+s.storage+"\nHeap aplikasi: "+s.heap+"\nThermal: "+s.thermal+"\nBateri: "+s.battery+"\nRangkaian: "+s.network+"\n\nUkuran Android pada "+stamp(System.currentTimeMillis())+".")
+        answer(r,"**Aksara System Monitor**\n\n- **RAM:** "+s.memory+"\n- **Storan:** "+s.storage+"\n- **Heap aplikasi:** "+s.heap+"\n- **Thermal:** "+s.thermal+"\n- **Bateri:** "+s.battery+"\n- **Rangkaian:** "+s.network+"\n\nUkuran Android pada "+stamp(System.currentTimeMillis())+".")
     }
     private suspend fun linux(r:NativeToolRouter.Request)=withContext(Dispatchers.IO){
         if(!AksaraLinuxRuntime.installed(context))return@withContext unavailable(r,"runtime Alpine belum disahkan tersedia; buka Aksara Linux")
@@ -224,8 +227,17 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
             line.isBlank()->name=""
         }}}
         val alias=mapOf("python" to "python3","node" to "nodejs","rustc" to "rust")
-        val names=if(r.argument=="all")packages.keys.sorted().take(100) else if(r.argument.isBlank())listOf("gcc","g++","clang","python3","ffmpeg","tmux","git","nodejs","rust","go")else r.argument.split(",").take(10).map{alias[it]?:it}
-        answer(r,"**Aksara Linux · inventori setempat**\n\n"+names.joinToString("\n"){it+": "+(packages[it]?: "tiada rekod pakej sepadan")}+"\n\nAlpine "+AksaraLinuxRuntime.alpineVersion+" · "+packages.size+" rekod pakej. Sesi PTY: "+my.aksara.nativeapp.core.linux.LinuxMonitorSnapshot.sessions.value.size+". Status daripada pangkalan data APK Alpine; bukan ujian menjalankan binari.")
+        val all=r.argument.startsWith("all")
+        val pageSize=40
+        val pages=maxOf(1,(packages.size+pageSize-1)/pageSize)
+        val page=r.argument.substringAfter(':',"1").toIntOrNull()?.coerceIn(1,pages)?:1
+        val names=if(all)packages.keys.sorted().drop((page-1)*pageSize).take(pageSize) else if(r.argument.isBlank())listOf("gcc","g++","clang","python3","ffmpeg","tmux","git","nodejs","rust","go")else r.argument.split(",").take(10).map{alias[it]?:it}
+        fun pkg(n:String):String{
+            val key=if(n=="clang"&&n !in packages)packages.keys.filter{it.matches(Regex("clang[0-9]+"))}.maxByOrNull{it.removePrefix("clang").toIntOrNull()?:0}?:n else n
+            return if(packages[key]==null)"tiada rekod pakej sepadan" else (if(key!=n)"$key · " else "")+packages[key]
+        }
+        val pageInfo=if(all)"\n\nHalaman "+page+"/"+pages+" · "+names.size+" daripada "+packages.size+" pakej. "+(if(page<pages)"Taip: pakej Linux halaman "+(page+1) else "Halaman terakhir.") else ""
+        answer(r,"**Aksara Linux · inventori setempat**\n\n"+names.joinToString("\n"){ "- **"+it+"**: "+pkg(it)}+pageInfo+"\n\nAlpine "+AksaraLinuxRuntime.alpineVersion+" · "+packages.size+" rekod pakej. Sesi PTY: "+my.aksara.nativeapp.core.linux.LinuxMonitorSnapshot.sessions.value.size+". Status daripada pangkalan data APK Alpine; bukan ujian menjalankan binari.")
     }
     private suspend fun files(r:NativeToolRouter.Request)=withContext(Dispatchers.IO){
         val root=File(context.filesDir,"linux-workspace")
@@ -237,7 +249,7 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
     private suspend fun registry(r:NativeToolRouter.Request)=withContext(Dispatchers.IO){
         val installed=AksaraLinuxRuntime.installed(context)
         val state=NativeRuntimeBus.state.value
-        answer(r,"**Native System Bridge V6.5**\n\nAlpine: "+(if(installed)"dipasang" else "belum disahkan")+"\nLokasi: "+(if(hasTodayLocationPermission(context))"diizinkan" else "belum diizinkan")+"\nWorkspace: "+File(context.filesDir,"linux-workspace").isDirectory+"\n\n"+NativeToolRouter.Tool.entries.joinToString("\n"){tool->tool.id+": "+(state.latest[tool.id]?.status?:"belum diuji dalam proses ini")})
+        answer(r,"**Native System Bridge V6.6**\n\nAlpine: "+(if(installed)"dipasang" else "belum disahkan")+"\n\nLokasi: "+(if(hasTodayLocationPermission(context))"diizinkan" else "belum diizinkan")+"\n\nWorkspace: "+(if(File(context.filesDir,"linux-workspace").isDirectory)"tersedia" else "belum tersedia")+"\n\n"+NativeToolRouter.Tool.entries.joinToString("\n"){tool->"- **"+tool.id+"**"+": "+(state.latest[tool.id]?.status?:"belum diuji dalam proses ini")})
     }
     private suspend fun studio(r:NativeToolRouter.Request):ChatEvent.Done{
         val rows=my.aksara.nativeapp.feature.studio.StudioHistoryStore(context).list()
@@ -249,7 +261,7 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
         val result=my.aksara.nativeapp.feature.studio.StudioGateway.generate(prompt,"schnell","none","balanced","1:1")
         try{
             val row=my.aksara.nativeapp.feature.studio.StudioHistoryStore(context).save(result.bitmap,"CLOUD",result.model,prompt,result.elapsed,null,"1:1","balanced","none")
-            return answer(r,"Imej Studio disimpan. Model: "+row.model+" · "+row.width+"×"+row.height+". Buka galeri Studio Antara untuk melihat hasil.")
+            return answer(r,"**Studio Antara · imej siap**\n\n"+row.model+" · "+row.width+"×"+row.height+"\n\nDisimpan dalam galeri Studio.").copy(studioImageId=row.id)
         }finally{result.bitmap.recycle()}
     }
     private suspend fun research(r:NativeToolRouter.Request):ChatEvent.Done{
