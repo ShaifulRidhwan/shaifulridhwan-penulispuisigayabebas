@@ -1,13 +1,5 @@
 name: AKSARA Android Journey V2 · Full Alpine Linux APK
 on:
-  push:
-    branches:
-      - rebuild/aksara-android-native-v1
-    paths:
-      - 'android-native/**'
-      - 'tests/aksara-android-journey-v2.test.cjs'
-      - '.github/workflows/aksara-android-native.yml'
-      - '.github/workflows/aksara-android-journey-v2-full-linux-owner.yml'
   workflow_dispatch:
 permissions:
   contents: write

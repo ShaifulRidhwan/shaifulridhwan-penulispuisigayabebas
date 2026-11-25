@@ -1,7 +1,7 @@
 name: AKSARA Native V6.6 Full Alpine Owner APK
 on:
   push:
-    branches: ['feature/aksara-native-v6']
+    branches: ['rebuild/aksara-android-native-v1', 'feature/aksara-native-v6']
   workflow_dispatch:
 permissions:
   contents: write
@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build-linux:
-    if: github.ref == 'refs/heads/feature/aksara-native-v6'
+    if: github.ref == 'refs/heads/rebuild/aksara-android-native-v1' || github.ref == 'refs/heads/feature/aksara-native-v6'
     runs-on: ubuntu-latest
     timeout-minutes: 100
     env:
