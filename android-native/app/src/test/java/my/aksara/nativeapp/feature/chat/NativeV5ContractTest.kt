@@ -5,10 +5,17 @@ import org.junit.Assert.*
 import org.junit.Test
 class NativeV5ContractTest{
  @Test fun nativeIdentityIsStableAndDoesNotGuessUser(){
-  val identity=NativeIdentity.answer("Siapa kau?")!!
+  val identity=NativeIdentity.answer("Siapa kau?")
+  assertNotNull("Exact identity question must resolve",identity)
+  requireNotNull(identity)
   assertTrue(identity.contains("Shaiful Ridhwan"))
   assertTrue(identity.contains("Native Gateway"))
-  assertNull(NativeIdentity.answer("Siapa aku?"))
+  for(q in listOf("Sape ko?","Kau siapa?","Apa itu Aksara A.I.?","Apa itu Aksara AI","Who are you?","Siapa pembangun Aksara A.I.?")){
+   assertNotNull(q,NativeIdentity.answer(q))
+  }
+  for(q in listOf("Siapa aku?","Siapa?","Siapa pembangun aku?","Siapa kau dalam cerita ini?","Siapa yang membangunkan aku?")){
+   assertNull(q,NativeIdentity.answer(q))
+  }
   assertNull(NativeIdentity.answer("Model apa kau guna sekarang?"))
  }
  @Test fun slangAndBoundedFormatAreRecognized(){
