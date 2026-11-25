@@ -39,6 +39,7 @@ internal object ChatResponseLifecycle {
     fun label(phase:String):String = when(phase) {
         "saving" -> "Menyimpan mesej"
         "context" -> "Menyediakan konteks"
+        "native_tool" -> "Menyemak modul native"
         "connecting" -> "Menghubungi backend"
         "streaming" -> "Menjana respons"
         "finalizing" -> "Menyimpan jawapan"
@@ -48,6 +49,7 @@ internal object ChatResponseLifecycle {
 }
 class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private val api = ChatApi(BuildConfig.API_ORIGIN)
+    private val nativeBridge = AksaraNativeSystemBridge(app, api)
     private val store = SessionStore(app)
     private val contextStore = SessionContextStore(app)
     private val pendingStore = PendingDraftStore(app)
@@ -362,6 +364,27 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         lastProvider="aksara_local",lastModel="adaptive-learning-v1",completedRequests=value.completedRequests+1,responsePhase="finalizing")}
                     return@launch
                 }
+                // Actual native tools take precedence over cloud inference for explicit live/device requests.
+                val nativeRequest=if(effective==null&&documentText.isBlank())
+                    NativeToolRouter.resolve(question,previous) else null
+                if(nativeRequest!=null){
+                    mutable.update{it.copy(responsePhase="native_tool")}
+                    val started=android.os.SystemClock.elapsedRealtime()
+                    val result=nativeBridge.execute(nativeRequest)
+                    ensureActive()
+                    if(activeRequestId!=requestId)return@launch
+                    val reply=result.reply+if(result.sources.isNotEmpty())
+                        EvidenceIntegrity.formatSources(result.sources,result.evidenceLevel) else ""
+                    mutable.update{value->value.copy(
+                        messages=value.messages.map{if(it.id==assistant.id)it.copy(text=reply,incomplete=false,
+                            provider=result.provider,model=result.model,researchStatus=result.researchStatus,
+                            toolsUsed=result.toolsUsed,evidenceLevel=result.evidenceLevel)else it},
+                        lastProvider=result.provider,lastModel=result.model,lastResearchStatus=result.researchStatus,
+                        lastToolsUsed=result.toolsUsed,lastEvidenceLevel=result.evidenceLevel,
+                        lastRequestMs=android.os.SystemClock.elapsedRealtime()-started,
+                        completedRequests=value.completedRequests+1,responsePhase="finalizing")}
+                    return@launch
+                }
                 // Explicit module facts are authoritative and do not depend on stale cloud identity.
                 val localAnswer=if(effective==null&&documentText.isBlank())withContext(Dispatchers.IO){
                     runCatching{
@@ -383,7 +406,14 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 if (savedContext.sessionFirstId != firstId) {
                     savedContext = savedContext.copy(sessionFirstId = firstId, summary = "", summarizedThrough = 0, thoughtLedger = emptyList())
                 }
-                val completed = previous.filterNot { it.incomplete }
+                // Private runtime observations must never become provider history or cloud summaries.
+                val completed = previous.filterNot { it.incomplete }.mapIndexed { index, message ->
+                    val rows=previous.filterNot { it.incomplete }
+                    val privateTools=setOf("linux.inventory","explorer.list","system.monitor")
+                    val privateAnswer=message.role=="assistant" && message.toolsUsed.any{it in privateTools}
+                    val privatePrompt=message.role=="user" && rows.getOrNull(index+1)?.toolsUsed?.any{it in privateTools}==true
+                    if(privateAnswer||privatePrompt)message.copy(text="[Pemerhatian native peribadi tidak dihantar ke provider.]")else message
+                }
                 val window = ContextPolicy.summaryWindow(completed.size, savedContext.summarizedThrough)
                 if (window != null) {
                     val segment = completed.slice(window)
