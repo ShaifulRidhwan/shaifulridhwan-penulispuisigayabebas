@@ -31,7 +31,8 @@ internal data class StudioRecord(
 
 internal class StudioHistoryStore(context: Context) {
     private val root = File(context.filesDir, "studio-v2").apply { mkdirs() }
-    private val mutex = Mutex()
+    // Shared across chat and Studio UI instances to prevent lost history updates.
+    private companion object { val mutex = Mutex() }
     private val index = File(root, "history.json")
     private fun file(id: String) = File(root, "$id.png")
     private fun parse(): List<StudioRecord> {
@@ -113,6 +114,7 @@ internal class StudioHistoryStore(context: Context) {
             if (!id.matches(Regex("[a-f0-9-]{36}"))) return@withLock
             persist(parse().filterNot { it.id == id })
             file(id).delete()
+            my.aksara.nativeapp.feature.chat.NativeRuntimeBus.publish("studio.history","deleted")
         }
     }
     suspend fun clear() = withContext(Dispatchers.IO) {
@@ -120,6 +122,7 @@ internal class StudioHistoryStore(context: Context) {
             val entries = parse()
             persist(emptyList())
             entries.forEach { file(it.id).delete() }
+            my.aksara.nativeapp.feature.chat.NativeRuntimeBus.publish("studio.history","cleared")
         }
     }
 }

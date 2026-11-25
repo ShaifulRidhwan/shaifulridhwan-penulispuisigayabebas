@@ -68,7 +68,7 @@ internal object NativeToolRouter {
         if(!retry.matches(norm(text)))return null
         for(m in previous.asReversed().filter{it.role=="user"}.take(5)){
             if(retry.matches(norm(m.text)))continue
-            return explicit(m.text)?.takeIf{it.tool !in setOf(Tool.RESEARCH,Tool.EXPLORER)}?.copy(refresh=true)
+            return explicit(m.text)?.takeIf{it.tool !in setOf(Tool.RESEARCH,Tool.EXPLORER,Tool.STUDIO_GENERATE,Tool.LINUX_PROBE)}?.copy(refresh=true)
         }
         return null
     }
@@ -195,7 +195,7 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
             line.isBlank()->name=""
         }}}
         val alias=mapOf("python" to "python3","node" to "nodejs","rustc" to "rust")
-        val names=if(r.argument.isBlank())listOf("gcc","g++","clang","python3","ffmpeg","tmux","git","nodejs","rust","go")else listOf(alias[r.argument]?:r.argument)
+        val names=if(r.argument.isBlank())listOf("gcc","g++","clang","python3","ffmpeg","tmux","git","nodejs","rust","go")else r.argument.split(",").take(10).map{alias[it]?:it}
         answer(r,"**Aksara Linux · inventori setempat**\n\n"+names.joinToString("\n"){it+": "+(packages[it]?: "tiada rekod pakej sepadan")}+"\n\nAlpine "+AksaraLinuxRuntime.alpineVersion+" · "+packages.size+" rekod pakej. Sesi PTY: "+my.aksara.nativeapp.core.linux.LinuxMonitorSnapshot.sessions.value.size+". Status daripada pangkalan data APK Alpine; bukan ujian menjalankan binari.")
     }
     private suspend fun files(r:NativeToolRouter.Request)=withContext(Dispatchers.IO){
@@ -215,6 +215,7 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
         return answer(r,"**Studio Antara · sejarah setempat**\n\n"+rows.size+" rekod.\n"+rows.take(8).joinToString("\n"){stamp(it.createdAt)+" · "+it.model+" · "+it.width+"×"+it.height}+"\nBuka Studio untuk melihat imej. Prompt tidak disertakan.")
     }
     private suspend fun generateStudio(r:NativeToolRouter.Request):ChatEvent.Done{
+        if(!NativeResourceGovernor.allowExtraWork(context))return unavailable(r,"sumber peranti tidak mengizinkan penjanaan Studio")
         val prompt=my.aksara.nativeapp.feature.studio.StudioRules.prompt(r.argument)
         val result=my.aksara.nativeapp.feature.studio.StudioGateway.generate(prompt,"schnell","none","balanced","1:1")
         try{

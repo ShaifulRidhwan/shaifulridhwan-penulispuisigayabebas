@@ -46,6 +46,10 @@ internal object NativeRuntimePlanner {
             if(p.requests.any{it.tool in setOf(NativeToolRouter.Tool.RESEARCH,NativeToolRouter.Tool.STUDIO_GENERATE,NativeToolRouter.Tool.LINUX_PROBE)})return null
             return p.copy(requests=p.requests.map{it.copy(refresh=true)})
         }
+        // Joint package questions need one inventory observation, not guessed model answers.
+        val packageNames=Regex("\\b(gcc|python3?|clang|ffmpeg|tmux|rustc|nodejs|git)\\b").findAll(q).map{it.value}.distinct().toList()
+        if(packageNames.size in 2..4 && Regex("\\b(dipasang|terpasang|versi|ada|semak)\\b").containsMatchIn(q)&&!blocked.containsMatchIn(q))
+            return Plan(listOf(NativeToolRouter.Request(NativeToolRouter.Tool.LINUX,packageNames.joinToString(","),true)))
         if(blocked.containsMatchIn(q))return null
         if(Regex("\\b(compile|kompilasi|kompil|compiler)\\b").containsMatchIn(q)&&Regex("\\b(mampu|boleh|cukup|laju|sesuai|kuat|ready)\\b").containsMatchIn(q))
             return Plan(listOf(NativeToolRouter.Request(NativeToolRouter.Tool.MONITOR),NativeToolRouter.Request(NativeToolRouter.Tool.LINUX)),true)
