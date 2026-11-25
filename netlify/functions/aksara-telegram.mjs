@@ -23,6 +23,7 @@ export default async function(request,context){
   linkCommand:text=>link.makeLink({store:store("aksara-device-link-v1")}).telegram(text),
   sharedNotes:()=>link.config(process.env).enabled?link.makeLink({store:store("aksara-device-link-v1")}).sharedNotes():"",
   agentCommand:async text=>{
+   if(["/publicstats","/publicpause","/publicresume"].includes(text))return publicGateway.admin(text,store("aksara-telegram-public-v1"));
    const r=runtime();
    const verb=text.trim().split(/\s+/)[0];
    const manual=verb==="/run";
