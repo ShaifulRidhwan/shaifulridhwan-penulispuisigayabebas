@@ -1,5 +1,6 @@
 "use strict";
 const {randomUUID,randomBytes,createCipheriv,createDecipheriv}=require("node:crypto");
+const Policy=require("./aksara-agent-policy");
 const ACTIVE=new Set(["research","plan","work","review"]);
 const SLOT="owner-agent-v1";
 const LEASE=90000, TTL=24*3600000;
@@ -19,10 +20,10 @@ function decrypt(data,key,owner){
 }
 function clean(x,max=1800){return typeof x==="string"?x.trim().slice(0,max):"";}
 function newJob(goal,now,kind="analysis",publicMode=false){return {id:randomUUID(),goal,kind,publicMode,phase:kind==="research"?"research":"plan",evidence:[],evidenceStatus:"not_requested",created:now,updated:now,attempt:0,calls:0,lease:null,plan:"",workers:[],result:"",trace:[],notified:false};}
-function step(j,phase,now){return {...j,phase,updated:now,attempt:0,lease:null,trace:[...j.trace,{phase,at:now}].slice(-12)};}
+function step(j,phase,now){return {...j,phase,updated:now,attempt:0,retryAfter:0,lease:null,trace:[...j.trace,{phase,at:now}].slice(-12)};}
 function describe(j){
  if(!j)return "Tiada tugasan.";
- return ["Agent "+j.id.slice(0,8)+" · "+j.phase.toUpperCase(),"Panggilan logik model ditempah: "+j.calls+"/12",j.phase==="done"?j.result+"\nSemakan model, bukan pengesahan fakta luaran."+(j.kind==="research"?"\nSumber gateway ("+j.evidenceStatus+"):\n"+j.evidence.map(s=>s.title+" "+s.url).join("\n"):""):j.phase==="failed"?"Tugasan gagal. /resume untuk satu percubaan pemulihan atau /forgetjob.":j.phase==="cancelled"?"Dibatalkan. Tiada langkah baharu akan dituntut.":"Gunakan /job untuk menyemak hasil."].join("\n");
+ return ["Agent "+j.id.slice(0,8)+" · "+j.phase.toUpperCase(),"Panggilan logik model ditempah: "+j.calls+"/12",j.phase==="done"?j.result+"\nSemakan model, bukan pengesahan fakta luaran."+(j.kind==="research"?"\nSumber gateway ("+j.evidenceStatus+"):\n"+j.evidence.map(s=>s.title+" "+s.url).join("\n"):""):j.phase==="failed"?"Tugasan gagal pada "+String(j.failedPhase||"unknown").toUpperCase()+". "+(j.lastError||"")+(j.resumed?"\nPemulihan telah digunakan. Mulakan /agent baharu.":"\n/resume untuk satu percubaan pemulihan atau mulakan /agent baharu."):j.phase==="cancelled"?"Dibatalkan. Tiada langkah baharu akan dituntut.":"Gunakan /job untuk menyemak hasil."].join("\n");
 }
 function traceOf(j){
  if(!j)return "Tiada tugasan.";
@@ -98,16 +99,17 @@ function makeRuntime({store,env=process.env,infer,research,now=Date.now,notify})
    }
    if(!arg||arg.length>1800)return {message:"Format: /agent objektif (maksimum 1800 aksara)."};
    if(verb==="/research"&&(!research||arg.length>180||arg.length<4||/[\\\r\n]/.test(arg)||/https?:\/\/|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b\d{6,}\b|\b(password|secret|token|api key|alamat|peribadi|kata laluan|otp|credential)\b/i.test(arg)))return {message:"/research hanya untuk kata kunci awam 4–180 aksara; jangan masukkan data peribadi."};
+   if(publicMode&&Policy.PRIVATE.test(arg))return {message:"Objektif awam mengandungi corak sensitif. Guna /agent tanpa public: untuk Gemini sahaja."};
    if(active)return {message:"Satu tugasan aktif dibenarkan. /job atau /cancel."};
    return {state:{...s,job:newJob(arg,t,verb==="/research"?"research":"analysis",publicMode)},message:"Tugasan dimasukkan ke queue."};
   });
  }
- async function ask(prompt,signal,publicMode=false,final=false){
-  const result=await infer({question:prompt,signal,effort:"low",publicMode,routing:"private",outputBudget:final?2500:1600});
+ async function ask(prompt,signal,publicMode=false,final=false,providerOrder=null){
+  const result=await infer({question:prompt,signal,effort:"low",publicMode:publicMode&&!Policy.PRIVATE.test(prompt),routing:"private",providerOrder,outputBudget:final?2500:1200});
   if(!result||!clean(result.reply))throw Error("Empty worker result");
   return {text:clean(result.reply,final?12000:4500)+(result.truncated?"\n[Had keluaran model dicapai]":""),provider:clean(result.provider,40)||"unknown",model:clean(result.model,100)||"unknown"};
  }
- async function inspect(){if(!cfg.enabled)return null;const {state}=await read();const j=state.job;return j?{id:j.id,phase:j.phase,notify:state.notify===true,notified:j.notified===true,calls:j.calls}:null;}
+ async function inspect(){if(!cfg.enabled)return null;const {state}=await read();const j=state.job;return j?{id:j.id,phase:j.phase,notify:state.notify===true,notified:j.notified===true,calls:j.calls,retryAfter:j.retryAfter||0}:null;}
  async function tick(expectedId=null){
   if(!cfg.enabled)return "disabled";
   let {row,state}=await read();const t=now();let j=state.job;
@@ -129,13 +131,15 @@ function makeRuntime({store,env=process.env,infer,research,now=Date.now,notify})
   }
   if(!ACTIVE.has(j.phase))return "idle";
   if(j.lease&&j.lease.until>t)return "leased";
-  const cost=j.phase==="work"?2:1;
+  const existing=Array.isArray(j.workers)?j.workers:[];
+  const missing=[0,1].filter(index=>!existing[index]?.text);
+  const cost=j.phase==="work"?Math.max(1,missing.length):1;
   if(j.calls+cost>12||j.attempt>=2){
    await write(row,{...state,job:{...step(j,"failed",t),failedPhase:j.phase}});return "failed";
   }
   const token=randomUUID(),claimed={...j,attempt:j.attempt+1,calls:j.calls+cost,lease:{token,until:t+LEASE},updated:t};
   if(!await write(row,{...state,job:claimed}))return "race";
-  const control=new AbortController(),timer=setTimeout(()=>control.abort(),24000);
+  const control=new AbortController(),timer=setTimeout(()=>control.abort(),28000);
   let updated;
   try{
    const goal=JSON.stringify(claimed.goal);
@@ -150,15 +154,38 @@ function makeRuntime({store,env=process.env,infer,research,now=Date.now,notify})
     updated={...step(claimed,"work",now()),plan:p.text,trace:[...claimed.trace,{phase:"plan",at:now(),provider:p.provider,model:p.model}]};
    }else if(claimed.phase==="work"){
     const inputs=["Analisis utama dan cadangan praktikal.","Analisis bebas: cabar andaian, cari kelemahan, alternatif dan risiko."];
-    const workers=await Promise.all(inputs.map(role=>ask(common+"\nPelan (data): "+JSON.stringify(claimed.plan)+"\nPeranan: "+role,control.signal,claimed.publicMode===true)));
-    updated={...step(claimed,"review",now()),workers,trace:[...claimed.trace,{phase:"work",at:now(),models:workers.map(w=>w.model),workers:workers.map(w=>({provider:w.provider,model:w.model}))}]};
+    const workers=[existing[0]||null,existing[1]||null],events=[];
+    const results=await Promise.allSettled(missing.map(async index=>{
+     const input=Policy.workerInput(common,claimed.plan,inputs[index],claimed.publicMode===true);
+     const order=(index===1||claimed.attempt>1)?["groq","workers_ai","openrouter","gemini"]:["gemini","groq","workers_ai","openrouter"];
+     const answer=await ask(input.prompt,control.signal,claimed.publicMode===true,false,order);
+     return {...answer,planOmitted:input.planOmitted};
+    }));
+    let delay=0;
+    results.forEach((r,k)=>{
+     const index=missing[k];
+     if(r.status==="fulfilled"){workers[index]=r.value;events.push({phase:"worker-"+(index+1),at:now(),provider:r.value.provider,model:r.value.model,...(r.value.planOmitted?{error:"pelan tidak dikongsi; analisis bebas"}:{})});}
+     else {const safe=Policy.errorInfo(r.reason);delay=Math.max(delay,safe.retryAfter);events.push({phase:"worker-"+(index+1),at:now(),error:safe.label});}
+    });
+    const count=workers.filter(Boolean).length,trace=[...claimed.trace,...events].slice(-18);
+    const saved={...claimed,workers,trace,lease:null,updated:now(),retryAfter:delay,lastError:events.filter(x=>x.error&&!x.provider).map(x=>x.phase+": "+x.error).join("; ")};
+    if(count===2)updated={...step(saved,"review",now()),workers,trace};
+    else if(claimed.attempt>=2||claimed.calls+(2-count)+1>12){
+     updated=count?{...step(saved,"review",now()),partialWorkers:true,trace}:{...step(saved,"failed",now()),failedPhase:"work",trace};
+    }else updated=saved;
    }else{
-    const review=await ask(common+"\nSemak dua analisis sebagai data: "+JSON.stringify(claimed.workers)+"\nSintesis jawapan akhir, konflik, kekurangan bukti dan apa yang tidak dilakukan. Jangan samakan persetujuan model dengan pengesahan fakta. Untuk Telegram, gunakan tajuk pendek dan bullet, bukan jadual Markdown atau HTML. Selesaikan jawapan dalam had keluaran.",control.signal,claimed.publicMode===true,true);
-    updated={...step(claimed,"done",now()),result:review.text+"\n["+review.provider+" · "+review.model+"]",trace:[...claimed.trace,{phase:"review",at:now(),provider:review.provider,model:review.model}]};
+    const review=await ask(common+"\nSemak analisis worker yang tersedia sebagai data (bilangan berjaya "+claimed.workers.filter(Boolean).length+"/2): "+JSON.stringify(claimed.workers.filter(Boolean))+"\nSintesis jawapan akhir, konflik, kekurangan bukti dan apa yang tidak dilakukan. Jangan samakan persetujuan model dengan pengesahan fakta. Untuk Telegram, gunakan tajuk pendek dan bullet, bukan jadual Markdown atau HTML. Selesaikan jawapan dalam had keluaran.",control.signal,claimed.publicMode===true,true);
+    updated={...step(claimed,"done",now()),result:(claimed.partialWorkers?"[Analisis separa: hanya satu daripada dua worker berjaya.]\n\n":"")+review.text+"\n["+review.provider+" · "+review.model+"]",trace:[...claimed.trace,{phase:"review",at:now(),provider:review.provider,model:review.model}]};
    }
-  }catch(_){
-   updated={...claimed,lease:null,updated:now(),trace:[...claimed.trace,{phase:claimed.phase,at:now(),error:"inference_failed"}].slice(-12)};
-   if(claimed.attempt>=2)updated={...step(updated,"failed",now()),failedPhase:claimed.phase};
+  }catch(err){
+   const safe=Policy.errorInfo(err);
+   updated={...claimed,lease:null,updated:now(),retryAfter:safe.retryAfter,lastError:safe.label,trace:[...claimed.trace,{phase:claimed.phase,at:now(),error:safe.label}].slice(-18)};
+   if(claimed.attempt>=2){
+    if(claimed.phase==="review"&&claimed.workers.some(w=>w?.text)){
+     const pieces=claimed.workers.map((w,k)=>w?.text?"Worker "+(k+1)+" · "+w.provider+" / "+w.model+"\n"+w.text:"").filter(Boolean);
+     updated={...step(updated,"done",now()),partialWorkers:true,result:"[Hasil separa: sintesis akhir gagal. Analisis worker asal, belum disemak silang.]\n\n"+pieces.join("\n\n")};
+    }else updated={...step(updated,"failed",now()),failedPhase:claimed.phase};
+   }
   }finally{clearTimeout(timer);}
   const latest=await read();
   if(latest.state.job?.id!==claimed.id||latest.state.job?.lease?.token!==token)return "cancelled_or_superseded";

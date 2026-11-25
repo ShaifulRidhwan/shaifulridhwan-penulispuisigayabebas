@@ -1,8 +1,6 @@
 "use strict";
 const native=require("../aksara-native-chat");
-const providers=["gemini","groq","workers_ai","openrouter"];
-// Reject obviously sensitive input on the explicitly stateless public route.
-const PRIVATE=/\b(password|kata laluan|secret|api key|token|medical|kesihatan|diagnosis|alamat|nombor telefon|peribadi|bank|credential|private key|kad pengenalan|nric|passport|pasport|otp|pin number|access key|authorization|bearer)\b|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b\d{6,}\b/i;
+const {PRIVATE,PROVIDERS:providers}=require("./aksara-agent-policy");
 function failure(r,data){
  const status=Number(r.statusCode)||503;
  const attempts=(Array.isArray(data?.attempts)?data.attempts:[]).filter(a=>providers.includes(a?.provider)&&Number.isInteger(a.status)&&a.status>=400&&a.status<=599).slice(0,4);
@@ -23,10 +21,11 @@ function route({question,history=[],memoryNotes="",publicMode=false,routing="aut
  const stateless=publicMode||(!sensitive&&routing!=="private"&&!history.length);
  return {sensitive,contextFallback,stateless,providers:stateless||contextFallback?providers:["gemini"]};
 }
-async function infer({question,history=[],memoryNotes="",signal,ip="aksara-agent-owner",effort="low",publicMode=false,routing="private",media=[],outputBudget=1200}){
+async function infer({question,history=[],memoryNotes="",signal,ip="aksara-agent-owner",effort="low",publicMode=false,routing="private",media=[],outputBudget=1200,providerOrder=null}){
  if(publicMode&&PRIVATE.test(question))throw Object.assign(Error("Public query rejected"),{status:400,category:"PUBLIC_QUERY_REJECTED"});
  const policy=route({question,history,memoryNotes,publicMode,routing,media});
- const body={nativeProtocol:1,question,history:publicMode?[]:history,memoryNotes:publicMode?"":memoryNotes.slice(0,8000),media:publicMode?[]:media,contextFallback:policy.contextFallback,nativePlan:{purpose:"chat",task:"general",effort,providers:policy.providers,private:!policy.stateless,contextFallback:policy.contextFallback,search:false,url:false,verify:false,outputBudget:Math.max(600,Math.min(2500,Number(outputBudget)||1200))}};
+ const ordered=Array.isArray(providerOrder)?[...new Set([...providerOrder.filter(p=>policy.providers.includes(p)),...policy.providers])]:policy.providers;
+ const body={nativeProtocol:1,question,history:publicMode?[]:history,memoryNotes:publicMode?"":memoryNotes.slice(0,8000),media:publicMode?[]:media,contextFallback:policy.contextFallback,nativePlan:{purpose:"chat",task:"general",effort,providers:ordered,private:!policy.stateless,contextFallback:policy.contextFallback,search:false,url:false,verify:false,outputBudget:Math.max(600,Math.min(2500,Number(outputBudget)||1200))}};
  let data,contextOmitted=false;
  try{data=await call(body,signal,ip);}catch(err){
   // In auto mode only, retry with current nonsensitive question, never previous messages/notes/media.

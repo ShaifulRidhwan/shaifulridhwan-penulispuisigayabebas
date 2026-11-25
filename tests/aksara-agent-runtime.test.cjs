@@ -30,3 +30,15 @@ test("signed auto request expires, rejects tampering",()=>{
  assert.equal(verify(body,sig,env,301001),null);assert.equal(verify(body+" ",sig,env,1000),null);
 });
 test("targeted tick cannot start a new scheduled job",async()=>{const f=fixture();await f.runtime.command("/schedule 60 x");f.advance(3600000);assert.equal(await f.runtime.tick("old"),"cancelled_or_superseded");assert.equal(f.calls.length,0);});
+
+test("worker partial success is persisted and only failed worker is retried",async()=>{
+ let failed=false;const f=fixture(x=>{if(x.question.includes("Analisis bebas:")&&!failed){failed=true;throw Object.assign(Error("private raw error"),{status:503,category:"PROVIDER_FAILURE",attempts:[{provider:"groq",status:503}]});}return {reply:"analysis",provider:"groq",model:"test"};});
+ await f.runtime.command("/agent public: compare operating systems");assert.equal(await f.runtime.tick(),"work");assert.equal(await f.runtime.tick(),"work");assert.match(await f.runtime.command("/trace"),/groq HTTP 503/);assert.doesNotMatch(await f.runtime.command("/trace"),/private raw error/);assert.equal(await f.runtime.tick(),"review");assert.equal(await f.runtime.tick(),"done");assert.equal(f.calls.length,5);assert.equal(f.calls.filter(x=>x.question.includes("Analisis utama")).length,1);
+});
+test("worker plan with protected marker uses independent public goal",()=>{
+ const {workerInput}=require("../netlify/functions/lib/aksara-agent-policy");const x=workerInput("Objektif: Linux","token dan 123456","analisis",true);assert.equal(x.planOmitted,true);assert.doesNotMatch(x.prompt,/token|123456/);
+});
+test("review failure preserves worker findings explicitly as partial",async()=>{
+ const f=fixture(x=>{if(x.question.includes("Semak analisis worker"))throw Error("upstream");return {reply:"observed analysis",provider:"gemini",model:"test"};});await f.runtime.command("/agent x");await f.runtime.tick();await f.runtime.tick();await f.runtime.tick();assert.equal(await f.runtime.tick(),"done");assert.match(await f.runtime.command("/job"),/Hasil separa/);
+});
+test("public objective containing protected pattern is not queued",async()=>{const f=fixture();assert.match(await f.runtime.command("/agent public: token rahsia"),/corak sensitif/);assert.equal(await f.runtime.inspect(),null);});
