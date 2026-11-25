@@ -13,7 +13,8 @@ function natural(text){
  return text;
 }
 const tidy=require("./aksara-telegram-format").format;
-const COMMANDS=[["start","Pengenalan Aksara"],["status","Status gateway"],["providerstatus","Status provider"],["routing","Polisi fallback"],["memory","Memori Telegram"],["agent","Tugasan agent"],["research","Penyelidikan awam"],["job","Status tugasan"],["run","Sambung auto agent"],["step","Jalankan satu checkpoint"],["trace","Jejak pelaksanaan"],["cancel","Batalkan tugasan"],["pair","Pair Android"],["devicestatus","Status Android"],["remote","Arahan Native Bridge"],["remoteresult","Hasil remote"],["shared","Nota bersama"],["help","Semua arahan"]].map(([command,description])=>({command,description}));
+const PUBLIC=require("./aksara-telegram-public-tools").commands;
+const COMMANDS=[["start","Pengenalan Aksara"],["status","Status gateway"],["providerstatus","Status provider"],["routing","Polisi fallback"],["memory","Memori Telegram"],["agent","Tugasan agent"],["research","Penyelidikan awam"],["job","Status tugasan"],["run","Sambung auto agent"],["step","Jalankan satu checkpoint"],["trace","Jejak pelaksanaan"],["cancel","Batalkan tugasan"],["pair","Pair Android"],["devicestatus","Status Android"],["remote","Arahan Native Bridge"],["remoteresult","Hasil remote"],["shared","Nota bersama"],["publicstats","Statistik pengguna awam"],["publicpause","Jeda akses awam"],["publicresume","Sambung akses awam"],["publicmenu","Terbitkan menu awam"],["help","Semua arahan"]].map(([command,description])=>({command,description}));
 function botApi(env=process.env,fetcher=fetch){
  const token=env.AKSARA_TELEGRAM_BOT_TOKEN||"";
  if(!/^[0-9]+:[A-Za-z0-9_-]{20,}$/.test(token))return null;
@@ -21,20 +22,20 @@ function botApi(env=process.env,fetcher=fetch){
   const r=await fetcher("https://api.telegram.org/bot"+token+"/"+method,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),redirect:"error",signal:AbortSignal.timeout(4500)});
   if(!r.ok)throw Error("Telegram API unavailable");const d=await r.json();if(d.ok!==true)throw Error("Telegram API rejected");return d.result;
  }
- async function media(message){
-  const photo=Array.isArray(message.photo)?message.photo.filter(x=>x&&x.file_id&&(!x.file_size||x.file_size<=3000000)).at(-1):null;
+ async function media(message,maxBytes=3000000){
+  const photo=Array.isArray(message.photo)?message.photo.filter(x=>x&&x.file_id&&(!x.file_size||x.file_size<=maxBytes)).at(-1):null;
   const obj=photo||message.voice||message.audio||message.document;
-  if(!obj||typeof obj.file_id!=="string"||obj.file_id.length>512||Number(obj.file_size)>3000000)throw Error("Media size or type unsupported");
+  if(!obj||typeof obj.file_id!=="string"||obj.file_id.length>512||Number(obj.file_size)>maxBytes)throw Error("Media size or type unsupported");
   const mime=photo?"image/jpeg":message.voice?"audio/ogg":obj.mime_type;
   if(!["image/jpeg","image/png","image/webp","application/pdf","audio/ogg","audio/mpeg","audio/wav","audio/mp4"].includes(mime))throw Error("Unsupported media");
   const info=await call("getFile",{file_id:obj.file_id});
-  if(typeof info?.file_path!=="string"||!/^[-A-Za-z0-9_./]+$/.test(info.file_path)||info.file_path.split("/").includes("..")||Number(info.file_size)>3000000)throw Error("Media receipt invalid");
+  if(typeof info?.file_path!=="string"||!/^[-A-Za-z0-9_./]+$/.test(info.file_path)||info.file_path.split("/").includes("..")||Number(info.file_size)>maxBytes)throw Error("Media receipt invalid");
   const r=await fetcher("https://api.telegram.org/file/bot"+token+"/"+info.file_path,{redirect:"error",signal:AbortSignal.timeout(6500)});
-  if(!r.ok||Number(r.headers.get("content-length"))>3000000||!r.body)throw Error("Media download failed");
+  if(!r.ok||Number(r.headers.get("content-length"))>maxBytes||!r.body)throw Error("Media download failed");
   const reader=r.body.getReader(),chunks=[];let total=0;
-  try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>3000000){await reader.cancel();throw Error("Media too large");}chunks.push(Buffer.from(value));}}finally{reader.releaseLock();}
+  try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>maxBytes){await reader.cancel();throw Error("Media too large");}chunks.push(Buffer.from(value));}}finally{reader.releaseLock();}
   if(!total)throw Error("Empty media");return [{mimeType:mime,data:Buffer.concat(chunks).toString("base64")}];
  }
- return {typing:chat=>call("sendChatAction",{chat_id:chat,action:"typing"}),menu:chat=>call("setMyCommands",{scope:{type:"chat",chat_id:chat},commands:COMMANDS}),send:(chat,text)=>call("sendMessage",{chat_id:chat,text,link_preview_options:{is_disabled:true}}),media};
+ return {typing:chat=>call("sendChatAction",{chat_id:chat,action:"typing"}),menu:chat=>call("setMyCommands",{scope:{type:"chat",chat_id:chat},commands:COMMANDS}),publicMenu:chat=>call("setMyCommands",{scope:chat?{type:"chat",chat_id:chat}:{type:"all_private_chats"},commands:PUBLIC}),send:(chat,text)=>call("sendMessage",{chat_id:chat,text,link_preview_options:{is_disabled:true}}),media};
 }
 module.exports={natural,tidy,botApi,COMMANDS};

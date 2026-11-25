@@ -111,3 +111,15 @@ test("v1 quota migrates into bounded v2 counter without clearing daily usage",as
  await store.setJSON("public-budget-v1",{day:0,used:3,users:{u:{used:2,minute:0,count:1,last:2,date:10}}},{onlyIfNew:true});
  const c=await b.reserve(store,{id:"u",update:{id:3,date:100},now:100000,cfg});assert.equal(c.remaining,2);assert.equal(store.rows.get("public-global-v2").data.used,4);
 });
+
+test("public utility and task commands are bounded and do not run code",()=>{const t=require("../netlify/functions/lib/aksara-telegram-public-tools");assert.equal(t.calculate("(25+5)*4"),120);assert.throws(()=>t.calculate("1/0"));assert.throws(()=>t.calculate("process.exit()"));assert.equal(t.wordcount("dua kata").words,2);assert.match(t.parse("/poem waktu").prompt,/puisi asli/);assert.equal(t.parse("/remote monitor"),null);assert.ok(t.commands.every(x=>/^[a-z_]{1,32}$/.test(x.command)));});
+test("public memory encrypted and reset cannot be overwritten by stale inference",async()=>{
+ const m=require("../netlify/functions/lib/aksara-telegram-public-memory"),store=budgetStore(),key=m.key(env,"a");assert.notDeepEqual(key,m.key(env,"b"));
+ await m.toggle(store,"a",{id:1,date:1},true,1000);const s=await m.read(store,"a",1000);
+ assert.ok(await m.save(store,"a",s,{id:2,date:2},[{role:"user",content:"hello world"}],key,2000));
+ const latest=await m.read(store,"a",2000);assert.deepEqual(m.unseal(latest.row.data.history,key,"a"),[{role:"user",content:"hello world"}]);assert.doesNotMatch(JSON.stringify(latest.row),/hello world/);
+ assert.throws(()=>m.unseal(latest.row.data.history,m.key(env,"b"),"b"));await m.toggle(store,"a",{id:3,date:3},false,3000);
+ assert.equal(await m.save(store,"a",latest,{id:4,date:4},[{role:"user",content:"stale"}],key,4000),false);
+ assert.equal((await m.read(store,"a",4000)).active,false);assert.equal((await m.read(store,"a",4000)).row.data.history,null);
+});
+test("public memory logically expires after 24 hours",async()=>{const m=require("../netlify/functions/lib/aksara-telegram-public-memory"),store=budgetStore();await m.toggle(store,"a",{id:1,date:1},true,0);assert.equal((await m.read(store,"a",86400001)).active,false);});

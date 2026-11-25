@@ -13,9 +13,10 @@ export default async function(request,context){
  if(!event)return new Response("Invalid request",{status:413});
  const store=name=>getStore({name,consistency:"strong"});
  const runtime=()=>agent.makeRuntime({store:store("aksara-agent-v1"),infer:native.infer,research:native.research,notify:delivery.notifier()});
+ const bot=experience.botApi();
  const result=await gateway.makeHandler({
-  bot:experience.botApi(),
-  publicHandler:publicGateway.makePublic({storeFactory:()=>store("aksara-telegram-public-v1"),infer:x=>native.infer({...x,signal:request.signal}),research:x=>native.research({...x,signal:request.signal})}),
+  bot,
+  publicHandler:publicGateway.makePublic({bot,memoryFactory:()=>store("aksara-telegram-public-memory-v1"),storeFactory:()=>store("aksara-telegram-public-v1"),infer:x=>native.infer({...x,signal:request.signal}),research:x=>native.research({...x,signal:request.signal})}),
   stepAgent:async()=>{const a=runtime();const state=await a.tick();return "Checkpoint: "+state+"\n"+await a.command("/job");},
   storeFactory:()=>store("aksara-telegram-v1"),
   infer:async({question,history,memoryNotes,publicMode,routing,media})=>native.infer({question,history,memoryNotes,publicMode,routing,media,signal:request.signal,ip:context.ip||"telegram"}),
@@ -23,6 +24,7 @@ export default async function(request,context){
   linkCommand:text=>link.makeLink({store:store("aksara-device-link-v1")}).telegram(text),
   sharedNotes:()=>link.config(process.env).enabled?link.makeLink({store:store("aksara-device-link-v1")}).sharedNotes():"",
   agentCommand:async text=>{
+   if(text==="/publicmenu"){if(!bot)return "Bot API belum dikonfigurasi.";await bot.publicMenu();return "Menu awam diterbitkan untuk chat peribadi; /menu untuk menu pemilik.";}
    if(["/publicstats","/publicpause","/publicresume"].includes(text))return publicGateway.admin(text,store("aksara-telegram-public-v1"));
    const r=runtime();
    const verb=text.trim().split(/\s+/)[0];
