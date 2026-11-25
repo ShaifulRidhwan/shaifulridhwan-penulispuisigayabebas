@@ -8,4 +8,11 @@ async function infer({question,history=[],signal,ip="aksara-agent-owner",effort=
  if(typeof data.reply!=="string"||!data.reply.trim())throw Error("Empty inference");
  return {reply:data.reply.slice(0,4500),provider:String(data.provider||"unknown").slice(0,40),model:String(data.model||"unknown").slice(0,100)};
 }
-module.exports={infer};
+async function research({query,signal}){
+ const body={nativeProtocol:1,question:"cari sumber awam: "+query,history:[],nativePlan:{purpose:"chat",task:"research",effort:"low",providers:["gemini"],private:true,search:true,publicQuery:query,url:false,verify:false,outputBudget:1200}};
+ const r=await native.handler({httpMethod:"POST",headers:{"x-nf-client-connection-ip":"aksara-agent-owner"},body:JSON.stringify(body),signal});
+ if(r.statusCode!==200)throw Error("Research unavailable");
+ const data=JSON.parse(r.body);
+ return {sources:data.sources||[],status:data.researchStatus,reply:data.reply};
+}
+module.exports={infer,research};

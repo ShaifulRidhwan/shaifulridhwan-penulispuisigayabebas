@@ -65,7 +65,7 @@ function makeHandler({env=process.env,storeFactory,infer,agentCommand,now=Date.n
     const saved=await store.setJSON(stateKey,{...update,memory,history}, {onlyIfMatch:current.etag});
     return saved?.modified===true;
    }
-   if(text==="/start"||text==="/help")return send(chat,"Aksara A.I. · Telegram Gateway\nChat teks melalui Native Gateway sahaja.\n/status · /memory on · /memory off · /reset\n/agent objektif · /job · /cancel · /resume · /schedule · /unschedule · /notify · /forgetjob · /agentstatus\nTiada akses terminal, Android, fail atau memori aplikasi. Telegram bukan chat hujung-ke-hujung.");
+   if(text==="/start"||text==="/help")return send(chat,"Aksara A.I. · Telegram Gateway\nChat teks melalui Native Gateway sahaja.\n/status · /memory on · /memory off · /reset\n/agent objektif · /research kata kunci awam · /job · /cancel · /resume · /schedule · /unschedule · /notify · /forgetjob · /agentstatus\n/skillapprove nama · /skills · /skillrun nama · /skillrollback nama · /skillforget nama\nTiada akses terminal, Android, fail atau memori aplikasi. Telegram bukan chat hujung-ke-hujung.");
    if(text==="/status")return send(chat,"Telegram Gateway: authenticated\nMemory: "+(next.memory&&cfg.key?"ON (Telegram sahaja)":"OFF")+"\nAndroid/terminal: tidak disambungkan.\nProvider: belum diperiksa.");
    if(text==="/memory off"||text==="/reset"){
     if(!await save(false,null))return send(chat,"Memori belum dapat dipadam. Cuba semula.");

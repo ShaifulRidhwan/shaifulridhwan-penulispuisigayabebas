@@ -10,7 +10,7 @@ exports.handler=async event=>{
   storeFactory:()=>store("aksara-telegram-v1"),
   infer:async({question,history})=>native.infer({question,history,signal:event.signal,ip:event.headers?.["x-nf-client-connection-ip"]||"telegram"}),
   agentCommand:text=>{
-   const runtime=agent.makeRuntime({store:store("aksara-agent-v1"),infer:native.infer,notify:delivery.notifier()});
+   const runtime=agent.makeRuntime({store:store("aksara-agent-v1"),infer:native.infer,research:native.research,notify:delivery.notifier()});
    return runtime.command(text);
   }
  })(event);
