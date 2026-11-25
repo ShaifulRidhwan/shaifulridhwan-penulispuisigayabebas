@@ -141,9 +141,8 @@ test("table profile preserves quoted CSV and missing cells",()=>{
  assert.equal(A.table("plain text"),null);
 });
 
-test("evidence checks quote presence and flags only potential numerical conflicts",()=>{
- const A=require("../netlify/functions/aksara-native-analysis-v5");
- const refs=[{url:"https://example.org/a",title:"A",extract:"The benchmark reports average request latency under controlled laboratory conditions as 20 ms."},{url:"https://example.com/b",title:"B",extract:"The benchmark reports average request latency under controlled laboratory conditions as 30 ms."}];
- const graph=A.graph('A report says "average request latency under controlled laboratory conditions".',refs);
- assert.equal(graph.quotesMatched,1);assert.equal(graph.conflictCandidates,1);assert.match(graph.scope,/not_entailment/);
+test("later history with explicit recall cannot fallback to other providers",()=>{
+ const p={purpose:"chat",task:"general",effort:"low",providers:["gemini","groq"],contextFallback:true};
+ const r=G.validate(req({nativePlan:p,contextFallback:true,history:[{role:"user",content:"ingat sesi lama: Kotlin"},{role:"assistant",content:"archive excerpt"}]}));
+ assert.deepEqual(r.providers,["gemini"]);
 });

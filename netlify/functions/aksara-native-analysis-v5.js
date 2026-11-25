@@ -32,7 +32,7 @@ function decisionLedger(history){
  return [...out.values()].slice(0,6);
 }
 function graph(reply,refs){
- const sources=(Array.isArray(refs)?refs:[]).slice(0,6).map((x,i)=>({id:"s"+(i+1),url:x.url,title:x.title,extract:String(x.extract||"").slice(0,1200),words:terms(x.extract)}));
+ const sources=(Array.isArray(refs)?refs:[]).slice(0,6).map((x,i)=>({id:"s"+(i+1),url:x.url,title:x.title,words:terms(x.extract)}));
  const text=String(reply||"").slice(0,14000).replace(/\x60{3}[\s\S]*?\x60{3}/g,"");
  const claims=text.split(/(?<=[.!?])\s+|\n+/).map(x=>x.trim()).filter(x=>terms(x).size>=5).slice(0,12);
  const nodes=claims.map((claim,i)=>{
@@ -40,25 +40,7 @@ function graph(reply,refs){
    .filter(x=>x.linked||x.overlap>=3&&x.overlap/tokens.size>=0.45);
   return {id:"c"+(i+1),text:claim.slice(0,240),edges:matches.map(x=>({source:x.source,relation:x.linked?"cited":"lexical_overlap",sharedTerms:x.overlap}))};
  });
- const normalized=s=>String(s||"").toLowerCase().replace(/\s+/g," ").trim();
- const quoteChecks=[];
- for(const m of text.matchAll(/["“]([^"”\n]{24,250})["”]/g)){
-  const phrase=normalized(m[1]),matches=sources.filter(s=>normalized(s.extract).includes(phrase)).map(s=>s.id);
-  quoteChecks.push({matched:matches.length>0,sources:matches});
-  if(quoteChecks.length>=12)break;
- }
- const conflictCandidates=[];
- const numbers=s=>new Set((String(s).match(/\b\d+(?:[.,]\d+)?\s*(?:%|ms\b|kg\b|gb\b|mb\b|km\b|tahun\b|seconds?\b|saat\b)/gi)||[]).map(x=>x.toLowerCase().replace(/\s+/g,"")));
- const excerpts=sources.flatMap(s=>s.extract.split(/(?<=[.!?])\s+|\n+/).filter(x=>x.length>=25).slice(0,5).map(text=>({source:s.id,text,tokens:terms(text),numbers:numbers(text)})));
- for(let i=0;i<excerpts.length&&conflictCandidates.length<8;i++)for(let j=i+1;j<excerpts.length&&conflictCandidates.length<8;j++){
-  const a=excerpts[i],b=excerpts[j];
-  if(a.source===b.source||a.numbers.size!==1||b.numbers.size!==1)continue;
-  const av=[...a.numbers][0],bv=[...b.numbers][0];
-  if(av===bv||av.replace(/^[\d.,]+/,"")!==bv.replace(/^[\d.,]+/,""))continue;
-  const common=[...a.tokens].filter(t=>b.tokens.has(t)).length;
-  if(common>=5&&common/Math.max(a.tokens.size,b.tokens.size)>=0.7)conflictCandidates.push({a:a.source,b:b.source,scope:"similar_text_different_quantity_review_required"});
- }
- return {sources:sources.map(({id,url,title})=>({id,url,title})),claims:nodes,linkedClaims:nodes.filter(c=>c.edges.length).length,unlinkedClaims:nodes.filter(c=>!c.edges.length).length,quotesMatched:quoteChecks.filter(q=>q.matched).length,quotesUnmatched:quoteChecks.filter(q=>!q.matched).length,conflictCandidates:conflictCandidates.length,scope:"citation_and_text_alignment_not_entailment"};
+ return {sources:sources.map(({id,url,title})=>({id,url,title})),claims:nodes,linkedClaims:nodes.filter(c=>c.edges.length).length,unlinkedClaims:nodes.filter(c=>!c.edges.length).length,scope:"citation_and_text_alignment_not_entailment"};
 }
 function prompt(parts){
  const raw=parts.filter(x=>typeof x==="string"&&x.trim()),seen=new Set(),unique=[];

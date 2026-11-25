@@ -20,7 +20,7 @@ const PURPOSES=new Set(["health","summary","reflection","chat","semantic","bench
 const TASKS=new Set(["health","summary","reflection","research","creative","technical","critical","general","semantic","benchmark"]);
 const EFFORT=new Set(["low","medium","high"]);
 const MIME=new Set(["application/pdf","image/jpeg","image/png","image/webp","image/gif","audio/mpeg","audio/wav","audio/mp4","audio/ogg","audio/webm","video/mp4","video/webm"]);
-const PRIVATE=/\b(password|kata laluan|secret|api key|token|medical|kesihatan|diagnosis|alamat|nombor telefon|peribadi|bank|credential|private key|kad pengenalan|nric|passport|pasport|otp|pin number|access key|authorization|bearer)\b|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b\d{6,}\b|\b\d{6}-\d{2}-\d{4}\b/i;
+const PRIVATE=/(?:ingat|rujuk) sesi lama:|\b(password|kata laluan|secret|api key|token|medical|kesihatan|diagnosis|alamat|nombor telefon|peribadi|bank|credential|private key|kad pengenalan|nric|passport|pasport|otp|pin number|access key|authorization|bearer)\b|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b\d{6,}\b|\b\d{6}-\d{2}-\d{4}\b/i;
 const recent=new Map(),rate=new Map();
 const Runtime=require("./aksara-native-runtime-v5").createRuntime();
 const ResearchV5=require("./aksara-native-research-v5");
@@ -48,7 +48,6 @@ function validate(p){
  let files;try{files=Upload.parseReceipts(p.fileUploads);}catch(_){throw fail(400,"Resit lampiran besar tidak sah.");}
  const notes=boundedText(p.memoryNotes,8000),summary=boundedText(p.summary,4000),doc=boundedText(p.documentText,40000);
  const episode=boundedText(p.episodicContext,4500);
- const documentName=boundedText(p.documentName,200);
  if(episode&&(purpose!=="chat"||!/^rujuk sesi lama:/i.test(q)))throw fail(400,"Rujukan episodik memerlukan permintaan eksplisit.");
  const ideas=Array.isArray(p.thoughtLedger)?p.thoughtLedger.slice(-8).map(x=>boundedText(x?.idea,170)).filter(Boolean):[];
  const privateContext=n.private===true||PRIVATE.test(q)||!!(history.length||episode||notes||summary||doc||ideas.length||media.length||files.length||purpose==="summary"||purpose==="reflection"||purpose==="semantic"||purpose==="benchmark");
@@ -69,7 +68,7 @@ function validate(p){
  const synthesis=p.nativeSynthesis===true;
  const parity=Parity.plan(n,purpose);
  const outputBudget=Number.isInteger(n.outputBudget)?Math.max(600,Math.min(n.effort==="high"?4400:2500,n.outputBudget)):n.effort==="high"?4400:2500;
- return {q,purpose,task:n.task,effort:n.effort,mode:p.thoughtMode==="gelap"?"gelap":"cahaya",history,media,files,notes,summary,doc,documentName,episode,ideas,privateContext,providers,url:synthesis?null:url,publicQuery:synthesis?null:publicQuery,reasoning,domain,format,preferred,...parity,outputBudget,search:!synthesis&&!deny&&purpose==="chat"&&(!!publicQuery||n.search===true&&!privateContext),hypothesis:n.hypothesis===true&&purpose==="chat",verify:n.verify===true&&!privateContext&&purpose==="chat"&&["technical","critical"].includes(n.task)};
+ return {q,purpose,task:n.task,effort:n.effort,mode:p.thoughtMode==="gelap"?"gelap":"cahaya",history,media,files,notes,summary,doc,episode,ideas,privateContext,providers,url:synthesis?null:url,publicQuery:synthesis?null:publicQuery,reasoning,domain,format,preferred,...parity,outputBudget,search:!synthesis&&!deny&&purpose==="chat"&&(!!publicQuery||n.search===true&&!privateContext),hypothesis:n.hypothesis===true&&purpose==="chat",verify:n.verify===true&&!privateContext&&purpose==="chat"&&["technical","critical"].includes(n.task)};
 }
 const TASK_GUIDE={
  general:"Jawab maksud sebenar pengguna secara terus. Soalan mudah tidak memerlukan esei.",
@@ -109,7 +108,7 @@ function contextFor(r,research){
  const decisions=Analysis.decisionLedger(r.history);
  const docProfile=Analysis.document(r.q,r.doc);
  const literary=r.domain==="literature"?(r.doc?Analysis.literary(r.doc):null):null;
- const table=r.doc&&(/\.(?:csv|tsv)\b/i.test(r.documentName||"")||/\b(?:csv|tsv|jadual data|dataset)\b/i.test(r.q))?Analysis.table(r.doc):null;
+ const table=r.doc?Analysis.table(r.doc):null;
  const content=[r.episode?Security.wrapUntrusted("NATIVE_EPISODIC",r.episode,4500):"",table?Security.wrapUntrusted("NATIVE_TABLE_PROFILE",JSON.stringify(table),6000):"",decisions.length?Security.wrapUntrusted("NATIVE_DECISIONS",JSON.stringify(decisions),1800):"",docProfile.characters?Security.wrapUntrusted("DOCUMENT_OFFSETS",JSON.stringify(docProfile),1500):"",literary?Security.wrapUntrusted("LITERARY_PROFILE",JSON.stringify(literary),1500):"",Security.wrapUntrusted("NATIVE_MEMORY",r.notes),Security.wrapUntrusted("NATIVE_SUMMARY",r.summary,4000),Security.wrapUntrusted("NATIVE_IDEAS",r.ideas.join("\n"),1500),Security.wrapUntrusted("DOCUMENT",r.doc,40000),Security.wrapUntrusted("PUBLIC_REFERENCES",JSON.stringify(refs),10000)].filter(Boolean).join("\n");
  return {question:r.q+content,refs,docProfile,literary,table,decisionCount:decisions.length};
 }
@@ -296,7 +295,7 @@ async function handler(event){
  if(r.purpose==="semantic"){try{return response(200,await semanticRank(p,control.signal));}catch(e){return response(e.status||503,{error:"Semantik native tidak tersedia."});}finally{control.close();}}
  const emit=typeof event.onDelta==="function"&&!r.search&&!r.url&&r.purpose==="chat"?text=>{emitted=true;event.onDelta(text);}:null;
  try{
-  if(r.purpose==="chat"&&!r.episode&&flags.researchEnabled&&!r.media.length&&!r.files.length&&!r.doc&&Facts.classify(r.q)){
+  if(r.purpose==="chat"&&flags.researchEnabled&&!r.media.length&&!r.files.length&&!r.doc&&Facts.classify(r.q)){
    const fact=await Facts.answer(r.q,{coarseLocation:p.coarseLocation,signal:control.signal});
    if(fact?.reply){const output={...fact,provider:"aksara_local",model:"native-live-facts",reviewApplied:false};return response(200,{...output,evidenceProfile:Evidence.summarize(output)});}
   }
