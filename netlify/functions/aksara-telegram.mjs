@@ -1,4 +1,5 @@
 import {getStore} from "@netlify/blobs";
+import publicGateway from "./lib/aksara-telegram-public.js";
 import gateway from "./lib/aksara-telegram-gateway.js";
 import native from "./lib/aksara-agent-native-inference.js";
 import agent from "./lib/aksara-agent-runtime.js";
@@ -14,6 +15,7 @@ export default async function(request,context){
  const runtime=()=>agent.makeRuntime({store:store("aksara-agent-v1"),infer:native.infer,research:native.research,notify:delivery.notifier()});
  const result=await gateway.makeHandler({
   bot:experience.botApi(),
+  publicHandler:publicGateway.makePublic({storeFactory:()=>store("aksara-telegram-public-v1"),infer:x=>native.infer({...x,signal:request.signal}),research:x=>native.research({...x,signal:request.signal})}),
   stepAgent:async()=>{const a=runtime();const state=await a.tick();return "Checkpoint: "+state+"\n"+await a.command("/job");},
   storeFactory:()=>store("aksara-telegram-v1"),
   infer:async({question,history,memoryNotes,publicMode,routing,media})=>native.infer({question,history,memoryNotes,publicMode,routing,media,signal:request.signal,ip:context.ip||"telegram"}),
