@@ -177,7 +177,7 @@ test("owner sandbox routes only authenticated owner into real public handler wit
 test("sandbox signed jobs deliver only to owner and reset retires prior dispatch",async()=>{
  const S=require("../netlify/functions/lib/aksara-telegram-public-sandbox"),J=require("../netlify/functions/lib/aksara-telegram-public-jobs"),stores=new Map(),sent=[],dispatch=[];
  const store=name=>{if(!stores.has(name))stores.set(name,budgetStore());return stores.get(name);};
- const e={...env,AKSARA_AGENT_STATE_KEY:"cd".repeat(32),AKSARA_TELEGRAM_PUBLIC_ENABLED:"true",AKSARA_TELEGRAM_PUBLIC_AGENT_ENABLED:"true"};
+ const e={...env,AKSARA_AGENT_STATE_KEY:"cd".repeat(32),AKSARA_TELEGRAM_PUBLIC_ENABLED:"true",AKSARA_TELEGRAM_PUBLIC_AGENT_ENABLED:"true",AKSARA_TELEGRAM_PUBLIC_USER_DAILY:"1000"};
  const bot={publicMenu:async()=>{},send:async(chat,text)=>sent.push({chat,text}),typing:async()=>{}};
  const infer=async()=>({reply:"sandbox analysis",provider:"groq",model:"test"}),research=async()=>({sources:[]}),now=()=>1000000;
  const sb=S.makeSandbox({env:e,store,bot,infer,research,now,fetcher:async(url,o)=>{dispatch.push(J.verify(o.body,o.headers["x-aksara-public-signature"],e,now()));return {status:202};}});
