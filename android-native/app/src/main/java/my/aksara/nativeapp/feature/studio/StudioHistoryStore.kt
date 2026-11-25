@@ -81,6 +81,7 @@ internal class StudioHistoryStore(context: Context) {
                 }
                 check(temp.renameTo(file(id))) { "Gagal memasang imej sejarah." }
                 persist(listOf(record) + parse())
+                my.aksara.nativeapp.feature.chat.NativeRuntimeBus.publish("studio.history","saved")
                 record
             } catch (e: Exception) {
                 temp.delete()

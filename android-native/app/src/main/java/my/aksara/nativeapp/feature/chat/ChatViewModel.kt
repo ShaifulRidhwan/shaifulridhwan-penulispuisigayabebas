@@ -23,7 +23,7 @@ import java.util.UUID
 
 data class ChatState(val messages: List<Message> = emptyList(), val archive: List<Message> = emptyList(), val busy: Boolean = false,
     val error: String? = null, val providers: List<Pair<String, String>> = emptyList(), val providerDetails: Map<String, String> = emptyMap(), val providerHealth: ProviderHealthSnapshot? = null, val sessionStarts: List<String> = emptyList(), val mode: String = "cahaya", val loaded: Boolean = false, val nextJourney: String? = null,
-    val memoryEnabled: Boolean = false, val memoryNotes: String = "", val summaryStatus: String = "not_requested",
+    val memoryEnabled: Boolean = true, val memoryNotes: String = "", val summaryStatus: String = "not_requested",
     val learning:LearningSnapshot=LearningSnapshot(),
     val resumedFromHistory: Boolean = false,
     val lastProvider: String = "", val lastModel: String = "", val lastResearchStatus: String = "", val lastToolsUsed: List<String> = emptyList(),
@@ -308,17 +308,20 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     mutable.update { it.copy(responsePhase = "context") }
                 // Native observations precede provider inference; an unavailable tool cannot be replaced with guessed facts.
                 val nativeRequest=if(BuildConfig.NATIVE_CORE_ENABLED&&effective==null&&documentText.isBlank())
-                    NativeToolRouter.resolve(question,previous) else null
+                    NativeRuntimePlanner.plan(question,previous) else null
                 if(nativeRequest!=null){
                     mutable.update{it.copy(responsePhase="native_tool")}
                     val started=android.os.SystemClock.elapsedRealtime()
-                    val result=nativeBridge.execute(nativeRequest)
+                    val result=nativeBridge.executePlan(nativeRequest)
                     ensureActive()
                     if(activeRequestId!=requestId)return@launch
                     val reply=result.reply+if(result.sources.isNotEmpty())
                         EvidenceIntegrity.formatSources(result.sources,result.evidenceLevel) else ""
+                    if(contextReadable&&savedContext.memoryEnabled){
+                        savedContext=NativeRuntimePlanner.learn(savedContext,nativeRequest.requests,result,android.os.SystemClock.elapsedRealtime()-started)
+                    }
                     NativeEcosystemBridge.chatCompleted()
-                    if(nativeRequest.tool==NativeToolRouter.Tool.RESEARCH&&result.researchStatus!="native_unavailable")
+                    if(nativeRequest.requests.any{it.tool==NativeToolRouter.Tool.RESEARCH}&&result.researchStatus!="native_unavailable")
                         NativeEcosystemBridge.researchCompleted()
                     mutable.update{value->value.copy(
                         messages=value.messages.map{if(it.id==assistant.id)it.copy(text=reply,incomplete=false,
@@ -327,6 +330,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         lastProvider=result.provider,lastModel=result.model,lastResearchStatus=result.researchStatus,
                         lastToolsUsed=result.toolsUsed,lastEvidenceLevel=result.evidenceLevel,
                         lastRequestMs=android.os.SystemClock.elapsedRealtime()-started,
+                        learning=AksaraContinuousLearning.snapshot(savedContext),
                         completedRequests=value.completedRequests+1,responsePhase="finalizing")}
                     return@launch
                 }

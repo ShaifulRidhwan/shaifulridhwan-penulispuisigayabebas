@@ -270,6 +270,7 @@ internal class TodayRepository(context:Context) {
                     prefs.edit().remove(it).remove(it+":at").apply()
                 }
             }
+            my.aksara.nativeapp.feature.chat.NativeRuntimeBus.publish("today."+key.substringBefore(':'),"live")
             TodayFeed(value,false,received,TodayFreshness.LIVE)
         } catch (e:Exception) {
             if(e is CancellationException) throw e

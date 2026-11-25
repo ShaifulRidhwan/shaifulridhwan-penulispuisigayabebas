@@ -17,7 +17,8 @@ internal object NativeToolRouter {
     enum class Tool(val id:String) {
         CRYPTO("today.crypto"), WEATHER("today.weather"), FORECAST("today.forecast"),
         PRAYER("today.prayer"), COMMIT("today.github"), MONITOR("system.monitor"),
-        LINUX("linux.inventory"), EXPLORER("explorer.list"), RESEARCH("deep_research")
+        LINUX("linux.inventory"), EXPLORER("explorer.list"), RESEARCH("deep_research"),
+        LINUX_PROBE("linux.probe"), STUDIO("studio.history"), STUDIO_GENERATE("studio.generate"), REGISTRY("system.registry")
     }
     data class Request(val tool:Tool,val argument:String="",val refresh:Boolean=false)
     private fun norm(s:String)=s.lowercase(Locale.ROOT).trim().trimEnd('?','!','.')
@@ -28,6 +29,13 @@ internal object NativeToolRouter {
     fun explicit(text:String):Request? {
         val q=norm(text)
         if(q.length>500 || text.contains('\n'))return null
+        if(q in setOf("status ekosistem","status native bridge","senarai keupayaan native"))return Request(Tool.REGISTRY)
+        if(q in setOf("status studio","sejarah studio","senarai imej studio","imej terakhir studio"))return Request(Tool.STUDIO)
+        if(q.startsWith("jana imej:")&&text.substringAfter(':').trim().isNotBlank())return Request(Tool.STUDIO_GENERATE,text.substringAfter(':').trim())
+        if(q.startsWith("uji binari ")){
+            val name=q.removePrefix("uji binari ")
+            if(NativeLinuxProbe.supported(name))return Request(Tool.LINUX_PROBE,name)
+        }
         val research=Regex("^(?:buat |jalankan |mulakan )?(?:kajian mendalam|deep research)(?: (?:tentang|mengenai|pasal|on))?\\s+(.+)$").matchEntire(q)
         if(research!=null)return Request(Tool.RESEARCH,research.groupValues[1])
         if(other.containsMatchIn(q))return null
@@ -83,8 +91,23 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
         researchStatus=if(available)"native_observation" else "native_unavailable",toolsUsed=listOf(r.tool.id),
         evidenceLevel=if(available)"native_observation" else "no_external_evidence")
     private fun unavailable(r:NativeToolRouter.Request,why:String)=answer(r,"Aksara tidak dapat mengesahkan data "+r.tool.id+": "+why+". Tiada angka atau status direka.",false)
-    suspend fun execute(r:NativeToolRouter.Request):ChatEvent.Done=try{
-        withTimeoutOrNull(if(r.tool==NativeToolRouter.Tool.RESEARCH)110_000L else 25_000L){
+    suspend fun executePlan(plan:NativeRuntimePlanner.Plan):ChatEvent.Done=coroutineScope {
+        val results=plan.requests.map{r->async{execute(r)}}.awaitAll()
+        if(results.size==1)return@coroutineScope results.first()
+        val ok=results.count{it.researchStatus!="native_unavailable"}
+        val summary=if(plan.readiness)"## Penilaian kesiapsiagaan\nSemak RAM, storan, thermal dan compiler di bawah. Keperluan sebenar bergantung kepada saiz projek; tiada jaminan kompilasi." else "## Semakan rentas modul"
+        ChatEvent.Done(summary+"\n\n"+results.joinToString("\n\n---\n\n"){it.reply},"aksara_local",results.flatMap{it.sources}.distinctBy{it.second},
+            model="native-system-bridge-v6",researchStatus=if(ok==results.size)"native_observation" else if(ok==0)"native_unavailable" else "native_partial",
+            toolsUsed=results.flatMap{it.toolsUsed}.distinct(),evidenceLevel=if(ok>0)"native_observation" else "no_external_evidence")
+    }
+    suspend fun execute(r:NativeToolRouter.Request):ChatEvent.Done{
+        val started=android.os.SystemClock.elapsedRealtime()
+        val result=executeOne(r)
+        NativeRuntimeBus.publish(r.tool.id,if(result.researchStatus=="native_unavailable")"unavailable" else if(result.researchStatus=="research_partial")"partial" else "ok",android.os.SystemClock.elapsedRealtime()-started,true)
+        return result
+    }
+    private suspend fun executeOne(r:NativeToolRouter.Request):ChatEvent.Done=try{
+        withTimeoutOrNull(if(r.tool in setOf(NativeToolRouter.Tool.RESEARCH,NativeToolRouter.Tool.STUDIO_GENERATE))110_000L else 25_000L){
             when(r.tool){
                 NativeToolRouter.Tool.CRYPTO->crypto(r)
                 NativeToolRouter.Tool.WEATHER,NativeToolRouter.Tool.FORECAST,NativeToolRouter.Tool.PRAYER->location(r)
@@ -93,6 +116,10 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
                 NativeToolRouter.Tool.LINUX->linux(r)
                 NativeToolRouter.Tool.EXPLORER->files(r)
                 NativeToolRouter.Tool.RESEARCH->research(r)
+                NativeToolRouter.Tool.LINUX_PROBE->answer(r,NativeLinuxProbe.run(context,r.argument))
+                NativeToolRouter.Tool.STUDIO->studio(r)
+                NativeToolRouter.Tool.STUDIO_GENERATE->generateStudio(r)
+                NativeToolRouter.Tool.REGISTRY->registry(r)
             }
         }?:unavailable(r,"had masa semakan dicapai")
     }catch(e:CancellationException){throw e}catch(_:Exception){unavailable(r,"sumber atau modul tidak tersedia")}
@@ -177,6 +204,23 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
         val rows=WorkspaceExplorerPolicy.list(root,emptyList()).filter{r.argument.isBlank()||(!it.directory&&it.name.endsWith("."+r.argument,true))}
         val visible=rows.take(40)
         answer(r,"**Aksara Explorer · direktori utama workspace**\n\n"+(visible.joinToString("\n"){(if(it.directory)"[Folder] " else "[Fail] ")+it.name.replace(Regex("[\\r\\n\\t]")," ")}.ifBlank{"Tiada entri sepadan."})+"\n\n"+visible.size+" daripada "+rows.size+" entri dipaparkan (maksimum 200 entri disemak).")
+    }
+    private suspend fun registry(r:NativeToolRouter.Request)=withContext(Dispatchers.IO){
+        val installed=AksaraLinuxRuntime.installed(context)
+        val state=NativeRuntimeBus.state.value
+        answer(r,"**Native System Bridge V6.5**\n\nAlpine: "+(if(installed)"dipasang" else "belum disahkan")+"\nLokasi: "+(if(hasTodayLocationPermission(context))"diizinkan" else "belum diizinkan")+"\nWorkspace: "+File(context.filesDir,"linux-workspace").isDirectory+"\n\n"+NativeToolRouter.Tool.entries.joinToString("\n"){tool->tool.id+": "+(state.latest[tool.id]?.status?:"belum diuji dalam proses ini")})
+    }
+    private suspend fun studio(r:NativeToolRouter.Request):ChatEvent.Done{
+        val rows=my.aksara.nativeapp.feature.studio.StudioHistoryStore(context).list()
+        return answer(r,"**Studio Antara · sejarah setempat**\n\n"+rows.size+" rekod.\n"+rows.take(8).joinToString("\n"){stamp(it.createdAt)+" · "+it.model+" · "+it.width+"×"+it.height}+"\nBuka Studio untuk melihat imej. Prompt tidak disertakan.")
+    }
+    private suspend fun generateStudio(r:NativeToolRouter.Request):ChatEvent.Done{
+        val prompt=my.aksara.nativeapp.feature.studio.StudioRules.prompt(r.argument)
+        val result=my.aksara.nativeapp.feature.studio.StudioGateway.generate(prompt,"schnell","none","balanced","1:1")
+        try{
+            val row=my.aksara.nativeapp.feature.studio.StudioHistoryStore(context).save(result.bitmap,"CLOUD",result.model,prompt,result.elapsed,null,"1:1","balanced","none")
+            return answer(r,"Imej Studio disimpan. Model: "+row.model+" · "+row.width+"×"+row.height+". Buka galeri Studio Antara untuk melihat hasil.")
+        }finally{result.bitmap.recycle()}
     }
     private suspend fun research(r:NativeToolRouter.Request):ChatEvent.Done{
         val findings=mutableListOf<DeepResearchEngine.Finding>()

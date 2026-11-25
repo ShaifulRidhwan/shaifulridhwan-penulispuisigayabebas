@@ -13,8 +13,8 @@ internal object NativeEcosystemBridge {
     private val activity=MutableStateFlow(Activity())
     val events=activity.asStateFlow()
     fun chatCompleted(){activity.update{it.copy(chat=it.chat+1)}}
-    fun voiceCompleted(count:Int){if(count>0)activity.update{it.copy(voice=it.voice+count)}}
-    fun researchCompleted(){activity.update{it.copy(research=it.research+1)}}
+    fun voiceCompleted(count:Int){if(count>0){activity.update{it.copy(voice=it.voice+count)};NativeRuntimeBus.publish("voice","completed")}}
+    fun researchCompleted(){activity.update{it.copy(research=it.research+1)};NativeRuntimeBus.publish("research","completed")}
     data class Proposal(val id:String,val command:String,val expires:Long)
     private val choices=mapOf("kernel" to "uname -a","disk" to "df -h","python" to "python3 --version","gcc" to "gcc --version","packages" to "apk info")
     private val proposal=MutableStateFlow<Proposal?>(null)
@@ -30,7 +30,7 @@ internal object NativeEcosystemBridge {
         return value.command.takeIf{now<=value.expires}
     }
     @Synchronized fun clear(){proposal.value=null}
-    fun reset(){clear();activity.value=Activity()}
+    fun reset(){clear();activity.value=Activity();NativeRuntimeBus.reset()}
     fun answer(context:Context,question:String):String?{
         val q=question.trim().lowercase(java.util.Locale.ROOT)
         if(q.startsWith("diagnostik linux:")){

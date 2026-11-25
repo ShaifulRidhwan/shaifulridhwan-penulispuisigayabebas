@@ -135,6 +135,7 @@ class AksaraLinuxViewModel(app: Application) : AndroidViewModel(app),
                 }
                 installed = AksaraLinuxRuntime.installed(getApplication())
                 require(installed) { "Pemasangan Alpine tidak lengkap." }
+                my.aksara.nativeapp.feature.chat.NativeRuntimeBus.publish("linux.install","installed")
                 slots.forEach { it.terminal.finishIfRunning() }
                 slots.clear()
                 selected = 0

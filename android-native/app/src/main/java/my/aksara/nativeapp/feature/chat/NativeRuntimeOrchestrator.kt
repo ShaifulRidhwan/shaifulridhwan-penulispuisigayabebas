@@ -1,0 +1,109 @@
+package my.aksara.nativeapp.feature.chat
+
+import android.content.Context
+import android.os.SystemClock
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import my.aksara.nativeapp.core.network.ChatEvent
+import my.aksara.nativeapp.core.storage.Message
+import my.aksara.nativeapp.core.storage.SavedConversationContext
+import my.aksara.nativeapp.core.linux.AksaraLinuxRuntime
+import java.io.File
+import java.util.Locale
+
+/** Typed, process-local metadata only: no private file names, prompts, output or coordinates. */
+internal object NativeRuntimeBus {
+    data class Signal(val module:String,val status:String,val at:Long,val elapsedMs:Long=0)
+    data class Metric(val calls:Int=0,val success:Int=0,val lastMs:Long=0)
+    data class Snapshot(val latest:Map<String,Signal> = emptyMap(),val metrics:Map<String,Metric> = emptyMap(),val recent:List<Signal> = emptyList())
+    private val mutable=MutableStateFlow(Snapshot())
+    val state=mutable.asStateFlow()
+    fun publish(module:String,status:String,elapsedMs:Long=0,count:Boolean=false){
+        val signal=Signal(module,status,System.currentTimeMillis(),elapsedMs.coerceAtLeast(0))
+        mutable.update{old->
+            val metric=old.metrics[module]?:Metric()
+            old.copy(latest=old.latest+(module to signal),recent=(old.recent+signal).takeLast(64),
+                metrics=if(count)old.metrics+(module to metric.copy(calls=metric.calls+1,success=metric.success+if(status=="ok")1 else 0,lastMs=signal.elapsedMs))else old.metrics)
+        }
+    }
+    fun reset(){mutable.value=Snapshot()}
+}
+
+internal object NativeRuntimePlanner {
+    data class Plan(val requests:List<NativeToolRouter.Request>,val readiness:Boolean=false)
+    private fun norm(q:String)=q.trim().lowercase(Locale.ROOT).trimEnd('?','!','.')
+    private val blocked=Regex("\\b(padam|hapus|ubah|overwrite|install|pasang|jalankan skrip|sudo|root|hack|serang|puisi|caption|cerita|terjemah)\\b")
+    private val follow=Regex("^(?:semak(?:kan)?|check|cek|refresh|ulang semakan|cuba lagi)(?: (?:lagi|semula|sekali lagi|balik|yang tadi|tu|itu))?$")
+    fun plan(question:String,previous:List<Message> = emptyList()):Plan?{
+        val q=norm(question)
+        NativeToolRouter.explicit(question)?.let{return Plan(listOf(it))}
+        if(q.length>500||q.contains('\n'))return null
+        if(follow.matches(q)){
+            val prior=previous.asReversed().filter{it.role=="user"}.take(5).firstOrNull{!follow.matches(norm(it.text))}?:return null
+            val p=plan(prior.text)?:return null
+            if(p.requests.any{it.tool in setOf(NativeToolRouter.Tool.RESEARCH,NativeToolRouter.Tool.STUDIO_GENERATE,NativeToolRouter.Tool.LINUX_PROBE)})return null
+            return p.copy(requests=p.requests.map{it.copy(refresh=true)})
+        }
+        if(blocked.containsMatchIn(q))return null
+        if(Regex("\\b(compile|kompilasi|kompil|compiler)\\b").containsMatchIn(q)&&Regex("\\b(mampu|boleh|cukup|laju|sesuai|kuat|ready)\\b").containsMatchIn(q))
+            return Plan(listOf(NativeToolRouter.Request(NativeToolRouter.Tool.MONITOR),NativeToolRouter.Request(NativeToolRouter.Tool.LINUX)),true)
+        val pieces=q.split(Regex("\\s+(?:dan|serta|and)\\s+|\\s*;\\s*"))
+        if(pieces.size in 2..4){
+            val requests=pieces.mapNotNull{piece->NativeToolRouter.explicit(piece)?:semantic(piece)}
+            if(requests.size==pieces.size&&requests.none{it.tool in setOf(NativeToolRouter.Tool.RESEARCH,NativeToolRouter.Tool.STUDIO_GENERATE,NativeToolRouter.Tool.LINUX_PROBE)})
+                return Plan(requests.distinct())
+        }
+        return semantic(q)?.let{Plan(listOf(it))}
+    }
+    private fun semantic(q:String):NativeToolRouter.Request?{
+        val ask=Regex("\\b(mac(am mana|amana)|bagaimana|keadaan|status|semak|berapa|tinggal|sekarang|terkini|hari ni|hari ini|check|ada)\\b").containsMatchIn(q)
+        if(!ask||Regex("\\b(kenapa|mengapa|sejarah|ramalan harga|beli|jual|pelaburan|tutorial|skrip)\\b").containsMatchIn(q))return null
+        if(Regex("\\b(market|pasaran kripto|crypto|kripto|bitcoin|btc|eth|solana)\\b").containsMatchIn(q)){
+            val symbols=buildList{if(Regex("\\b(bitcoin|btc)\\b").containsMatchIn(q))add("BTC");if(Regex("\\b(eth|ethereum)\\b").containsMatchIn(q))add("ETH");if(Regex("\\b(sol|solana)\\b").containsMatchIn(q))add("SOL")}
+            return NativeToolRouter.Request(NativeToolRouter.Tool.CRYPTO,symbols.ifEmpty{listOf("BTC","ETH","SOL")}.joinToString(","),true)
+        }
+        if(Regex("\\b(ram|bateri|storage|storan|thermal|memori peranti)\\b").containsMatchIn(q)&&Regex("\\b(aku|telefon|peranti|sekarang|tinggal)\\b").containsMatchIn(q))
+            return NativeToolRouter.Request(NativeToolRouter.Tool.MONITOR)
+        if(Regex("\\b(gcc|python3?|clang|ffmpeg|tmux|rustc)\\b").containsMatchIn(q)&&Regex("\\b(linux|alpine|aksara|aku|sekarang)\\b").containsMatchIn(q)){
+            val pkg=Regex("\\b(gcc|python3?|clang|ffmpeg|tmux|rustc)\\b").find(q)!!.value
+            return NativeToolRouter.Request(NativeToolRouter.Tool.LINUX,pkg)
+        }
+        return null
+    }
+    fun learn(s:SavedConversationContext,requests:List<NativeToolRouter.Request>,result:ChatEvent.Done,elapsed:Long):SavedConversationContext{
+        if(!s.memoryEnabled)return s
+        val event="native-tool: "+requests.joinToString("+"){it.tool.id}+" · "+result.researchStatus+" · "+elapsed.coerceIn(0,180000)+"ms"
+        return s.copy(learning=s.learning.copy(events=(s.learning.events+event).takeLast(60)))
+    }
+}
+
+/** Explicit, bounded diagnostics: no shell interpolation, no terminal session takeover. */
+internal object NativeLinuxProbe {
+    private val commands=mapOf("gcc" to listOf("/usr/bin/gcc","--version"),"python" to listOf("/usr/bin/python3","--version"),
+        "python3" to listOf("/usr/bin/python3","--version"),"clang" to listOf("/usr/bin/clang","--version"),
+        "ffmpeg" to listOf("/usr/bin/ffmpeg","-version"),"tmux" to listOf("/usr/bin/tmux","-V"))
+    fun supported(name:String)=name in commands
+    suspend fun run(context:Context,name:String):String=withContext(Dispatchers.IO){
+        require(AksaraLinuxRuntime.installed(context)){"Alpine belum dipasang/disahkan"}
+        require(NativeResourceGovernor.allowExtraWork(context)){"Sumber peranti tidak mengizinkan diagnostik"}
+        val command=requireNotNull(commands[name])
+        val root=AksaraLinuxRuntime.rootfs(context)
+        val guest=File(root,command.first().removePrefix("/"))
+        require(guest.exists()||java.nio.file.Files.isSymbolicLink(guest.toPath())){"Binari tidak ditemui"}
+        val output=File.createTempFile("native-probe-",".txt",context.cacheDir)
+        var process:Process?=null
+        val started=SystemClock.elapsedRealtime()
+        try {
+            val builder=ProcessBuilder(listOf(AksaraLinuxRuntime.proot(context).absolutePath,"-0","--kill-on-exit","-r",root.absolutePath,"-w","/")+command)
+            builder.environment().apply{clear();put("PATH","/usr/bin:/bin");put("HOME","/root");put("LANG","C");put("PROOT_LOADER",AksaraLinuxRuntime.loader(context).absolutePath);put("PROOT_TMP_DIR",context.cacheDir.absolutePath);put("PROOT_NO_SECCOMP","1")}
+            process=builder.redirectErrorStream(true).redirectOutput(output).start()
+            val p=checkNotNull(process)
+            while(p.isAlive&&SystemClock.elapsedRealtime()-started<8000&&output.length()<65536){delay(50)}
+            if(p.isAlive){p.destroyForcibly();error("Diagnostik melebihi had masa atau output")}
+            val result=output.inputStream().use{val b=ByteArray(8192);val n=it.read(b);if(n<=0)"" else String(b,0,n,Charsets.UTF_8)}
+            "Exit code: "+p.exitValue()+" · "+(SystemClock.elapsedRealtime()-started)+" ms\nstdout/stderr gabungan:\n"+result
+        }finally{process?.destroyForcibly();output.delete()}
+    }
+}
