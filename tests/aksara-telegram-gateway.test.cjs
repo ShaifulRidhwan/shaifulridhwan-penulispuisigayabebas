@@ -74,7 +74,7 @@ test("public beta is opt-in, and nonowner never invokes owner services",async()=
  const make=fixture();
  const handler=makeHandler({env,now:()=>1000000,storeFactory:()=>{ownerCalls++;throw Error("owner");},linkCommand:()=>{ownerCalls++;},agentCommand:()=>{ownerCalls++;},publicHandler:makePublic(opts)});
  const read=async (id,text,user=456)=>JSON.parse((await handler(make.event(id,text,user))).body);
- assert.match((await read(1,"/start")).text,/Public Beta/);
+ assert.match((await read(1,"/start")).text,/Public Beta/);assert.ok((await read(1,"/start")).reply_markup.keyboard);
  for(const c of ["/pair","/remote monitor","/shared list","/agent x","/remember x y","/run","/forgetjob","/routing context"])assert.match((await read(2,c)).text,/tidak tersedia/);
  assert.match((await read(3,"hello")).text,/public answer/);assert.equal((await read(3,"hello")).method,undefined);
  assert.match((await read(4,"another")).text,/public answer/);assert.match((await read(5,"more")).text,/Kuota harian/);
@@ -123,3 +123,13 @@ test("public memory encrypted and reset cannot be overwritten by stale inference
  assert.equal((await m.read(store,"a",4000)).active,false);assert.equal((await m.read(store,"a",4000)).row.data.history,null);
 });
 test("public memory logically expires after 24 hours",async()=>{const m=require("../netlify/functions/lib/aksara-telegram-public-memory"),store=budgetStore();await m.toggle(store,"a",{id:1,date:1},true,0);assert.equal((await m.read(store,"a",86400001)).active,false);});
+
+test("V4 public queue signature scope and weighted admission",async()=>{
+ const j=require("../netlify/functions/lib/aksara-telegram-public-jobs"),b=require("../netlify/functions/lib/aksara-telegram-public-budget"),store=budgetStore();
+ const e={...env,AKSARA_AGENT_STATE_KEY:"cd".repeat(32),AKSARA_TELEGRAM_PUBLIC_ENABLED:"true",AKSARA_TELEGRAM_PUBLIC_AGENT_ENABLED:"true"};
+ const body=JSON.stringify({chat:"456",job:"01234567-1234-1234-1234-123456789012",at:1000}),sig=j.sign(body,e);assert.equal(j.verify(body,sig,e,1000).chat,"456");assert.equal(j.verify(body+" ",sig,e,1000),null);
+ const cfg={daily:20,perUser:20,perMinute:2,globalMinute:30,concurrent:4};const c=await b.reserve(store,{id:"x",update:{id:1,date:1},now:1000,cfg,units:12,leaseMs:420000});assert.equal(c.remaining,8);assert.ok(await b.valid(store,c,1000));assert.equal((await b.reserve(store,{id:"y",update:{id:2,date:1},now:1000,cfg,units:12})).reason,"global");
+});
+test("public session preferences and local data tools",async()=>{
+ const p=require("../netlify/functions/lib/aksara-telegram-public-profile"),x=require("../netlify/functions/lib/aksara-telegram-public-extras"),store=budgetStore();assert.match(await p.command({text:"/session coding",store,id:"user"}),/coding/);assert.equal((await p.read(store,"user")).value.session,"coding");assert.equal((await p.read(store,"other")).value.session,"default");assert.match(x.local("/data a,b\n1,2\n3,4"),/purata 2/);assert.equal(x.natural("ringkaskan ayat ini"),"/summarize ayat ini");
+});

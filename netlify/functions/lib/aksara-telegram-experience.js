@@ -22,6 +22,12 @@ function botApi(env=process.env,fetcher=fetch){
   const r=await fetcher("https://api.telegram.org/bot"+token+"/"+method,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),redirect:"error",signal:AbortSignal.timeout(4500)});
   if(!r.ok)throw Error("Telegram API unavailable");const d=await r.json();if(d.ok!==true)throw Error("Telegram API rejected");return d.result;
  }
+ async function upload(chat,bytes,name,method,field,caption){
+  if(!Buffer.isBuffer(bytes)||bytes.length<1||bytes.length>4800000)throw Error("Invalid upload");
+  const data=new FormData();data.set("chat_id",String(chat));data.set(field,new Blob([bytes]),name);if(caption)data.set("caption",caption);
+  const r=await fetcher("https://api.telegram.org/bot"+token+"/"+method,{method:"POST",body:data,redirect:"error",signal:AbortSignal.timeout(15000)});
+  if(!r.ok||!(await r.json()).ok)throw Error("Delivery unconfirmed");
+ }
  async function media(message,maxBytes=3000000){
   const photo=Array.isArray(message.photo)?message.photo.filter(x=>x&&x.file_id&&(!x.file_size||x.file_size<=maxBytes)).at(-1):null;
   const obj=photo||message.voice||message.audio||message.document;
@@ -36,6 +42,6 @@ function botApi(env=process.env,fetcher=fetch){
   try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>maxBytes){await reader.cancel();throw Error("Media too large");}chunks.push(Buffer.from(value));}}finally{reader.releaseLock();}
   if(!total)throw Error("Empty media");return [{mimeType:mime,data:Buffer.concat(chunks).toString("base64")}];
  }
- return {typing:chat=>call("sendChatAction",{chat_id:chat,action:"typing"}),menu:chat=>call("setMyCommands",{scope:{type:"chat",chat_id:chat},commands:COMMANDS}),publicMenu:chat=>call("setMyCommands",{scope:chat?{type:"chat",chat_id:chat}:{type:"all_private_chats"},commands:PUBLIC}),send:(chat,text)=>call("sendMessage",{chat_id:chat,text,link_preview_options:{is_disabled:true}}),media};
+ return {photo:(chat,bytes,mime,caption)=>upload(chat,bytes,mime==="image/png"?"aksara.png":"aksara.jpg","sendPhoto","photo",caption),document:(chat,bytes,name)=>upload(chat,bytes,name,"sendDocument","document"),typing:chat=>call("sendChatAction",{chat_id:chat,action:"typing"}),menu:chat=>call("setMyCommands",{scope:{type:"chat",chat_id:chat},commands:COMMANDS}),publicMenu:chat=>call("setMyCommands",{scope:chat?{type:"chat",chat_id:chat}:{type:"all_private_chats"},commands:PUBLIC}),send:(chat,text)=>call("sendMessage",{chat_id:chat,text,link_preview_options:{is_disabled:true}}),media};
 }
 module.exports={natural,tidy,botApi,COMMANDS};
