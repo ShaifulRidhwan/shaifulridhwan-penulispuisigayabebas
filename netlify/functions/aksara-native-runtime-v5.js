@@ -2,7 +2,7 @@
 /* Native-only observed runtime. No Web quality registry or user text. */
 function createRuntime(){
  const rows=new Map(),TTL=30*60*1000;
- function get(id,now=Date.now()){const x=rows.get(id);return x&&now-x.at<TTL?x:{ok:0,fail:0,ms:0,at:0,until:0};}
+ function get(id,now=Date.now()){const x=rows.get(id);return x&&(now-x.at<TTL||x.until>now)?x:{ok:0,fail:0,ms:0,at:0,until:0};}
  function observe(id,ok,ms,status=0,now=Date.now(),retryAfterSeconds=0){
   const x=get(id,now),decay=x.ok+x.fail>=40?0.5:1;
   const wait=ok?0:[402,429].includes(status)?Math.max(60000,Math.min(3600000,(Number(retryAfterSeconds)||0)*1000)):[400,401,403,404].includes(status)?300000:status>=500?15000:0;

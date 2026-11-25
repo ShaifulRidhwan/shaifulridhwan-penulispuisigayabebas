@@ -33,7 +33,7 @@ internal object IntelligenceCatalogue{
     val m=state.learning
     fun ask(q:String){if(!state.busy&&q.isNotBlank())onAsk(q)}
     if(page.isBlank()){
-        AksaraText("Native Cognitive Architecture · V5.8",size=10.5f,color=AksaraColors.gold)
+        AksaraText("Native Cognitive Architecture · V6.6",size=10.5f,color=AksaraColors.gold)
         IntelligenceCatalogue.entries.forEach{entry->
             AksaraGlassSurface(Modifier.fillMaxWidth(),radius=13.dp,border=AksaraModalStyle.border){
                 Row(Modifier.fillMaxWidth().clickable{page=entry.title}.padding(horizontal=10.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
@@ -56,6 +56,13 @@ internal object IntelligenceCatalogue{
             val trace=state.nativeTrace
             if(trace==null)IntelligenceNote("Belum ada permintaan Native dalam sesi ini.")
             else trace.rows().filter{it.first in setOf("Task","Effort","Domain","Format","Strategi","Kedalaman","Playbook","Outcome","Format audit")}.forEach{(k,v)->IntelligenceFact(k,v)}
+            IntelligenceFact("Native System Bridge",NativeToolRouter.Tool.entries.size.toString()+" alat berdaftar")
+            IntelligenceFact("Alat terakhir",state.lastToolsUsed.joinToString().ifBlank{"Belum digunakan"})
+            IntelligenceFact("Status data",state.lastResearchStatus.ifBlank{"Belum disemak"})
+            val bridge by NativeRuntimeBus.state.collectAsState()
+            bridge.metrics.toList().take(14).forEach{(id,m)->IntelligenceFact(id,m.success.toString()+"/"+m.calls+" · "+m.lastMs+" ms")}
+            bridge.latest.toList().takeLast(12).forEach{(id,event)->IntelligenceFact(id,event.status)}
+            IntelligenceNote("Event bus setempat; alat berdaftar bukan jaminan tersedia. Diagnostik Linux hanya arahan versi yang dibenarkan. Strategi berbilang alat menjadi berjujukan apabila rekod memori menunjukkan kegagalan berulang.")
             IntelligenceFact("Respons selesai",state.completedRequests.toString())
             IntelligenceFact("Kegagalan",state.failedRequests.toString())
             IntelligenceNote("Profil berdasarkan strategi sebenar dan sampel, bukan skor IQ atau jaminan ketepatan.")

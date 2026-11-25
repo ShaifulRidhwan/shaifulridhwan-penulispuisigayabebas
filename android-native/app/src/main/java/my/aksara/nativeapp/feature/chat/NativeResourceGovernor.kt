@@ -16,6 +16,11 @@ internal object NativeResourceGovernor{
         }
         return lastInterval
     }
+    fun batteryPercent(context:Context):Int?=runCatching{
+        context.getSystemService(android.os.BatteryManager::class.java)?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)?.takeIf{it in 0..100}
+    }.getOrNull()
+    fun charging(context:Context):Boolean=runCatching{context.getSystemService(android.os.BatteryManager::class.java)?.isCharging==true}.getOrDefault(false)
+    fun heavyWorkBatteryWarning(context:Context):Boolean=(batteryPercent(context)?:100)<20&&!charging(context)
     fun allowExtraWork(context:Context):Boolean=runCatching{
         val am=context.getSystemService(ActivityManager::class.java)
         val power=context.getSystemService(PowerManager::class.java)

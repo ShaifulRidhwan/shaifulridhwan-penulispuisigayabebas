@@ -77,7 +77,8 @@ private fun voiceStyleInstruction(style:String):String=when(style){
         }.getOrDefault("")
     }
     val sessionClock=remember(context){my.aksara.nativeapp.feature.chat.AksaraIntelligenceV8.clock()}
-    val policy=identity+"\nREGISTRI PROJEK ANDROID (fakta reka bentuk, bukan status runtime):\n"+projectFacts+
+    val nativeToolPolicy=if(BuildConfig.NATIVE_CORE_ENABLED)"\nUntuk harga kripto atau commit terkini, panggil aksara_public_lookup bagi permintaan pengguna. Jangan reka status runtime. Jika alat tidak tersedia, nyatakan batasan. Jangan panggil alat untuk maklumat peribadi." else ""
+    val policy=identity+nativeToolPolicy+"\nREGISTRI PROJEK ANDROID (fakta reka bentuk, bukan status runtime):\n"+projectFacts+
         "\nMasa ketika sesi dibuka: "+sessionClock+". Jangan dakwa masa ini sentiasa terkini."+
         "\n"+lock+"\nMod aktif: "+mode+". "+modePrompt+
         "\nGaya bahasa suara yang dipilih: "+style+". "+voiceStyleInstruction(style)+
@@ -87,11 +88,24 @@ private fun voiceStyleInstruction(style:String):String=when(style){
     // Keep one client (and its timer/preferences) while an intentional mode/style
     // change causes a fresh Gemini setup. Automatic reconnect uses this same policy.
     val currentCompletedTurns by rememberUpdatedState(onCompletedTurns)
-    val client=remember(context){LiveVoiceClient(context,BuildConfig.API_ORIGIN,policy) { currentCompletedTurns(it) }}
+    val client=remember(context){
+        LiveVoiceClient(context,BuildConfig.API_ORIGIN,policy) { currentCompletedTurns(it) }.also{live->
+            if(BuildConfig.NATIVE_CORE_ENABLED){
+                val bridge=my.aksara.nativeapp.feature.chat.AksaraNativeSystemBridge(context.applicationContext,my.aksara.nativeapp.core.network.ChatApi(BuildConfig.API_ORIGIN))
+                live.setNativeLookup{spoken->
+                    val plan=my.aksara.nativeapp.feature.chat.NativeRuntimePlanner.plan(spoken)
+                    val allowed=setOf(my.aksara.nativeapp.feature.chat.NativeToolRouter.Tool.CRYPTO,my.aksara.nativeapp.feature.chat.NativeToolRouter.Tool.COMMIT)
+                    if(plan==null||plan.requests.any{it.tool !in allowed})
+                        "Permintaan suara ini tidak memberi kebenaran untuk alat public yang tersedia. Gunakan chat untuk semakan native peribadi."
+                    else bridge.executePlan(plan).reply
+                }
+            }
+        }
+    }
     LaunchedEffect(client,policy){client.updateIdentity(policy)}
     LaunchedEffect(client){client.setPushToTalk(startPtt)}
     val state by client.state.collectAsStateWithLifecycle()
-    LaunchedEffect(state.phase,state.ready) { onStatus(state.phase,state.ready) }
+    LaunchedEffect(state.phase,state.ready) { onStatus(state.phase,state.ready); if(BuildConfig.NATIVE_CORE_ENABLED)my.aksara.nativeapp.feature.chat.NativeRuntimeBus.publish("voice.live",state.phase) }
     var permissionError by remember {mutableStateOf<String?>(null)}
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED) {

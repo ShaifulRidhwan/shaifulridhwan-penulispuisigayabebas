@@ -23,7 +23,7 @@ import java.util.UUID
 
 data class ChatState(val messages: List<Message> = emptyList(), val archive: List<Message> = emptyList(), val busy: Boolean = false,
     val error: String? = null, val providers: List<Pair<String, String>> = emptyList(), val providerDetails: Map<String, String> = emptyMap(), val providerHealth: ProviderHealthSnapshot? = null, val sessionStarts: List<String> = emptyList(), val mode: String = "cahaya", val loaded: Boolean = false, val nextJourney: String? = null,
-    val memoryEnabled: Boolean = false, val memoryNotes: String = "", val summaryStatus: String = "not_requested",
+    val memoryEnabled: Boolean = true, val memoryNotes: String = "", val summaryStatus: String = "not_requested",
     val learning:LearningSnapshot=LearningSnapshot(),
     val resumedFromHistory: Boolean = false,
     val lastProvider: String = "", val lastModel: String = "", val lastResearchStatus: String = "", val lastToolsUsed: List<String> = emptyList(),
@@ -39,6 +39,7 @@ internal object ChatResponseLifecycle {
     fun label(phase:String):String = when(phase) {
         "saving" -> "Menyimpan mesej"
         "context" -> "Menyediakan konteks"
+        "native_tool" -> "Menyemak modul native"
         "connecting" -> "Menghubungi backend"
         "streaming" -> "Menjana respons"
         "finalizing" -> "Menyimpan jawapan"
@@ -48,6 +49,7 @@ internal object ChatResponseLifecycle {
 }
 class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private val api = ChatApi(BuildConfig.API_ORIGIN)
+    private val nativeBridge = AksaraNativeSystemBridge(app, api)
     private val store = SessionStore(app)
     private val contextStore = SessionContextStore(app)
     private val pendingStore = PendingDraftStore(app)
@@ -169,7 +171,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         return viewModelScope.launch {
         try {
             val started=android.os.SystemClock.elapsedRealtime()
-            val response = api.post(BackendRoutes.CHAT, JSONObject().put("providerStatus", true).apply{if(probe&&BuildConfig.NATIVE_CORE_ENABLED)put("probe",true)})
+            val response = api.post(BackendRoutes.CHAT, JSONObject().put("providerStatus", true).apply{// Refresh reads observed health without spending inference quota.
+                put("probe",false)})
             val healthMs=android.os.SystemClock.elapsedRealtime()-started
             val capabilities = P3Intelligence.inventory(response)
             val modelRegistry = P3Intelligence.models(response)
@@ -304,6 +307,52 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (activeRequestId == requestId)
                     mutable.update { it.copy(responsePhase = "context") }
+                // Native observations precede provider inference; an unavailable tool cannot be replaced with guessed facts.
+                val nativeRequest=if(BuildConfig.NATIVE_CORE_ENABLED&&effective==null&&documentText.isBlank())
+                    NativeRuntimePlanner.plan(question,previous)?.let{NativeRuntimePlanner.adapt(it,savedContext)} else null
+                if(nativeRequest!=null){
+                    mutable.update{it.copy(responsePhase="native_tool")}
+                    val started=android.os.SystemClock.elapsedRealtime()
+                    val result=if(nativeRequest.requests.singleOrNull()?.tool==NativeToolRouter.Tool.PROVIDER_HEALTH){
+                        refreshProviders(false).join()
+                        val snapshot=state.value.providerHealth
+                        val rows=state.value.providers
+                        val report=buildString{
+                            append("**Diagnostik Multi A.I.**\n\nStatus: "+ProviderConnectionStatus.label(rows)+"\n\n")
+                            if(snapshot==null)append(rows.firstOrNull{it.first=="backend"}?.second?:"Gateway belum disahkan")
+                            else snapshot.providers.forEach{p->
+                                val normalized=rows.firstOrNull{it.first==p.id}?.second?:p.status
+                                append("- **"+p.name+"**: "+normalized+" · "+(p.http?.let{"HTTP $it"}?:"HTTP tidak dilaporkan"))
+                                if(p.latencyMs!=null)append(" · "+p.latencyMs+" ms")
+                                if(p.reason.isNotBlank())append(" · "+p.reason)
+                                append("\n")
+                            }
+                            append("\nNative tools dan Cloud Studio mempunyai laluan berasingan. Degraded tidak semestinya semua provider gagal.")
+                        }
+                        ChatEvent.Done(report,"aksara_local",emptyList(),model="native-system-bridge-v6",researchStatus=if(snapshot==null)"native_unavailable" else "native_observation",toolsUsed=listOf("provider.health"),evidenceLevel=if(snapshot==null)"no_external_evidence" else "native_observation")
+                    }else nativeBridge.executePlan(nativeRequest)
+                    ensureActive()
+                    if(activeRequestId!=requestId)return@launch
+                    val reply=result.reply+if(result.sources.isNotEmpty())
+                        EvidenceIntegrity.formatSources(result.sources,result.evidenceLevel) else ""
+                    if(nativeRequest.requests.singleOrNull()?.tool==NativeToolRouter.Tool.PROVIDER_HEALTH)NativeRuntimeBus.publish("provider.health",if(result.researchStatus=="native_unavailable")"unavailable" else "ok",android.os.SystemClock.elapsedRealtime()-started,true)
+                    if(contextReadable&&savedContext.memoryEnabled){
+                        savedContext=NativeRuntimePlanner.learn(savedContext,nativeRequest.requests,result,android.os.SystemClock.elapsedRealtime()-started)
+                    }
+                    NativeEcosystemBridge.chatCompleted()
+                    if(nativeRequest.requests.any{it.tool==NativeToolRouter.Tool.RESEARCH}&&result.researchStatus!="native_unavailable")
+                        NativeEcosystemBridge.researchCompleted()
+                    mutable.update{value->value.copy(
+                        messages=value.messages.map{if(it.id==assistant.id)it.copy(text=reply,incomplete=false,
+                            provider=result.provider,model=result.model,researchStatus=result.researchStatus,
+                            toolsUsed=result.toolsUsed,evidenceLevel=result.evidenceLevel,studioImageId=result.studioImageId)else it},
+                        lastProvider=result.provider,lastModel=result.model,lastResearchStatus=result.researchStatus,
+                        lastToolsUsed=result.toolsUsed,lastEvidenceLevel=result.evidenceLevel,
+                        lastRequestMs=android.os.SystemClock.elapsedRealtime()-started,
+                        learning=AksaraContinuousLearning.snapshot(savedContext),
+                        completedRequests=value.completedRequests+1,responsePhase="finalizing")}
+                    return@launch
+                }
                 val episode=if(BuildConfig.NATIVE_CORE_ENABLED&&effective==null&&documentText.isBlank())NativeEpisodicMemory.request(question)else null
                 val recalled=if(episode!=null&&savedContext.memoryEnabled&&contextReadable)withContext(Dispatchers.Default){NativeEpisodicMemory.retrieve(state.value.archive,state.value.sessionStarts,(previous.map{it.id}+user.id+assistant.id).toSet(),episode.topic)}else emptyList()
                 val localEpisode=if(episode==null)null else if(!savedContext.memoryEnabled||!contextReadable)"Memori tidak tersedia." else if(episode.topic.isBlank())"Format: ingat sesi lama: topik (setempat), atau rujuk sesi lama: soalan (Gemini sahaja)." else if(!episode.cloud||recalled.isEmpty())NativeEpisodicMemory.render(recalled) else null

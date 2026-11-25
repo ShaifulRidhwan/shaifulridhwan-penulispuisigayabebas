@@ -740,7 +740,11 @@ private val ChatTimestampFormatter = DateTimeFormatter.ofPattern("d MMM HH:mm",j
                     val pad=Modifier.padding(horizontal=if(ai)13.dp else 12.dp,vertical=if(initial)12.dp else if(ai)11.dp else 10.dp)
                     if(message.text.isEmpty()) AksaraText("•••",pad,size=15f,line=23f,color=AksaraColors.gold)
                     else if(message.id.startsWith("welcome")||message.text.none {it in "*#`|["}) AksaraText(message.text,pad,size=15f,line=23.85f,tracking=-.12f)
-                    else NativeMarkdown(message.text,pad)
+                    else Column(Modifier.fillMaxWidth()) {
+                        NativeMarkdown(message.text,pad)
+                        if(ai && message.provider=="aksara_local" && message.toolsUsed.contains("studio.generate") && message.studioImageId!=null)
+                            my.aksara.nativeapp.feature.studio.StudioChatImage(message.studioImageId)
+                    }
                 }
                 if(message.text.isNotEmpty()) {
                     Spacer(Modifier.height(if(initial)6.dp else 8.dp))

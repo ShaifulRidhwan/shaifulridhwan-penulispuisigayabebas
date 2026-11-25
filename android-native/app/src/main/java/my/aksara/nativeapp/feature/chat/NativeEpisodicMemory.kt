@@ -21,13 +21,13 @@ internal object NativeEpisodicMemory {
     /** Remove recalled excerpts and local device diagnostics before later cloud/voice context. */
     fun cloudHistory(rows:List<Message>):List<Message>{
         var localTurn=false
-        return rows.filter{m->
+        return rows.filterIndexed{index,m->
             if(m.role=="user"){
                 val q=m.text.trim().lowercase(java.util.Locale.ROOT)
-                localTurn=request(q)!=null||q.startsWith("diagnostik linux:")||q in setOf("status linux","status peranti","status workspace")
+                localTurn=rows.getOrNull(index+1)?.let{it.role=="assistant"&&it.model=="native-system-bridge-v6"}==true||request(q)!=null||q.startsWith("diagnostik linux:")||q in setOf("status linux","status peranti","status workspace")
                 !localTurn
             }else if(m.role=="assistant"){
-                !localTurn&&m.model !in setOf("native-episodic-v1","native-ecosystem-v1")
+                !localTurn&&m.model !in setOf("native-episodic-v1","native-ecosystem-v1","native-system-bridge-v6")
             }else false
         }
     }

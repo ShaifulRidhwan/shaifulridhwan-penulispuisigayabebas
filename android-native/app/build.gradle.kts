@@ -3,8 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
-// Keep default Cloud APK build reproducible; enable heavy native runtime with -PenableSdTurboNative=true.
-val enableSdTurboNative = providers.gradleProperty("enableSdTurboNative").orNull == "true"
+// Studio V3 is Cloud-only; obsolete SD-Turbo flags no longer package JNI.
 // Linux preview is an isolated debug APK. Production remains targetSdk 35.
 val enableLinuxPreview = providers.gradleProperty("enableLinuxPreview").orNull == "true"
 // Compatibility research only; Android target 36 enforces W^X app-data execution.
@@ -13,7 +12,6 @@ val enableLinuxModernProbe = providers.gradleProperty("enableLinuxModernProbe").
 require(!enableLinuxModernProbe || enableLinuxPreview) {
     "Modern Linux compatibility probe must be isolated from production build"
 }
-require(!(enableLinuxPreview && enableSdTurboNative)) { "Linux preview and SD-Turbo builds must remain separate" }
 // PR preview APKs use a SHA-scoped package ID to avoid colliding with an installed
 // Android app signed by a different, ephemeral CI debug keystore.
 // The normal merged/development app retains its original applicationId.
@@ -22,19 +20,10 @@ require(aksaraPreviewSuffix == null || Regex("^\\.preview\\.p[0-9]+\\.c[a-f0-9]{
     "Invalid AKSARA preview package suffix"
 }
 android {
-    if (enableSdTurboNative) {
-        ndkVersion = "27.2.12479018"
-        externalNativeBuild {
-            cmake {
-                path = file("src/main/cpp/CMakeLists.txt")
-                version = "3.22.1"
-            }
-        }
-    }
     namespace = "my.aksara.nativeapp"
     compileSdk = if (enableLinuxModernProbe) 36 else 35
     defaultConfig {
-        if (enableSdTurboNative || enableLinuxPreview) {
+        if (enableLinuxPreview) {
             ndk { abiFilters.add("arm64-v8a") }
         }
         applicationId = "my.aksara.nativeapp"
