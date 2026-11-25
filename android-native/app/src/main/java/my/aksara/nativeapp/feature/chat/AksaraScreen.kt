@@ -548,6 +548,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
                                         }) else null,
                                         onRetry=if(message.role=="assistant" && message.id==state.messages.lastOrNull()?.id && !state.busy)
                                             ({if(onRegenerate(message.id)){editingId=null;draft="";autoFollow=true};Unit}) else null)
+                                    if(message.role=="assistant"&&!message.incomplete&&message.id==state.messages.lastOrNull()?.id) LiveExecutionFeedback(state)
                                 }
                             }
                             if(!autoFollow && list.canScrollForward && state.messages.isNotEmpty()) {

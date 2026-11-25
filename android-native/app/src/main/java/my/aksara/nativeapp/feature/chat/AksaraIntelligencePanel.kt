@@ -129,13 +129,7 @@ internal object IntelligenceCatalogue{
         "Evolution Analytics"->{
             val feedback=remember(context){NativeQualityFeedback(context)}
             var rows by remember{mutableStateOf(feedback.rows())}
-            val last=state.nativeTrace
-            if(last!=null&&last.outcome=="done"&&last.requestId.isNotBlank()&&last.provider in setOf("gemini","groq","workers_ai","openrouter")){
-                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                    AksaraButton("Jawapan baik",{rows=feedback.record(last,true)},Modifier.weight(1f),height=35.dp)
-                    AksaraButton("Perlu baiki",{rows=feedback.record(last,false)},Modifier.weight(1f),height=35.dp)
-                }
-            }
+            IntelligenceNote("Maklum balas respons tersedia terus dalam Bilik Antara.")
             rows.groupBy{it.version}.entries.toList().takeLast(10).forEach{(v,samples)->IntelligenceFact("Build "+v,samples.count{it.good}.toString()+"/"+samples.size+" baik")}
             rows.groupBy{it.provider+" · "+it.model+" · "+it.task}.entries.toList().takeLast(12).forEach{(k,samples)->IntelligenceFact(k,samples.count{it.good}.toString()+"/"+samples.size+" baik")}
             if(rows.isEmpty())IntelligenceNote("Belum ada undian pengguna.")

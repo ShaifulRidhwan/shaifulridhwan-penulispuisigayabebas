@@ -1,7 +1,8 @@
 package my.aksara.nativeapp.feature.chat
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -21,8 +22,9 @@ internal object LiveExecutionIntent {
         val text=clean(q)
         if(text.length>500 || text.contains('\n'))return q
         val image=Regex("^(?:tolong )?(?:jana|hasilkan|buatkan) (?:satu )?imej (?:tentang |bertema |bergambar )?(.+)$",RegexOption.IGNORE_CASE).matchEntire(text)
-        if(image!=null && !image.groupValues[1].startsWith(":") && !image.groupValues[1].contains('?'))return "jana imej: "+image.groupValues[1]
-        if(Regex("^(?:tolong )?(?:semak|senaraikan|tunjukkan) (?:semua )?(?:compiler|kompiler|pakej) (?:dalam )?(?:linux|alpine)(?: aku)?$",RegexOption.IGNORE_CASE).matches(text))return "senarai semua pakej linux"
+        if(image!=null && !q.trim().endsWith("?") && !image.groupValues[1].startsWith(":") && !image.groupValues[1].contains('?'))return "jana imej: "+image.groupValues[1]
+        if(Regex("^(?:tolong )?(?:semak|senaraikan|tunjukkan) (?:semua )?(?:compiler|kompiler) (?:dalam )?(?:linux|alpine)(?: aku)?$",RegexOption.IGNORE_CASE).matches(text))return "compiler linux"
+        if(Regex("^(?:tolong )?(?:semak|senaraikan|tunjukkan) (?:semua )?pakej (?:dalam )?(?:linux|alpine)(?: aku)?$",RegexOption.IGNORE_CASE).matches(text))return "senarai semua pakej linux"
         return q
     }
     fun memoryQuestion(q:String):String {
@@ -51,6 +53,11 @@ internal object LiveExecutionIntent {
                     "linux.inventory"->"Alpine Linux · inventori"
                     "linux.probe"->"Linux · diagnostik binari"
                     "deep_research"->"Deep Research"
+                    "research.synthesis"->"Sintesis kajian"
+                    "system.monitor"->"System Monitor"
+                    "today.weather"->"Cuaca"
+                    "today.prayer"->"Waktu solat"
+                    "today.github"->"GitHub · commit"
                     "studio.generate"->"Studio · penjanaan imej"
                     "provider.health"->"Multi A.I. · kesihatan provider"
                     "explorer.list"->"Explorer · inventori"
@@ -66,5 +73,18 @@ internal object LiveExecutionIntent {
                 }
             }
         }
+    }
+}
+
+/** Vote for the latest completed cloud response only, using the existing local metadata store. */
+@Composable internal fun LiveExecutionFeedback(state:ChatState){
+    val trace=state.nativeTrace?:return
+    if(state.busy||trace.outcome!="done"||trace.requestId.isBlank()||trace.model.isBlank()||trace.provider !in setOf("gemini","groq","workers_ai","openrouter"))return
+    val context=LocalContext.current
+    val feedback=remember(context){NativeQualityFeedback(context)}
+    var selected by remember(trace.requestId){mutableStateOf(feedback.rows().firstOrNull{it.id==trace.requestId.take(64)}?.good)}
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+        AksaraButton(if(selected==true)"✓ Berguna" else "Berguna",{selected=feedback.record(trace,true).firstOrNull{it.id==trace.requestId.take(64)}?.good},Modifier.weight(1f),height=30.dp,size=9.5f)
+        AksaraButton(if(selected==false)"✓ Perlu baiki" else "Perlu baiki",{selected=feedback.record(trace,false).firstOrNull{it.id==trace.requestId.take(64)}?.good},Modifier.weight(1f),height=30.dp,size=9.5f)
     }
 }
