@@ -1,0 +1,194 @@
+package my.aksara.nativeapp.feature.chat
+
+import android.content.Context
+import kotlinx.coroutines.*
+import my.aksara.nativeapp.core.linux.AksaraLinuxRuntime
+import my.aksara.nativeapp.core.network.ChatApi
+import my.aksara.nativeapp.core.network.ChatEvent
+import my.aksara.nativeapp.core.storage.Message
+import my.aksara.nativeapp.feature.today.*
+import java.io.File
+import java.time.*
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** Native, read-only capability registry. No arbitrary shell commands or cloud transfer of private observations. */
+internal object NativeToolRouter {
+    enum class Tool(val id:String) {
+        CRYPTO("today.crypto"), WEATHER("today.weather"), FORECAST("today.forecast"),
+        PRAYER("today.prayer"), COMMIT("today.github"), MONITOR("system.monitor"),
+        LINUX("linux.inventory"), EXPLORER("explorer.list"), RESEARCH("deep_research")
+    }
+    data class Request(val tool:Tool,val argument:String="",val refresh:Boolean=false)
+    private fun norm(s:String)=s.lowercase(Locale.ROOT).trim().trimEnd('?','!','.')
+        .replace(Regex("\\s+")," ")
+    private val retry=Regex("^(?:semakkan|semak|cek|check|refresh|segar semula|cuba lagi|ulang semakan)(?: (?:sekali lagi|lagi|semula|balik|yang tadi|tu|itu))?$")
+    private val coin=Regex("\\b(bitcoin|btc(?:usd)?|ethereum|eth(?:usd)?|solana|sol(?:usd)?|kripto|crypto)\\b")
+    private val other=Regex("\\b(puisi|cerita|caption|skrip|kod|tutorial|terjemah|sejarah|ramalan harga|beli|jual|trade|invest|pelaburan|bandingkan|kenapa|mengapa|analisis|strategi)\\b")
+    fun explicit(text:String):Request? {
+        val q=norm(text)
+        if(q.length>500 || text.contains('\n'))return null
+        val research=Regex("^(?:buat |jalankan |mulakan )?(?:kajian mendalam|deep research)(?: (?:tentang|mengenai|pasal|on))?\\s+(.+)$").matchEntire(q)
+        if(research!=null)return Request(Tool.RESEARCH,research.groupValues[1])
+        if(other.containsMatchIn(q))return null
+        val refresh=Regex("\\b(semak|semakkan|cek|check|refresh|terkini|live)\\b").containsMatchIn(q)
+        val coins=coin.findAll(q).map{it.value}.toList()
+        if(coins.isNotEmpty() && q.replace(coin," ").split(Regex("\\s+")).filter{it.isNotBlank()}.all{
+            it in setOf("harga","price","berapa","hari","ini","ni","sekarang","terkini","live","semak","semakkan","cek","check","refresh","segar","semula","apa","status","pasaran","usd","dalam","dan","untuk","tolong","aku","perubahan","24","jam","lagi")
+        }) {
+            val symbols=coins.flatMap{when(it){"bitcoin","btc","btcusd"->listOf("BTC");"ethereum","eth","ethusd"->listOf("ETH");"solana","sol","solusd"->listOf("SOL");else->listOf("BTC","ETH","SOL")}}.distinct()
+            return Request(Tool.CRYPTO,symbols.joinToString(","),refresh)
+        }
+        if(Regex("^(?:(?:semak|semakkan|cek|check|berapa|apa|tolong) )*(?:cuaca|ramalan cuaca|weather)(?: (?:hari ini|hari ni|sekarang|terkini|petang nanti|malam nanti|esok|petang ini|petang ni|malam ini|malam ni|7 hari|minggu ini|di sini|kat sini|aku))*$").matches(q)) {
+            val period=when{q.contains("esok")->"esok";q.contains("petang")->"petang";q.contains("malam")->"malam";q.contains("7 hari")||q.contains("minggu")->"minggu";q.contains("ramalan")->"hari";else->""}
+            return Request(if(period.isBlank())Tool.WEATHER else Tool.FORECAST,period,refresh)
+        }
+        if(Regex("^(?:(?:semak|semakkan|cek|check|berapa|apa|pukul|jam|minit|lagi|tolong) )*(?:waktu solat|waktu sembahyang|solat|subuh|syuruk|zohor|asar|maghrib|isyak)(?: (?:hari ini|hari ni|sekarang|terkini|seterusnya|lagi|berapa|pukul|jam|minit|aku|kat sini|di sini|subuh|syuruk|zohor|asar|maghrib|isyak))*$").matches(q)){
+            val name=Regex("\\b(subuh|syuruk|zohor|asar|maghrib|isyak)\\b").find(q)?.value.orEmpty()
+            return Request(Tool.PRAYER,name,refresh)
+        }
+        if(Regex("^(?:(?:semak|semakkan|cek|check|apa|tolong) )*(?:commit|git commit|github|status commit)(?: (?:terbaru|terkini|latest|kita|apa|sekarang|android|aksara|hari ini|hari ni))*$").matches(q))return Request(Tool.COMMIT,refresh=refresh)
+        if(Regex("^(?:(?:semak|semakkan|cek|check|berapa|apa|tolong) )*(?:ram|memori peranti|bateri|battery|storage|storan|suhu|thermal|rangkaian|system monitor|status sistem|status peranti)(?: (?:aku|telefon|peranti|tinggal|berapa|sekarang|terkini|ni|ini|aksara|lagi))*$").matches(q))return Request(Tool.MONITOR,refresh=refresh)
+        val pkg=Regex("^(?:(?:semak|semakkan|cek|check|apa|tolong|adakah) )*(gcc|g\\+\\+|clang|python3?|ffmpeg|tmux|git|node(?:js)?|rustc|go)(?: (?:dah|sudah|ada|dipasang|terpasang|ke|tak|belum|dalam|aksara|linux|alpine|versi))*$").matchEntire(q)
+        if(pkg!=null && q.contains(' '))return Request(Tool.LINUX,pkg.groupValues[1],refresh)
+        if(Regex("^(?:(?:semak|semakkan|cek|check|apa|tolong|senarai|senaraikan|tunjuk|tunjukkan) )*(?:status linux|aksara linux status|linux status|pakej linux|pakej alpine|tool linux|tools linux|compiler linux|linux inventory)(?: (?:aku|terkini|semua|sekarang|dah pasang|yang dipasang))*$").matches(q))return Request(Tool.LINUX,refresh=refresh)
+        if(Regex("^(?:senarai|senaraikan|tunjuk|tunjukkan|list|lihat|apa) (?:semua )?(?:fail|file|folder)(?: (?:python|csv|aku|linux|workspace|aksara|dalam|di|ada|yang))*$").matches(q) && Regex("\\b(python|csv|aku|linux|workspace|aksara)\\b").containsMatchIn(q))return Request(Tool.EXPLORER,when{q.contains("python")->"py";q.contains("csv")->"csv";else->""},refresh)
+        return null
+    }
+    fun resolve(text:String,previous:List<Message>):Request? {
+        explicit(text)?.let{return it}
+        if(!retry.matches(norm(text)))return null
+        for(m in previous.asReversed().filter{it.role=="user"}.take(5)){
+            if(retry.matches(norm(m.text)))continue
+            return explicit(m.text)?.takeIf{it.tool !in setOf(Tool.RESEARCH,Tool.EXPLORER)}?.copy(refresh=true)
+        }
+        return null
+    }
+}
+
+internal class AksaraNativeSystemBridge(private val context:Context,private val api:ChatApi) {
+    private val today=TodayRepository(context)
+    private val detail=TodayDetailRepository(context)
+    private val zone=ZoneId.of("Asia/Kuala_Lumpur")
+    private fun number(x:Double,digits:Int=2)=String.format(Locale.US,"%,."+digits+"f",x)
+    private fun stamp(ms:Long?)=ms?.let{Instant.ofEpochMilli(it).atZone(zone).format(DateTimeFormatter.ofPattern("dd MMM uuuu HH:mm:ss 'MYT'",Locale.US))} ?: "tidak tersedia"
+    private fun freshness(feed:TodayFeed<*>)=when(feed.freshness){
+        TodayFreshness.LIVE->"Diperoleh daripada API"
+        TodayFreshness.CACHED->"Cache (dalam TTL)"
+        TodayFreshness.STALE->"LAPUK · refresh gagal"
+        TodayFreshness.UNAVAILABLE->"Tidak tersedia"
+    }+" · "+stamp(feed.updatedAt)
+    private fun answer(r:NativeToolRouter.Request,text:String,available:Boolean=true)=ChatEvent.Done(
+        reply=text,provider="aksara_local",sources=emptyList(),model="native-system-bridge-v6",
+        researchStatus=if(available)"native_observation" else "native_unavailable",toolsUsed=listOf(r.tool.id),
+        evidenceLevel=if(available)"native_observation" else "no_external_evidence")
+    private fun unavailable(r:NativeToolRouter.Request,why:String)=answer(r,"Aksara tidak dapat mengesahkan data "+r.tool.id+": "+why+". Tiada angka atau status direka.",false)
+    suspend fun execute(r:NativeToolRouter.Request):ChatEvent.Done=try{
+        withTimeoutOrNull(if(r.tool==NativeToolRouter.Tool.RESEARCH)110_000L else 25_000L){
+            when(r.tool){
+                NativeToolRouter.Tool.CRYPTO->crypto(r)
+                NativeToolRouter.Tool.WEATHER,NativeToolRouter.Tool.FORECAST,NativeToolRouter.Tool.PRAYER->location(r)
+                NativeToolRouter.Tool.COMMIT->commit(r)
+                NativeToolRouter.Tool.MONITOR->monitor(r)
+                NativeToolRouter.Tool.LINUX->linux(r)
+                NativeToolRouter.Tool.EXPLORER->files(r)
+                NativeToolRouter.Tool.RESEARCH->research(r)
+            }
+        }?:unavailable(r,"had masa semakan dicapai")
+    }catch(e:CancellationException){throw e}catch(_:Exception){unavailable(r,"sumber atau modul tidak tersedia")}
+    private suspend fun crypto(r:NativeToolRouter.Request):ChatEvent.Done{
+        val feed=today.crypto(r.refresh)
+        val requested=r.argument.split(",")
+        val rows=feed.value.orEmpty().filter{it.symbol in requested&&it.usd.isFinite()&&it.usd>0&&it.change24h.isFinite()}
+        if(rows.isEmpty())return unavailable(r,"CoinPaprika tidak membekalkan harga aset diminta")
+        val now=Instant.now()
+        val missing=requested.filterNot{s->rows.any{it.symbol==s}}
+        val text=buildString {
+            append("**Pasaran kripto · Aksara Today**\n\n")
+            rows.forEach{coin->
+                val sourceTime=runCatching{Instant.parse(coin.updatedAt)}.getOrNull()
+                val age=sourceTime?.let{Duration.between(it,now).seconds}
+                val quality=if(age==null||age< -60||age>900||feed.freshness==TodayFreshness.STALE)" · masa sumber lapuk/tidak disahkan" else ""
+                append("**"+coin.symbol+"/USD:** US$"+number(coin.usd)+" · 24j "+(if(coin.change24h>=0)"+" else "")+number(coin.change24h)+"%\n")
+                append("Masa sumber: "+stamp(sourceTime?.toEpochMilli())+quality+"\n\n")
+            }
+            if(missing.isNotEmpty())append("Tiada sebut harga: "+missing.joinToString()+"\n")
+            append("Status: "+freshness(feed)+".\nSumber: [CoinPaprika](https://api.coinpaprika.com/v1/tickers). Ini bukan harga pelaksanaan bursa.")
+        }
+        return answer(r,text)
+    }
+    private suspend fun location(r:NativeToolRouter.Request):ChatEvent.Done{
+        if(!hasTodayLocationPermission(context))return unavailable(r,"kebenaran lokasi belum diberikan; gunakan tetapan lokasi Aksara Today")
+        val loc=withTimeoutOrNull(3_500L){todayLocation(context)}?:return unavailable(r,"lokasi semasa tidak tersedia")
+        return when(r.tool){
+            NativeToolRouter.Tool.WEATHER->{
+                val f=today.weather(loc,r.refresh);val v=f.value?:return unavailable(r,"cuaca tidak tersedia")
+                answer(r,"**Cuaca semasa · Aksara Today**\n\nSuhu: "+number(v.celsius,1)+" °C\nAngin: "+number(v.windKmh,1)+" km/j\nKebarangkalian hujan: "+(v.rainChance?.let{"$it%"}?:"tidak tersedia")+"\n\n"+freshness(f)+"\nSumber: [Open-Meteo](https://open-meteo.com/)")
+            }
+            NativeToolRouter.Tool.FORECAST->{
+                val f=detail.forecast(loc.latitude,loc.longitude);val v=f.value?:return unavailable(r,"ramalan tidak tersedia")
+                val now=ZonedDateTime.now(zone)
+                val dates=when(r.argument){"esok"->listOf(now.toLocalDate().plusDays(1).toString());"minggu"->v.days.take(7).map{it.date};else->listOf(now.toLocalDate().toString())}
+                val hours=when(r.argument){"petang"->12..18;"malam"->19..23;else->null}
+                val rows=if(hours!=null)v.hours.filter{it.time.take(10) in dates&&(it.time.drop(11).take(2).toIntOrNull()?:-1) in hours}.take(7).map{it.time.replace('T',' ')+" · "+number(it.celsius,1)+" °C · hujan "+it.rain+"%"}else v.days.filter{it.date in dates}.map{it.date+" · "+number(it.low,1)+"–"+number(it.high,1)+" °C · hujan maksimum "+it.rain+"%"}
+                if(rows.isEmpty())return unavailable(r,"tempoh ramalan diminta tiada")
+                answer(r,"**Ramalan · Aksara Today**\n\n"+rows.joinToString("\n")+"\n\n"+freshness(f)+"\nSumber: [Open-Meteo](https://open-meteo.com/)")
+            }
+            else->{
+                val f=today.prayer(loc,r.refresh);val v=f.value?:return unavailable(r,"jadual waktu solat tidak tersedia")
+                if(f.freshness==TodayFreshness.STALE)return unavailable(r,"jadual lapuk; masa solat tidak dapat disahkan")
+                val now=ZonedDateTime.now(zone)
+                val times=v.times.mapNotNull{(name,time)->runCatching{name to LocalTime.parse(time.take(5))}.getOrNull()}
+                val selected=if(r.argument.isBlank())times else times.filter{it.first.equals(r.argument,true)}
+                if(selected.isEmpty())return unavailable(r,"waktu solat diminta tiada dalam sumber")
+                val next=selected.filter{it.second.isAfter(now.toLocalTime())}.minByOrNull{it.second}
+                val countdown=next?.let{ "\n\n"+it.first+" dalam kira-kira "+Duration.between(now.toLocalTime(),it.second).toMinutes()+" minit."}.orEmpty()
+                answer(r,"**Waktu solat · "+v.zone+"**\n"+v.hijri+"\n\n"+selected.joinToString("\n"){it.first+": "+it.second}+countdown+"\n\n"+freshness(f)+"\nSumber: [JAKIM e-Solat](https://www.e-solat.gov.my/)")
+            }
+        }
+    }
+    private suspend fun commit(r:NativeToolRouter.Request):ChatEvent.Done {
+        val f=today.github(r.refresh);val v=f.value?:return unavailable(r,"GitHub tidak tersedia")
+        val safe=v.message.replace(Regex("[\\r\\n]+")," ").take(400)
+        return answer(r,"**Aktiviti pembangunan · Aksara Today**\n\nBranch dipantau: rebuild/aksara-android-native-v1\nCommit: "+v.sha+"\nMesej: "+safe+"\nTarikh: "+v.date+"\nCI: "+v.ci+"\n\n"+freshness(f)+"\nSumber: [GitHub]("+v.url+")")
+    }
+    private suspend fun monitor(r:NativeToolRouter.Request)=withContext(Dispatchers.IO){
+        val s=AksaraRuntimeSampler.sample(context)
+        answer(r,"**Aksara System Monitor**\n\nRAM: "+s.memory+"\nStoran: "+s.storage+"\nHeap aplikasi: "+s.heap+"\nThermal: "+s.thermal+"\nBateri: "+s.battery+"\nRangkaian: "+s.network+"\n\nUkuran Android pada "+stamp(System.currentTimeMillis())+".")
+    }
+    private suspend fun linux(r:NativeToolRouter.Request)=withContext(Dispatchers.IO){
+        if(!AksaraLinuxRuntime.installed(context))return@withContext unavailable(r,"runtime Alpine belum disahkan tersedia; buka Aksara Linux")
+        val db=File(AksaraLinuxRuntime.rootfs(context),"lib/apk/db/installed")
+        if(!db.isFile||db.length()>8_000_000)return@withContext unavailable(r,"pangkalan data pakej Alpine tidak boleh dibaca")
+        val packages=mutableMapOf<String,String>()
+        var name=""
+        db.useLines{lines->lines.forEach{line->when{
+            line.startsWith("P:")->name=line.substring(2)
+            line.startsWith("V:")&&name.isNotBlank()->packages[name]=line.substring(2)
+            line.isBlank()->name=""
+        }}}
+        val alias=mapOf("python" to "python3","node" to "nodejs","rustc" to "rust")
+        val names=if(r.argument.isBlank())listOf("gcc","g++","clang","python3","ffmpeg","tmux","git","nodejs","rust","go")else listOf(alias[r.argument]?:r.argument)
+        answer(r,"**Aksara Linux · inventori setempat**\n\n"+names.joinToString("\n"){it+": "+(packages[it]?: "tiada rekod pakej sepadan")}+"\n\nAlpine "+AksaraLinuxRuntime.alpineVersion+" · "+packages.size+" rekod pakej. Status daripada pangkalan data APK Alpine; bukan ujian menjalankan binari.")
+    }
+    private suspend fun files(r:NativeToolRouter.Request)=withContext(Dispatchers.IO){
+        val root=File(context.filesDir,"linux-workspace")
+        if(!root.isDirectory)return@withContext unavailable(r,"workspace Linux belum tersedia")
+        val rows=WorkspaceExplorerPolicy.list(root,emptyList()).filter{r.argument.isBlank()||(!it.directory&&it.name.endsWith("."+r.argument,true))}
+        val visible=rows.take(40)
+        answer(r,"**Aksara Explorer · direktori utama workspace**\n\n"+(visible.joinToString("\n"){(if(it.directory)"[Folder] " else "[Fail] ")+it.name.replace(Regex("[\\r\\n\\t]")," ")}.ifBlank{"Tiada entri sepadan."})+"\n\n"+visible.size+" daripada "+rows.size+" entri dipaparkan (maksimum 200 entri disemak).")
+    }
+    private suspend fun research(r:NativeToolRouter.Request):ChatEvent.Done{
+        val findings=mutableListOf<DeepResearchEngine.Finding>()
+        val failures=mutableListOf<String>()
+        for(angle in DeepResearchEngine.angles){
+            val result=try{withTimeoutOrNull(32_000L){DeepResearchEngine.query(api,DeepResearchEngine.prompt(r.argument,angle))}}catch(e:CancellationException){throw e}catch(_:Exception){null}
+            if(result!=null&&result.sources.isNotEmpty()&&result.evidenceLevel !in setOf("no_external_evidence","links_only"))findings.add(DeepResearchEngine.Finding(angle,result))else failures.add(angle+": bukti tidak mencukupi atau tamat masa")
+        }
+        if(findings.isEmpty())return unavailable(r,"Deep Research tidak menerima bukti mencukupi daripada gateway")
+        val sources=findings.flatMap{it.answer.sources}.distinctBy{it.second}.take(12)
+        return ChatEvent.Done(DeepResearchEngine.report(r.argument,findings,null,failures),"aksara_local",sources,
+            model="native-system-bridge-v6",researchStatus=if(failures.isEmpty())"research_findings" else "research_partial",
+            toolsUsed=(listOf(r.tool.id)+findings.flatMap{it.answer.toolsUsed}).distinct().take(12),evidenceLevel="search_excerpt")
+    }
+}
