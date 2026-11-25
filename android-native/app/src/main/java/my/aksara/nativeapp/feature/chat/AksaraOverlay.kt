@@ -65,7 +65,7 @@ import my.aksara.nativeapp.feature.tools.*
     if(kind=="settings"){
         AksaraSettings(state,composerDraft,onClose,onRefresh,onMode,onMemory,
             onExportSessions,onImportSessions,onSaveDraft,onRemoveDraft,onUseDraft,
-            onEraseLocal,onVoice={onNavigate("voice-permission")})
+            onEraseLocal,onVoice={onNavigate("voice-permission")},onAsk=onAsk)
         return
     }
     if(kind in setOf("explorer","monitor","research","media")){

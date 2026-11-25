@@ -15,8 +15,8 @@ import my.aksara.nativeapp.core.design.*
     val m=state.learning
     var checks by remember { mutableStateOf<List<Pair<String,Boolean>>>(emptyList()) }
     var details by remember { mutableStateOf(false) }
-    AksaraText("Intelligence Laboratory",size=16f,weight=700,family=AksaraTypography.heading)
-    AksaraText("Continuous Learning · V5",size=11f,color=AksaraColors.gold)
+    AksaraText("Continuous Learning",size=16f,weight=700,family=AksaraTypography.heading)
+    AksaraText("Skill lifecycle · V5.8",size=11f,color=AksaraColors.gold)
     if(!state.memoryEnabled){
         AksaraText("Memori OFF. Pengumpulan dan paparan pembelajaran dihentikan.",size=11f,color=AksaraColors.muted)
         return
