@@ -240,9 +240,36 @@ jobs:
         run: |
           set -euo pipefail
           tag="$(printf '%s' "$AKSARA_PREVIEW_HEAD_SHA" | cut -c1-8)"
-          gradle --no-daemon --init-script ci/compiler-repository.init.gradle \
-            -PenableLinuxPreview=true -PaksaraNativeCore=true -PaksaraPreviewSuffix=.preview.p336.c"$tag" \
-            assembleDebug :app:testDebugUnitTest
+          # Probe the dependency that failed. Switch transport, not versions or tests.
+          relative="org/apache/commons/commons-compress/1.27.1/commons-compress-1.27.1.pom"
+          log="$RUNNER_TEMP/aksara-v6-gradle.log"
+          for mirror in \
+            "https://repo.maven.apache.org/maven2" \
+            "https://maven-central.storage-download.googleapis.com/maven2" \
+            "https://repo1.maven.org/maven2" \
+            "https://cache-redirector.jetbrains.com/repo1.maven.org"; do
+            if ! curl --fail --location --silent --show-error --connect-timeout 12 --max-time 40 \
+              "$mirror/$relative" -o "$RUNNER_TEMP/aksara-v6-dependency-probe.pom"; then
+              echo "::warning::Maven dependency probe failed at $mirror; trying next transport."
+              continue
+            fi
+            echo "Maven Central transport: $mirror"
+            if AKSARA_CI_MAVEN_CENTRAL="$mirror" gradle --no-daemon \
+              --init-script ci/compiler-repository.init.gradle \
+              --init-script ci/maven-transport.init.gradle \
+              -PenableLinuxPreview=true -PaksaraNativeCore=true -PaksaraPreviewSuffix=.preview.p336.c"$tag" \
+              assembleDebug :app:testDebugUnitTest 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            # Do not mask compilation or test failures; retry only dependency transport errors.
+            if ! grep -Eq 'Could not (resolve all files|resolve all dependencies|GET|HEAD|get resource)' "$log" ||
+              ! grep -Eiq 'Received status code (429|500|502|503|504)|Too Many Requests|Read timed out|Connect timed out|Connection reset|Temporary failure in name resolution' "$log"; then
+              exit 1
+            fi
+            echo "::warning::Dependency transport failed during Gradle; trying next endpoint."
+          done
+          echo "::error::All Maven Central transports failed; Full Alpine build not published."
+          exit 1
       - name: Verify native PTY, Alpine, signature and checksum
         run: |
           set -euo pipefail
