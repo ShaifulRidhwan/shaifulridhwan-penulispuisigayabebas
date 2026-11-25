@@ -33,7 +33,7 @@ function unseal(value,key,owner){
 }
 function send(chat,text){return reply(200,{method:"sendMessage",chat_id:chat,text:String(text).slice(0,MAX_TEXT),link_preview_options:{is_disabled:true}});}
 function fresh(state,update){return !state||update.date>state.date||update.date===state.date&&update.id>state.id;}
-function makeHandler({env=process.env,storeFactory,infer,agentCommand,linkCommand,sharedNotes,providerStatus,bot,stepAgent,now=Date.now}){
+function makeHandler({env=process.env,storeFactory,infer,agentCommand,linkCommand,sharedNotes,providerStatus,bot,stepAgent,publicHandler,now=Date.now}){
  return async function(event){
   const cfg=settings(env);
   if(!cfg.enabled)return reply(503,{error:"Gateway disabled"});
@@ -44,9 +44,13 @@ function makeHandler({env=process.env,storeFactory,infer,agentCommand,linkComman
   let u;try{u=JSON.parse(event.body);}catch(_){return reply(400,{error:"Invalid JSON"});}
   const m=u?.message;
   if(!Number.isSafeInteger(u?.update_id)||u.update_id<0||m?.chat?.type!=="private"||m?.from?.is_bot!==false||
-   String(m?.from?.id)!==cfg.owner||String(m?.chat?.id)!==cfg.owner||
+   !Number.isSafeInteger(m?.from?.id)||m.from.id<=0||m?.chat?.id!==m.from.id||
    !Number.isSafeInteger(m?.date)||Math.abs(Math.floor(now()/1000)-m.date)>MAX_AGE||
    (typeof m?.text!=="string"&&!m?.photo&&!m?.voice&&!m?.audio&&!m?.document))return ack();
+  if(String(m.from.id)!==cfg.owner){
+   if(!publicHandler)return ack();
+   try{const answer=await publicHandler({message:m,update:{id:u.update_id,date:m.date}});return typeof answer==="string"&&answer?send(m.chat.id,answer):ack();}catch(_){return ack();}
+  }
   const attachment=!!(m.photo||m.voice||m.audio||m.document);
   const original=typeof m.text==="string"?m.text.trim():typeof m.caption==="string"?m.caption.trim():m.voice||m.audio?"Transkripsikan audio ini dan tandakan bahagian yang tidak jelas.":"Analisis lampiran ini berdasarkan kandungannya.";
   const text=attachment?original:UX.natural(original),chat=m.chat.id,update={id:u.update_id,date:m.date};

@@ -65,3 +65,29 @@ test("Telegram formatter turns tables into blocks and preserves code",()=>{
 test("agent output is split without silent clipping",async()=>{
  const {sendAll}=require("../netlify/functions/lib/aksara-telegram-format");const sent=[];const x="A".repeat(10000);await sendAll(async(_,s)=>sent.push(s),123,x);assert.ok(sent.length>1);assert.equal(sent.map(s=>s.replace(/^\[\d+\/\d+\]\n/,"")).join(""),x);
 });
+
+test("public beta is opt-in, and nonowner never invokes owner services",async()=>{
+ const {makePublic}=require("../netlify/functions/lib/aksara-telegram-public");
+ let row=null,seq=0,calls=0,ownerCalls=0;
+ const store={getWithMetadata:async()=>row?structuredClone(row):null,setJSON:async(k,data,o)=>{if(o.onlyIfNew&&row||o.onlyIfMatch&&o.onlyIfMatch!==row?.etag)return {modified:false};row={data:structuredClone(data),etag:String(++seq)};return {modified:true};}};
+ const opts={env:{...env,AKSARA_TELEGRAM_PUBLIC_ENABLED:"true",AKSARA_TELEGRAM_PUBLIC_USER_DAILY:"2"},now:()=>1000000,storeFactory:()=>store,infer:async x=>{calls++;assert.deepEqual(x.history,[]);assert.equal(x.memoryNotes,"");assert.equal(x.publicMode,true);return {reply:"public answer",provider:"groq",model:"test"};}};
+ const make=fixture();
+ const handler=makeHandler({env,now:()=>1000000,storeFactory:()=>{ownerCalls++;throw Error("owner");},linkCommand:()=>{ownerCalls++;},agentCommand:()=>{ownerCalls++;},publicHandler:makePublic(opts)});
+ const read=async (id,text,user=456)=>JSON.parse((await handler(make.event(id,text,user))).body);
+ assert.match((await read(1,"/start")).text,/Public Beta/);
+ for(const c of ["/pair","/remote monitor","/shared list","/agent x","/remember x y","/run","/forgetjob","/routing context"])assert.match((await read(2,c)).text,/tidak tersedia/);
+ assert.match((await read(3,"hello")).text,/public answer/);assert.equal((await read(3,"hello")).method,undefined);
+ assert.match((await read(4,"another")).text,/public answer/);assert.match((await read(5,"more")).text,/Kuota harian/);
+ assert.equal(calls,2);assert.equal(ownerCalls,0);assert.doesNotMatch(JSON.stringify(row),/hello|another|456/);
+ const closed=makeHandler({env,now:()=>1000000,publicHandler:makePublic({...opts,env})});assert.equal(JSON.parse((await closed(make.event(1,"hello",456))).body).method,undefined);
+ assert.equal(JSON.parse((await handler(make.event(9,"hello",456,"wrong"))).body).error,"Forbidden");
+});
+test("public global cap is shared across users and does not store text",async()=>{
+ const {reserve}=require("../netlify/functions/lib/aksara-telegram-public");let row=null;
+ const store={getWithMetadata:async()=>row,setJSON:async(k,data)=>{row={data,etag:"x"};return {modified:true};}};
+ const cfg={daily:1,perUser:5,perMinute:2};
+ assert.equal((await reserve(store,{id:"userA",update:{id:1,date:1},now:1000,cfg})).ok,true);
+ assert.equal((await reserve(store,{id:"userB",update:{id:2,date:1},now:1000,cfg})).reason,"global");
+ assert.equal((await reserve(store,{id:"userB",update:{id:3,date:86401},now:86401000,cfg})).ok,true);
+ assert.equal(row.data.users.userA,undefined);
+});
