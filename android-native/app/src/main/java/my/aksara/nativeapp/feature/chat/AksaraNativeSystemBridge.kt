@@ -31,9 +31,9 @@ internal object NativeToolRouter {
         val research=Regex("^(?:buat |jalankan |mulakan )?(?:kajian mendalam|deep research)(?: (?:tentang|mengenai|pasal|on))?\\s+(.+)$").matchEntire(q)
         if(research!=null)return Request(Tool.RESEARCH,research.groupValues[1])
         if(other.containsMatchIn(q))return null
-        val refresh=Regex("\\b(semak|semakkan|cek|check|refresh|terkini|live)\\b").containsMatchIn(q)
+        val refresh=Regex("\\b(semak|semakkan|cek|check|refresh|terkini|live|sekarang)\\b").containsMatchIn(q)
         val coins=coin.findAll(q).map{it.value}.toList()
-        if(coins.isNotEmpty() && q.replace(coin," ").split(Regex("\\s+")).filter{it.isNotBlank()}.all{
+        if(coins.isNotEmpty() && q.replace(coin," ").replace(","," ").split(Regex("\\s+")).filter{it.isNotBlank()}.all{
             it in setOf("harga","price","berapa","hari","ini","ni","sekarang","terkini","live","semak","semakkan","cek","check","refresh","segar","semula","apa","status","pasaran","usd","dalam","dan","untuk","tolong","aku","perubahan","24","jam","lagi")
         }) {
             val symbols=coins.flatMap{when(it){"bitcoin","btc","btcusd"->listOf("BTC");"ethereum","eth","ethusd"->listOf("ETH");"solana","sol","solusd"->listOf("SOL");else->listOf("BTC","ETH","SOL")}}.distinct()
@@ -126,7 +126,7 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
                 answer(r,"**Cuaca semasa · Aksara Today**\n\nSuhu: "+number(v.celsius,1)+" °C\nAngin: "+number(v.windKmh,1)+" km/j\nKebarangkalian hujan: "+(v.rainChance?.let{"$it%"}?:"tidak tersedia")+"\n\n"+freshness(f)+"\nSumber: [Open-Meteo](https://open-meteo.com/)")
             }
             NativeToolRouter.Tool.FORECAST->{
-                val f=detail.forecast(loc.latitude,loc.longitude);val v=f.value?:return unavailable(r,"ramalan tidak tersedia")
+                val f=detail.forecast(loc.latitude,loc.longitude,r.refresh);val v=f.value?:return unavailable(r,"ramalan tidak tersedia")
                 val now=ZonedDateTime.now(zone)
                 val dates=when(r.argument){"esok"->listOf(now.toLocalDate().plusDays(1).toString());"minggu"->v.days.take(7).map{it.date};else->listOf(now.toLocalDate().toString())}
                 val hours=when(r.argument){"petang"->12..18;"malam"->19..23;else->null}
@@ -150,7 +150,7 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
     private suspend fun commit(r:NativeToolRouter.Request):ChatEvent.Done {
         val f=today.github(r.refresh);val v=f.value?:return unavailable(r,"GitHub tidak tersedia")
         val safe=v.message.replace(Regex("[\\r\\n]+")," ").take(400)
-        return answer(r,"**Aktiviti pembangunan · Aksara Today**\n\nBranch dipantau: rebuild/aksara-android-native-v1\nCommit: "+v.sha+"\nMesej: "+safe+"\nTarikh: "+v.date+"\nCI: "+v.ci+"\n\n"+freshness(f)+"\nSumber: [GitHub]("+v.url+")")
+        return answer(r,"**Aktiviti pembangunan · Aksara Today**\n\nBranch dipantau: feature/aksara-native-v6\nCommit: "+v.sha+"\nMesej: "+safe+"\nTarikh: "+v.date+"\nCI: "+v.ci+"\n\n"+freshness(f)+"\nSumber: [GitHub]("+v.url+")")
     }
     private suspend fun monitor(r:NativeToolRouter.Request)=withContext(Dispatchers.IO){
         val s=AksaraRuntimeSampler.sample(context)
@@ -159,7 +159,7 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
     private suspend fun linux(r:NativeToolRouter.Request)=withContext(Dispatchers.IO){
         if(!AksaraLinuxRuntime.installed(context))return@withContext unavailable(r,"runtime Alpine belum disahkan tersedia; buka Aksara Linux")
         val db=File(AksaraLinuxRuntime.rootfs(context),"lib/apk/db/installed")
-        if(!db.isFile||db.length()>8_000_000)return@withContext unavailable(r,"pangkalan data pakej Alpine tidak boleh dibaca")
+        if(!db.isFile||java.nio.file.Files.isSymbolicLink(db.toPath())||!db.canonicalFile.toPath().startsWith(AksaraLinuxRuntime.rootfs(context).canonicalFile.toPath())||db.length()>8_000_000)return@withContext unavailable(r,"pangkalan data pakej Alpine tidak boleh dibaca")
         val packages=mutableMapOf<String,String>()
         var name=""
         db.useLines{lines->lines.forEach{line->when{
@@ -169,7 +169,7 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
         }}}
         val alias=mapOf("python" to "python3","node" to "nodejs","rustc" to "rust")
         val names=if(r.argument.isBlank())listOf("gcc","g++","clang","python3","ffmpeg","tmux","git","nodejs","rust","go")else listOf(alias[r.argument]?:r.argument)
-        answer(r,"**Aksara Linux · inventori setempat**\n\n"+names.joinToString("\n"){it+": "+(packages[it]?: "tiada rekod pakej sepadan")}+"\n\nAlpine "+AksaraLinuxRuntime.alpineVersion+" · "+packages.size+" rekod pakej. Status daripada pangkalan data APK Alpine; bukan ujian menjalankan binari.")
+        answer(r,"**Aksara Linux · inventori setempat**\n\n"+names.joinToString("\n"){it+": "+(packages[it]?: "tiada rekod pakej sepadan")}+"\n\nAlpine "+AksaraLinuxRuntime.alpineVersion+" · "+packages.size+" rekod pakej. Sesi PTY: "+my.aksara.nativeapp.core.linux.LinuxMonitorSnapshot.sessions.value.size+". Status daripada pangkalan data APK Alpine; bukan ujian menjalankan binari.")
     }
     private suspend fun files(r:NativeToolRouter.Request)=withContext(Dispatchers.IO){
         val root=File(context.filesDir,"linux-workspace")
