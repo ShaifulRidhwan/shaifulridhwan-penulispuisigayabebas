@@ -15,15 +15,23 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Separate encrypted session summary and opt-in memory. Old conversation.enc format is untouched. */
+/** Separate encrypted session summary and owner-controlled memory (default ON). Old conversation.enc format is untouched. */
 data class ThoughtEntry(val idea:String, val status:String)
+internal object NativeMemoryDefaults {
+    const val ENABLED = true
+    // Respect a recorded choice; only absent settings inherit the owner default.
+    fun enabled(obj:JSONObject):Boolean = if(!obj.has("memoryEnabled")) ENABLED else obj.optBoolean("memoryEnabled",false)
+}
 data class SavedConversationContext(
     val sessionFirstId:String="",
     val summary:String="",
     val summarizedThrough:Int=0,
-    val memoryEnabled:Boolean=false,
+    val memoryEnabled:Boolean=NativeMemoryDefaults.ENABLED,
     val memoryNotes:String="",
-    val thoughtLedger:List<ThoughtEntry> = emptyList()
+    val thoughtLedger:List<ThoughtEntry> = emptyList(),
+    val adaptiveDrafts:List<String> = emptyList(),
+    val lastReflection:String = "",
+    val learning:LearningLedger = LearningLedger()
 )
 class SessionContextStore(context:Context) {
     private val file=AtomicFile(File(context.noBackupFilesDir,"context-v1.enc"))
@@ -48,8 +56,13 @@ class SessionContextStore(context:Context) {
             sessionFirstId=obj.optString("sessionFirstId").take(120),
             summary=obj.optString("summary").take(4000),
             summarizedThrough=obj.optInt("summarizedThrough",0).coerceAtLeast(0),
-            memoryEnabled=obj.optBoolean("memoryEnabled",false),
+            memoryEnabled=NativeMemoryDefaults.enabled(obj),
             memoryNotes=obj.optString("memoryNotes").take(8000),
+            adaptiveDrafts=(obj.optJSONArray("adaptiveDrafts") ?: JSONArray()).let { rows ->
+                (0 until minOf(rows.length(),12)).mapNotNull { i -> (rows.opt(i) as? String)?.take(600) }
+            },
+            lastReflection=obj.optString("lastReflection").take(400),
+            learning=LearningLedger.decode(obj.optJSONObject("learning")),
             thoughtLedger=(obj.optJSONArray("thoughtLedger") ?: JSONArray()).let { rows ->
                 (0 until rows.length()).mapNotNull { i -> rows.optJSONObject(i)?.let { row ->
                     (row.opt("idea") as? String)?.trim()?.take(170)?.takeIf { it.isNotBlank() }
@@ -64,6 +77,9 @@ class SessionContextStore(context:Context) {
             .put("summarizedThrough",data.summarizedThrough.coerceAtLeast(0))
             .put("memoryEnabled",data.memoryEnabled)
             .put("memoryNotes",data.memoryNotes.take(8000))
+            .put("adaptiveDrafts",JSONArray().apply { data.adaptiveDrafts.takeLast(12).forEach { put(it.take(600)) } })
+            .put("lastReflection",data.lastReflection.take(400))
+            .put("learning",data.learning.encode())
             .put("thoughtLedger",JSONArray().apply { data.thoughtLedger.takeLast(12).forEach {
                 put(JSONObject().put("idea",it.idea.take(170)).put("status",it.status.take(35)))
             } })

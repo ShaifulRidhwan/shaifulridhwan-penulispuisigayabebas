@@ -7,6 +7,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ContextParityTest {
+    @Test fun ownerMemoryDefaultOnPreservesExplicitOptOut() {
+        val defaults=my.aksara.nativeapp.core.storage.NativeMemoryDefaults
+        assertTrue(my.aksara.nativeapp.core.storage.SavedConversationContext().memoryEnabled)
+        assertTrue(defaults.enabled(org.json.JSONObject()))
+        assertTrue(defaults.enabled(org.json.JSONObject().put("memoryEnabled",true)))
+        assertFalse(defaults.enabled(org.json.JSONObject().put("memoryEnabled",false)))
+    }
     @Test fun thoughtLedgerDeduplicatesAndKeepsOnlyRecentSessionIdeas() {
         val old=(1..12).map { ThoughtEntry("Idea $it","premis") }
         val merged=ContextPolicy.mergeThoughtLedger(old,listOf(ThoughtEntry("idea 12","premis"),ThoughtEntry("Baharu","kesimpulan")))

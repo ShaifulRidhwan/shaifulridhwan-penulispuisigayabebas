@@ -93,7 +93,8 @@ object AttachmentReader {
         return if(alias.isBlank()||alias=="application/octet-stream"||alias=="binary/octet-stream") known?:alias else alias
     }
     private val textExtensions=setOf("txt","md","markdown","csv","json","js","mjs",
-        "ts","tsx","jsx","html","htm","css","py","sql","c","cc","cpp","h","hpp","kt","xml","yaml","yml")
+        "ts","tsx","jsx","html","htm","css","py","sql","c","cc","cpp","h","hpp","kt","xml","yaml","yml",
+        "log","out","conf","ini","toml","gradle","kts","sh","bash","rs","go","java","diff","patch","tsv","jsonl")
     suspend fun read(context:Context,uri:Uri):Attachment=withContext(Dispatchers.IO){
         val resolver=context.contentResolver
         val name=resolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)

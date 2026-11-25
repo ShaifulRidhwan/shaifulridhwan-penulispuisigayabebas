@@ -8,6 +8,8 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.emitAll
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -23,7 +25,7 @@ sealed interface ChatEvent {
         val model: String = "", val researchStatus: String = "", val toolsUsed: List<String> = emptyList(),
         val evidenceLevel: String = "no_external_evidence", val outputFormat: String = "",
         val thoughtLedger: List<ThoughtEntry> = emptyList(),
-        val reviewApplied: Boolean? = null) : ChatEvent
+        val reviewApplied: Boolean? = null, val nativeAudit: Map<String,String> = emptyMap(), val evidenceLinks: List<NativeEvidenceLink> = emptyList(), val studioImageId:String?=null) : ChatEvent
 }
 class ApiFailure(val status: Int, message: String, val retryAfter: String? = null) : IOException(message)
 object Ndjson {
@@ -34,9 +36,9 @@ object Ndjson {
         return when (item.optString("type")) {
             "delta" -> ChatEvent.Delta(item.getString("text"))
             "done" -> {
-                val reply = item.optString("reply").ifBlank { throw IOException("Jawapan pelayan kosong.") }
+                val reply = item.optString("reply").take(40000).ifBlank { throw IOException("Jawapan pelayan kosong.") }
                 val refs = item.optJSONArray("sources") ?: JSONArray()
-                val urls = (0 until refs.length()).mapNotNull { i ->
+                val urls = (0 until minOf(refs.length(),40)).mapNotNull { i ->
                     refs.optJSONObject(i)?.let { s -> s.optString("url").takeIf { uri ->
                         runCatching {
                             val u = java.net.URI(uri)
@@ -45,7 +47,7 @@ object Ndjson {
                     }?.let { link -> s.optString("title", link).take(180) to link } }
                 }
                 val tools = item.optJSONArray("toolsUsed") ?: JSONArray()
-                val toolNames=(0 until tools.length()).mapNotNull { index ->
+                val toolNames=(0 until minOf(tools.length(),24)).mapNotNull { index ->
                     tools.optString(index).takeIf { it.isNotBlank() }?.take(70)
                 }
                 ChatEvent.Done(reply, item.optString("provider").take(64), urls,
@@ -56,6 +58,8 @@ object Ndjson {
                         item.optJSONObject("evidenceProfile")?.optString("level").orEmpty(),
                         toolNames,urls.size),
                     outputFormat = item.optString("outputFormat").take(30),
+                    nativeAudit = NativeResponseAudit.parse(item),
+                    evidenceLinks = NativeEvidenceLinks.parse(item),
                     reviewApplied = if(item.has("reviewApplied") && !item.isNull("reviewApplied"))
                         item.optBoolean("reviewApplied") else null,
                     thoughtLedger = (item.optJSONArray("thoughtLedger") ?: JSONArray()).let { ideas ->
@@ -77,37 +81,56 @@ private fun retryAfter(response: Response, payload: JSONObject): String? =
         ?: response.header("Retry-After")
 
 class ChatApi(val origin: String, private val client: OkHttpClient = OkHttpClient.Builder()
-    .connectTimeout(20, TimeUnit.SECONDS).readTimeout(165, TimeUnit.SECONDS).callTimeout(170, TimeUnit.SECONDS).build()) {
-    private fun request(path: String, payload: JSONObject) = Request.Builder().url(origin + path)
-        .header("Origin", origin).header("Accept", "application/x-ndjson, application/json")
-        .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
-    suspend fun post(path: String, payload: JSONObject): JSONObject = kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
+    .connectTimeout(20, TimeUnit.SECONDS).readTimeout(165, TimeUnit.SECONDS).callTimeout(170, TimeUnit.SECONDS).build(),
+    private val nativeCore:Boolean = my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED && origin == BackendRoutes.PRODUCTION,
+    private val nativeOrigin:String = if(origin == BackendRoutes.PRODUCTION) my.aksara.nativeapp.BuildConfig.NATIVE_API_ORIGIN else origin) {
+    private fun targetOrigin(path:String):String = if(nativeCore && BackendRoutes.resolve(path,true) in setOf(BackendRoutes.NATIVE_CHAT,BackendRoutes.NATIVE_STREAM)) nativeOrigin else origin
+    private fun request(path: String, payload: JSONObject):Request {
+        val resolved=BackendRoutes.resolve(path,nativeCore)
+        val body=if(nativeCore && (resolved==BackendRoutes.NATIVE_CHAT || resolved==BackendRoutes.NATIVE_STREAM)) NativeRequestPolicy.prepare(payload) else payload
+        return Request.Builder().url(targetOrigin(path) + resolved)
+            .header("Origin", origin).header("Accept", "application/x-ndjson, application/json")
+            .post(body.toString().toRequestBody("application/json".toMediaType())).build()
+    }
+    private fun verifyNative(data:JSONObject,path:String){
+        if(nativeCore && BackendRoutes.resolve(path,true) in setOf(BackendRoutes.NATIVE_CHAT,BackendRoutes.NATIVE_STREAM) && data.optInt("nativeProtocol")!=1)
+            throw IOException("Native Gateway protocol tidak sepadan. Web Brain tidak digunakan.")
+    }
+    suspend fun post(path: String, payload: JSONObject): JSONObject {
+        val scheduled=nativeCore&&BackendRoutes.resolve(path,true)==BackendRoutes.NATIVE_CHAT&&!payload.optBoolean("providerStatus")&&!payload.optBoolean("probe")
+        return if(scheduled)NativeInferenceScheduler.run{postRaw(path,payload)}else postRaw(path,payload)
+    }
+    private suspend fun postRaw(path: String, payload: JSONObject): JSONObject = kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
         val call=client.newCall(request(path,payload))
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object:Callback {
-            override fun onFailure(call:Call,e:IOException){if(continuation.isActive)continuation.resumeWith(Result.failure(BackendNetworkErrors.translate(e,origin)))}
+            override fun onFailure(call:Call,e:IOException){if(continuation.isActive)continuation.resumeWith(Result.failure(BackendNetworkErrors.translate(e,targetOrigin(path))))}
             override fun onResponse(call:Call,response:Response){
                 val result=runCatching {response.use { res ->
                     val data=try{JSONObject(res.body?.string().orEmpty())}catch(_:Exception){JSONObject()}
-                    if(!res.isSuccessful)throw ApiFailure(res.code,data.optString("error","HTTP ${res.code}"),retryAfter(res,data))
+                    if(!res.isSuccessful)throw ApiFailure(res.code,if(nativeCore && BackendRoutes.resolve(path,true)==BackendRoutes.NATIVE_CHAT && res.code==404) "Native Gateway belum dideploy. Web Brain tidak digunakan." else data.optString("error","HTTP ${res.code}"),retryAfter(res,data))
+                    verifyNative(data,path)
                     data
                 }}
                 if(continuation.isActive)continuation.resumeWith(result)
             }
         })
     }
-    fun chat(payload: JSONObject): Flow<ChatEvent> = callbackFlow {
+    fun chat(payload: JSONObject): Flow<ChatEvent> = if(nativeCore)flow {
+        NativeInferenceScheduler.run { emitAll(chatUnscheduled(payload)) }
+    } else chatUnscheduled(payload)
+    private fun chatUnscheduled(payload: JSONObject): Flow<ChatEvent> = callbackFlow {
         // The call exists before the worker starts, so cancellation cannot race
         // with publishing its reference. The worker belongs to this flow's scope.
         val call = client.newCall(request(BackendRoutes.STREAM, payload))
         val work = launchSafely(
-            onError = { close(BackendNetworkErrors.translate(it,origin)) },
+            onError = { close(BackendNetworkErrors.translate(it,targetOrigin(BackendRoutes.STREAM))) },
             block = {
                 val response = call.execute()
                 response.use { res ->
                     if (res.code in listOf(404, 405, 501)) {
                         // An explicit unsupported route can safely fall back before inference.
-                        val result = post(BackendRoutes.CHAT, payload)
+                        val result = postRaw(BackendRoutes.CHAT, payload)
                         send(Ndjson.parse(JSONObject(result.toString()).put("type","done").toString())!!)
                         close(); return@launchSafely
                     }
@@ -116,6 +139,7 @@ class ChatApi(val origin: String, private val client: OkHttpClient = OkHttpClien
                         val data=runCatching { JSONObject(res.body?.string().orEmpty()) }
                             .getOrElse { throw IOException("Pelayan tidak memulangkan NDJSON atau JSON yang sah.") }
                         if(data.optString("reply").isBlank())throw IOException("Pelayan memulangkan respons tanpa jawapan.")
+                        verifyNative(data,BackendRoutes.STREAM)
                         send(Ndjson.parse(data.put("type","done").toString())!!)
                         close(); return@launchSafely
                     }
@@ -129,6 +153,10 @@ class ChatApi(val origin: String, private val client: OkHttpClient = OkHttpClien
                         // readUtf8LineStrict bounds a malformed or unbounded frame.
                         val line = try { source.readUtf8LineStrict(500_000) } catch(e: java.io.EOFException) {
                             if(source.buffer.size in 1..500_000) source.buffer.readUtf8() else throw e
+                        }
+                        if(nativeCore && line.isNotBlank()){
+                            val frame=JSONObject(line)
+                            if(frame.optString("type")=="done")verifyNative(frame,BackendRoutes.STREAM)
                         }
                         val event = Ndjson.parse(line)
                         if (event is ChatEvent.Delta) { chars += event.text.length; if (chars > 40_000) throw IOException("Jawapan melebihi had.") }

@@ -20,7 +20,7 @@ object ContextPolicy {
     }
     private val stop=setOf("yang","dan","atau","untuk","dalam","adalah","dengan","saya",
         "aku","kau","kamu","awak","pada","dari","tentang","apa","bagaimana","kenapa","itu","ini")
-    private val correction=Regex("maksud aku|bukan begitu|bukan macam tu|sebenarnya|pembetulan|jangan ubah|jangan usik|aku pilih|keputusan akhir|kekalkan|yang aku nak",RegexOption.IGNORE_CASE)
+    private val correction=Regex("revert|batalkan|default|maksud aku|bukan begitu|bukan macam tu|sebenarnya|pembetulan|jangan ubah|jangan usik|aku pilih|keputusan akhir|kekalkan|yang aku nak",RegexOption.IGNORE_CASE)
     private val universal=Regex("bahasa|gaya|format|panggil|sentiasa|kekalkan|jangan|elakkan|pilihan|aku suka|aku tak suka|aku nak",RegexOption.IGNORE_CASE)
     private val ordinalWords=listOf("pertama","kedua","ketiga","keempat","kelima","keenam")
     private fun requestedOrdinal(question:String):Int {
@@ -34,19 +34,29 @@ object ContextPolicy {
         return Regex("""(?:\b$word\b|(?:^|\n)\s*$index\s*[).:]|\b(?:pilihan|opsyen|cadangan|nombor)\s*$index\b)""",
             RegexOption.IGNORE_CASE).containsMatchIn(text)
     }
-    private fun tokens(text:String):Set<String> = Regex("[\\p{L}\\p{N}]{3,}").findAll(text.lowercase(Locale.forLanguageTag("ms-MY")))
+    private fun tokens(text:String):Set<String> = Regex("[\\p{L}\\p{N}]{3,}").findAll(text.take(12000).lowercase(Locale.forLanguageTag("ms-MY")))
         .map { it.value }.filter { it !in stop }.take(72).toSet()
     fun selectHistory(messages:List<Message>,question:String,maxChars:Int=28_000):List<Message> {
-        val rows=messages.filter { !it.incomplete && it.text.isNotBlank() && it.role in setOf("user","assistant") }.takeLast(70)
+        val rows=messages.filter { !it.incomplete && it.text.isNotBlank() && it.role in setOf("user","assistant") }.takeLast(300)
         if(rows.isEmpty())return emptyList()
         val chosen=mutableSetOf<Int>()
+        val compressed=mutableMapOf<Int,Message>()
         var remaining=maxChars.coerceIn(1000,60_000)
         fun include(i:Int):Boolean {
-            if(rows[i].text.length > remaining || chosen.contains(i) || chosen.size>=24)return false
-            chosen.add(i);remaining -= rows[i].text.length
+            if(chosen.contains(i) || chosen.size>=24 || remaining<256)return false
+            val original=rows[i]
+            if(original.text.length>remaining){
+                if(i<rows.size-2)return false
+                val limit=minOf(remaining,16000)
+                val marker="\n[... konteks dipendekkan ...]\n"
+                val head=(limit-marker.length)*2/3
+                compressed[i]=original.copy(text=original.text.take(head)+marker+original.text.takeLast(limit-marker.length-head))
+            }
+            chosen.add(i);remaining -= (compressed[i]?:original).text.length
             return true
         }
         val recentStart=(rows.size-7).coerceAtLeast(0)
+        // Deep retrieval remains inside the active conversation; transport caps are unchanged.
         for(i in rows.lastIndex downTo recentStart)include(i)
         // The backend resolves URL follow-ups from recent user turns. Preserve the
         // referenced turn when relevance scoring would otherwise drop it.
@@ -59,13 +69,13 @@ object ContextPolicy {
                 .firstOrNull { rows[it].role=="user" && url.containsMatchIn(rows[it].text) }
             if(index!=null) include(index)
         }
-        val query=tokens(question)
+        val query=conceptTokens(question)
         val ordinal=requestedOrdinal(question)
         val followUp=Regex("^(lagi|teruskan|sambung|yang tadi|yang tu|itu|dia|kenapa|bukan tu|pastu|lepas tu|jadi|macam mana|okay|ya)\\b",RegexOption.IGNORE_CASE)
             .containsMatchIn(question.trim())
         val candidates=(0 until recentStart).mapNotNull { i ->
             val row=rows[i]
-            val overlap=tokens(row.text).count { it in query }
+            val overlap=conceptTokens(row.text).count { it in query }
             val correctionHit=row.role=="user"&&correction.containsMatchIn(row.text)
             val ordinalHit=ordinalMention(row.text,ordinal)
             if(overlap==0&&!correctionHit&&!ordinalHit)null else
@@ -84,7 +94,7 @@ object ContextPolicy {
         // Keep retrieved older assistant option lists even when the initiating user
         // turn falls outside the bounded history. Dropping everything before the
         // first selected user silently loses the numbered choice being referenced.
-        return rows.filterIndexed { i,_ -> i in chosen }
+        return rows.mapIndexedNotNull { i,row -> if(i in chosen)compressed[i]?:row else null }
     }
     fun summaryWindow(size:Int,summarizedThrough:Int):IntRange? {
         val start=summarizedThrough.coerceIn(0,size)
@@ -93,24 +103,50 @@ object ContextPolicy {
         if(end-start<4)return null
         return start until end
     }
-    fun selectMemory(notes:String,question:String):String {
-        val raw=notes.trim().take(8000)
-        if(raw.length<=1400)return raw
-        val target=tokens(question)
-        val pieces=raw.split(Regex("\\n+")).map { it.trim() }.filter { it.isNotEmpty() }.take(80)
-        val ranked=pieces.mapIndexed { i,item ->
-            val overlap=tokens(item).count { it in target }
-            val global=universal.containsMatchIn(item)
-            Triple(i,item,overlap*8+(if(global)4 else 0))
-        }.filter { it.third>0 }.sortedWith(compareByDescending<Triple<Int,String,Int>> { it.third }.thenBy { it.first })
+    private const val skillMarker="[Kemahiran Aksara] "
+    private const val factMarker="[Pengetahuan pengguna] "
+    private val conceptAliases=listOf(
+        setOf("debug","debugging","ralat","troubleshoot","nyahpepijat"),
+        setOf("build","compile","kompilasi","compiler","binaan"),
+        setOf("research","kajian","penyelidikan"),
+        setOf("source","sources","sumber","rujukan","evidence","bukti"),
+        setOf("memory","memori","ingatan"),
+        setOf("test","tests","testing","ujian","menguji"),
+        setOf("workflow","prosedur","langkah"),
+        setOf("code","coding","kod","pengaturcaraan")
+    )
+    internal fun conceptTokens(text:String):Set<String>{
+        val base=tokens(text)
+        return base+conceptAliases.filter{group->group.any{it in base}}.flatten()
+    }
+    fun selectMemory(notes:String,question:String,ledger:my.aksara.nativeapp.core.storage.LearningLedger?=null,semanticTopics:List<String> = emptyList()):String {
+        val target=conceptTokens(question)
+        val lines=NativeMemoryIntegrity.consolidate(notes).trim().take(8000).lines().map{it.trim()}.filter{it.isNotEmpty()&&NativeMemoryIntegrity.eligibleNote(it)}
+        val active=ledger?.skills?.associateBy{it.topic.trim().lowercase(Locale.ROOT)}.orEmpty()
+        val ranked=lines.filter{it.startsWith(skillMarker)}.mapNotNull{line->
+            val topic=line.removePrefix(skillMarker).substringBefore(" => ").trim()
+            if(!NativeLearningQuality.safeLesson(topic,line.substringAfter(" => ","")))return@mapNotNull null
+            val exact=tokens(topic).count{it in tokens(question)}
+            val related=conceptTokens(topic).count{it in target}
+            val semantic=semanticTopics.indexOfFirst{it.equals(topic,true)}
+            val record=active[topic.lowercase(Locale.ROOT)]
+            if((related==0&&semantic<0&&!topic.equals(question.trim(),true))||record!=null&&(record.retired||record.negative>=2&&record.negative>record.positive))null
+            else line to (exact*20+related*4+(if(semantic>=0)12-semantic*3 else 0)+(record?.let{(it.positive-it.negative).coerceIn(-4,4)-(if(it.updatedAt>0&&System.currentTimeMillis()-it.updatedAt>90L*86400000L)2 else 0)}?:0))
+        }.sortedByDescending{it.second}.distinctBy{it.first.substringBefore(" => ").trim().lowercase(Locale.ROOT)}.take(2).map{it.first}
+        val facts=lines.filter{it.startsWith(factMarker)&&
+            conceptTokens(it.removePrefix(factMarker).substringBefore(" => ")).any{it in target}}.takeLast(2)
+        val preferences=lines.filter{it.startsWith("[Pilihan pengguna] ")}.takeLast(5)
+        val ordinary=lines.filterNot{it.startsWith(skillMarker)||it.startsWith(factMarker)||it.startsWith("[Pilihan pengguna] ")}
+        val raw=ordinary.joinToString("\n")
+        val selected=mutableListOf<String>()
         var left=2800
-        val selection=mutableListOf<Pair<Int,String>>()
-        for((i,item,_) in ranked) {
-            if(item.length>left)continue
-            selection.add(i to item)
-            left -= item.length+2
-            if(selection.size>=8||left<80)break
-        }
-        return selection.sortedBy { it.first }.joinToString("\n\n") { it.second }
+        fun add(line:String){if(line.length+2<=left){selected.add(line);left-=line.length+2}}
+        ranked.forEach(::add);facts.forEach(::add);preferences.forEach(::add)
+        if(raw.length<=1400){ordinary.forEach(::add)}
+        else ordinary.take(80).mapIndexed{i,item->
+            Triple(i,item,tokens(item).count{it in target}*8+if(universal.containsMatchIn(item))4 else 0)
+        }.filter{it.third>0}.sortedWith(compareByDescending<Triple<Int,String,Int>>{it.third}.thenBy{it.first})
+            .take(8).forEach{add(it.second)}
+        return selected.joinToString("\n")
     }
 }

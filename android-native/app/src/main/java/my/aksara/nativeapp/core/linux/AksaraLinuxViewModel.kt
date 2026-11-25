@@ -15,6 +15,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
@@ -29,6 +30,17 @@ import java.io.File
  * Linux userland has passed its independent executable/bootstrap checks.
  * No root, su or automatic privileged commands are used.
  */
+internal object LinuxMonitorSnapshot {
+    data class Session(val name:String,val pid:Int,val running:Boolean,val ended:Boolean,val exitCode:Int?)
+    private val mutable=kotlinx.coroutines.flow.MutableStateFlow<List<Session>>(emptyList())
+    val sessions:kotlinx.coroutines.flow.StateFlow<List<Session>> = mutable
+    private var owner=java.lang.ref.WeakReference<AksaraLinuxViewModel>(null)
+    fun attach(vm:AksaraLinuxViewModel){owner=java.lang.ref.WeakReference(vm)}
+    fun detach(vm:AksaraLinuxViewModel){if(owner.get()===vm){owner.clear();publish(emptyList())}}
+    fun publish(rows:List<Session>){mutable.value=rows}
+    fun stop(pid:Int):Boolean=owner.get()?.stopOwnedSession(pid)?:false
+}
+
 class AksaraLinuxViewModel(app: Application) : AndroidViewModel(app),
     TerminalSessionClient, TerminalViewClient {
 
@@ -74,7 +86,12 @@ class AksaraLinuxViewModel(app: Application) : AndroidViewModel(app),
     private var nextSlotNumber = 1
 
     init {
+        LinuxMonitorSnapshot.attach(this)
         addSession()
+        viewModelScope.launch {
+            snapshotFlow { slots.map { slot -> slot.name+" · "+if(slot.ended)"Tamat (exit "+(slot.exitCode?.toString()?:"?")+")" else "PTY tersedia" } }
+                .collect { publishMonitorSessions() }
+        }
         if (!installed && bundled) watchSetupConsent()
         viewModelScope.launch {
             advancedFolder = withContext(Dispatchers.IO) {
@@ -118,6 +135,7 @@ class AksaraLinuxViewModel(app: Application) : AndroidViewModel(app),
                 }
                 installed = AksaraLinuxRuntime.installed(getApplication())
                 require(installed) { "Pemasangan Alpine tidak lengkap." }
+                my.aksara.nativeapp.feature.chat.NativeRuntimeBus.publish("linux.install","installed")
                 slots.forEach { it.terminal.finishIfRunning() }
                 slots.clear()
                 selected = 0
@@ -393,6 +411,7 @@ class AksaraLinuxViewModel(app: Application) : AndroidViewModel(app),
     override fun onCleared() {
         slots.forEach { it.terminal.finishIfRunning() }
         slots.clear()
+        LinuxMonitorSnapshot.detach(this)
         terminalView = null
         super.onCleared()
     }
@@ -406,12 +425,25 @@ class AksaraLinuxViewModel(app: Application) : AndroidViewModel(app),
         if (slots.getOrNull(selected)?.terminal === changedSession)
             terminalView?.invalidate()
     }
+    private fun publishMonitorSessions(){
+        LinuxMonitorSnapshot.publish(slots.map{slot->
+            LinuxMonitorSnapshot.Session(slot.name,slot.terminal.pid,slot.terminal.isRunning,slot.ended,slot.exitCode)
+        })
+    }
+    internal fun stopOwnedSession(pid:Int):Boolean{
+        if(pid<=0)return false
+        val slot=slots.firstOrNull{it.terminal.pid==pid&&!it.ended&&it.terminal.isRunning}?:return false
+        slot.terminal.finishIfRunning()
+        publishMonitorSessions()
+        return true
+    }
     override fun onSessionFinished(finishedSession: TerminalSession) {
         slots.firstOrNull { it.terminal === finishedSession }?.let {
             it.ended = true
             it.endedAt = System.currentTimeMillis()
             it.exitCode = runCatching { finishedSession.exitStatus }.getOrNull()
         }
+        publishMonitorSessions()
         if (slots.getOrNull(selected)?.terminal === finishedSession)
             terminalView?.onScreenUpdated()
     }
@@ -455,6 +487,7 @@ class AksaraLinuxViewModel(app: Application) : AndroidViewModel(app),
     override fun readFnKey() = false
     override fun onCodePoint(codePoint: Int, ctrlDown: Boolean, session: TerminalSession) = false
     override fun onEmulatorSet() {
+        publishMonitorSessions()
         terminalView?.onScreenUpdated()
     }
 

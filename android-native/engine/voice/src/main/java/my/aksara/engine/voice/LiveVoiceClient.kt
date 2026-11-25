@@ -93,6 +93,12 @@ class LiveVoiceClient(
     private var correctionPending = false
     private var preferStandardModel = false
     private var socket: WebSocket? = null
+    @Volatile private var nativeLookup: (suspend (String) -> String)? = null
+    private var nativeToolsRejected = false
+    private val nativeToolJobs = mutableMapOf<String,Job>()
+    private val nativeToolIds = mutableSetOf<String>()
+    /** Configure before start. Only public, read-only facts may cross this interface. */
+    @Synchronized fun setNativeLookup(handler:(suspend (String)->String)?){nativeLookup=handler}
     private var tokenCall: Call? = null
     private var connectJob: Job? = null
     private var retryJob: Job? = null
@@ -130,6 +136,7 @@ class LiveVoiceClient(
         resumptionHandle = ""
         focusSuspended = false
         preferStandardModel = false
+        nativeToolsRejected = false
         recentVoiceTurns.clear()
         incomingTranscript = ""
         outgoingTranscript = ""
@@ -217,6 +224,13 @@ class LiveVoiceClient(
                         // outputAudioTranscription is optional; ms-MY input languageCodes is NOT forced.
                         setup.put("inputAudioTranscription", JSONObject())
                         setup.put("outputAudioTranscription", JSONObject())
+                        if(nativeLookup!=null&&!nativeToolsRejected){
+                            setup.put("tools",JSONArray().put(JSONObject().put("functionDeclarations",JSONArray().put(
+                                JSONObject().put("name","aksara_public_lookup")
+                                    .put("description","Retrieve current public facts from Aksara Today for the user's spoken request. Supports cryptocurrency quotes and public project commits only. Do not use for private device data or mutations.")
+                                    .put("parameters",JSONObject().put("type","OBJECT").put("properties",JSONObject()))
+                            ))))
+                        }
                         if (!webSocket.send(JSONObject().put("setup", setup).toString())) {
                             recover(id, "Gemini Live tidak menerima setup.", true)
                         }
@@ -288,6 +302,12 @@ class LiveVoiceClient(
             if (data.has("error")) {
                 val details = data.getJSONObject("error")
                 val code = details.optInt("code", 0)
+                if(code==400&&!state.value.ready&&nativeLookup!=null&&!nativeToolsRejected){
+                    nativeToolsRejected=true
+                    resumptionHandle=""
+                    recover(id,"Model Live menolak fungsi native; sambung semula tanpa alat.",true)
+                    return
+                }
                 recover(id, "Gemini Live: " + details.optString("message", "Ralat model."),
                     code !in setOf(400, 401, 403, 404))
                 return
@@ -322,6 +342,40 @@ class LiveVoiceClient(
                     } catch (e: Exception) {
                         recover(id, "Audio tidak dapat dimulakan: " + (e.message ?: "tidak diketahui"), false)
                     }
+                }
+                return
+            }
+            val cancelled=data.optJSONObject("toolCallCancellation")?.optJSONArray("ids")
+            if(cancelled!=null)for(i in 0 until cancelled.length())nativeToolJobs.remove(cancelled.optString(i))?.cancel()
+            val calls=data.optJSONObject("toolCall")?.optJSONArray("functionCalls")
+            if(calls!=null){
+                lastServerEventAt=System.currentTimeMillis()
+                for(i in 0 until minOf(calls.length(),4)){
+                    val call=calls.optJSONObject(i)?:continue
+                    val callId=call.optString("id")
+                    val name=call.optString("name")
+                    if(callId.isBlank()||callId.length>200||callId in nativeToolIds||nativeToolIds.size>=128)continue
+                    nativeToolIds.add(callId)
+                    val spoken=incomingTranscript.take(500)
+                    val handler=nativeLookup
+                    val job=scope.launch(start=CoroutineStart.LAZY){
+                        val result=try{
+                            if(handler==null||nativeToolsRejected||name!="aksara_public_lookup"||spoken.isBlank())
+                                "Alat tidak tersedia untuk giliran ini."
+                            else withTimeoutOrNull(20_000){handler(spoken)}?:"Semakan native tamat masa."
+                        }catch(e:CancellationException){throw e}catch(_:Exception){"Semakan native gagal; jangan mereka data."}
+                        synchronized(this@LiveVoiceClient){
+                            if(active(id)&&nativeToolJobs.containsKey(callId)){
+                                val response=JSONObject().put("id",callId).put("name",name)
+                                    .put("response",JSONObject().put("result",result.take(4500)))
+                                socket?.send(JSONObject().put("toolResponse",JSONObject()
+                                    .put("functionResponses",JSONArray().put(response))).toString())
+                                nativeToolJobs.remove(callId)
+                            }
+                        }
+                    }
+                    nativeToolJobs[callId]=job
+                    job.start()
                 }
                 return
             }
@@ -610,6 +664,7 @@ class LiveVoiceClient(
         tokenCall?.cancel(); tokenCall = null
         connectJob?.cancel(); connectJob = null
         watchdogJob?.cancel(); watchdogJob = null
+        nativeToolJobs.values.forEach{it.cancel()};nativeToolJobs.clear();nativeToolIds.clear()
         socket?.cancel(); socket = null
         microphoneJob?.cancel(); microphoneJob = null
         runCatching { recorder?.stop() }; recorder?.release(); recorder = null

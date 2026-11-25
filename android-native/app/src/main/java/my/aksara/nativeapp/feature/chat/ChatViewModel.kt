@@ -23,7 +23,8 @@ import java.util.UUID
 
 data class ChatState(val messages: List<Message> = emptyList(), val archive: List<Message> = emptyList(), val busy: Boolean = false,
     val error: String? = null, val providers: List<Pair<String, String>> = emptyList(), val providerDetails: Map<String, String> = emptyMap(), val providerHealth: ProviderHealthSnapshot? = null, val sessionStarts: List<String> = emptyList(), val mode: String = "cahaya", val loaded: Boolean = false, val nextJourney: String? = null,
-    val memoryEnabled: Boolean = false, val memoryNotes: String = "", val summaryStatus: String = "not_requested",
+    val memoryEnabled: Boolean = true, val memoryNotes: String = "", val summaryStatus: String = "not_requested",
+    val learning:LearningSnapshot=LearningSnapshot(),
     val resumedFromHistory: Boolean = false,
     val lastProvider: String = "", val lastModel: String = "", val lastResearchStatus: String = "", val lastToolsUsed: List<String> = emptyList(),
     val lastEvidenceLevel: String = "not_checked", val lastReviewApplied: Boolean? = null,
@@ -31,21 +32,24 @@ data class ChatState(val messages: List<Message> = emptyList(), val archive: Lis
     val modelRegistry: List<P3Intelligence.ModelInfo> = emptyList(),
     val pendingDrafts: List<PendingDraft> = emptyList(),
     val completedRequests: Int = 0, val failedRequests: Int = 0,
-    val responsePhase: String = "idle")
+    val nativeTrace:NativeRequestTrace?=null, val responsePhase: String = "idle", val lastRequestMs:Long?=null, val lastFirstTokenMs:Long?=null, val healthRoundTripMs:Long?=null)
 
 /** Real request stages only; no simulated provider connection or fake progress %. */
 internal object ChatResponseLifecycle {
     fun label(phase:String):String = when(phase) {
         "saving" -> "Menyimpan mesej"
         "context" -> "Menyediakan konteks"
+        "native_tool" -> "Menyemak modul native"
         "connecting" -> "Menghubungi backend"
         "streaming" -> "Menjana respons"
         "finalizing" -> "Menyimpan jawapan"
+        "reflecting" -> "Menilai pengalaman"
         else -> ""
     }
 }
 class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private val api = ChatApi(BuildConfig.API_ORIGIN)
+    private val nativeBridge = AksaraNativeSystemBridge(app, api)
     private val store = SessionStore(app)
     private val contextStore = SessionContextStore(app)
     private val pendingStore = PendingDraftStore(app)
@@ -68,9 +72,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val snapshot = withContext(Dispatchers.IO) { store.loadSnapshot() }
                 val archive = snapshot.messages
-                try { savedContext = withContext(Dispatchers.IO) { contextStore.load() } }
+                try { savedContext = AksaraContinuousLearning.sync(withContext(Dispatchers.IO) { contextStore.load() }) }
                 catch (_: Exception) {
                     contextReadable = false
+                    savedContext=SavedConversationContext(memoryEnabled=false)
                     mutable.update { it.copy(error = "Tetapan konteks tersulit tidak dapat dibaca. Fail asal dikekalkan.") }
                 }
                 val drafts=try { withContext(Dispatchers.IO) { pendingStore.load() } } catch(_:Exception) {
@@ -79,7 +84,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     emptyList()
                 }
                 mutable.update { it.copy(archive = archive, sessionStarts = snapshot.sessionStarts, loaded = true,
-                    memoryEnabled = savedContext.memoryEnabled, memoryNotes = savedContext.memoryNotes,
+                    memoryEnabled = savedContext.memoryEnabled && contextReadable, memoryNotes = if(contextReadable)savedContext.memoryNotes else "",
+                    learning=AksaraContinuousLearning.snapshot(savedContext),
                     pendingDrafts = drafts) }
             } catch (_: Exception) {
                 storageReadable = false
@@ -107,6 +113,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     provider = if (it.role == "assistant") "gemini" else null) }
             if (messages.isEmpty()) return@launch
             state.first { it.loaded }
+            if(BuildConfig.NATIVE_CORE_ENABLED)NativeEcosystemBridge.voiceCompleted(messages.size)
             mutable.update { it.copy(messages = it.messages + messages,
                 sessionStarts = if (it.messages.isEmpty() || it.resumedFromHistory) (it.sessionStarts + messages.first().id).distinct() else it.sessionStarts,
                 resumedFromHistory = false) }
@@ -115,12 +122,16 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     fun setMemory(enabled: Boolean, notes: String) {
-        if (!state.value.loaded || !contextReadable) {
+        if (!state.value.loaded || !contextReadable || state.value.busy) {
             mutable.update { it.copy(error = "Tetapan memori belum boleh disimpan. Fail asal dikekalkan.") }
             return
         }
-        savedContext = savedContext.copy(memoryEnabled = enabled, memoryNotes = notes.take(8000))
-        mutable.update { it.copy(memoryEnabled = enabled, memoryNotes = savedContext.memoryNotes) }
+        savedContext = savedContext.copy(memoryEnabled = enabled, memoryNotes = notes.take(8000),
+            adaptiveDrafts=if(!enabled&&notes.isBlank())emptyList() else savedContext.adaptiveDrafts,
+            lastReflection=if(!enabled&&notes.isBlank())"" else savedContext.lastReflection,
+            learning=if(!enabled&&notes.isBlank())LearningLedger() else savedContext.learning)
+        savedContext=AksaraContinuousLearning.sync(savedContext)
+        mutable.update { it.copy(memoryEnabled = enabled, memoryNotes = savedContext.memoryNotes,learning=AksaraContinuousLearning.snapshot(savedContext)) }
         viewModelScope.launch {
             try { persistContext() }
             catch (_: Exception) { mutable.update { it.copy(error = "Gagal menyimpan nota memori. Cuba lagi.") } }
@@ -129,7 +140,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private fun clearAnswerDiagnostics(value: ChatState) = value.copy(
         lastProvider = "", lastModel = "", lastResearchStatus = "",
         lastToolsUsed = emptyList(), lastEvidenceLevel = "not_checked",
-        lastReviewApplied = null
+        lastReviewApplied = null, lastRequestMs=null,lastFirstTokenMs=null,nativeTrace=null
     )
     fun dismissError() { mutable.update { it.copy(error = null) } }
     fun restore() { if (!state.value.busy) {
@@ -151,14 +162,18 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             summaryStatus = "not_requested", resumedFromHistory = false)) }
         viewModelScope.launch { runCatching { persistContext() } }
     } }
-    fun refreshProviders(): Job {
+    fun refreshProviders(probe:Boolean=false): Job {
         // Only the latest health refresh may publish status; a late older request
         // must never undo a newer verified result or outage report.
         val requestId = providerRefreshGate.begin()
+        val completedAtStart=state.value.completedRequests
         providerRefreshJob?.cancel()
         return viewModelScope.launch {
         try {
-            val response = api.post(BackendRoutes.CHAT, JSONObject().put("providerStatus", true))
+            val started=android.os.SystemClock.elapsedRealtime()
+            val response = api.post(BackendRoutes.CHAT, JSONObject().put("providerStatus", true).apply{// Refresh reads observed health without spending inference quota.
+                put("probe",false)})
+            val healthMs=android.os.SystemClock.elapsedRealtime()-started
             val capabilities = P3Intelligence.inventory(response)
             val modelRegistry = P3Intelligence.models(response)
             val providerHealth = ProviderHealthParser.parse(response)
@@ -177,17 +192,21 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 } else null
                 provider.optString("id") to listOfNotNull(reason, poolSummary).joinToString(" · ")
             }
-            if (providerRefreshGate.isCurrent(requestId)) mutable.update { it.copy(
-                providers = statuses, providerDetails = details,
+            if (providerRefreshGate.isCurrent(requestId)) mutable.update { current ->
+                val recentId=current.lastProvider.takeIf { current.completedRequests>completedAtStart && it in ProviderConnectionStatus.expected }
+                val resolvedStatuses=statuses.map{(id,status)->id to if(id==recentId && status=="ready")"online" else status}
+                val resolvedHealth=providerHealth.copy(providers=providerHealth.providers.map{row->if(row.id==recentId&&row.status=="ready")row.copy(status="online",model=current.lastModel.ifBlank{row.model},reason="Inferens berjaya pada sesi ini")else row})
+                current.copy(
+                providers = resolvedStatuses, providerDetails = details,
                 capabilities = capabilities, modelRegistry = modelRegistry,
-                providerHealth = providerHealth) }
+                providerHealth = resolvedHealth, healthRoundTripMs=healthMs) }
         } catch (e: Exception) {
             if (e !is CancellationException && providerRefreshGate.isCurrent(requestId)) mutable.update {
                 val reason = if (e.message?.startsWith("Backend unreachable") == true) "Backend unreachable"
                     else "Backend error: " + (e.message ?: "unavailable").take(90)
                 // Do not retain old model/capability metadata beside an unreachable backend.
                 it.copy(providers = listOf("backend" to reason), providerDetails = mapOf("backend" to reason),
-                    capabilities = emptyList(), modelRegistry = emptyList(), providerHealth = null)
+                    capabilities = emptyList(), modelRegistry = emptyList(), providerHealth = null, healthRoundTripMs=null)
             }
         }
         }.also { providerRefreshJob = it }
@@ -273,6 +292,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             var renderer: Job? = null
+            var checkpoint: Job? = null
             try {
                 // Persist the user's prompt before any summarization or inference.
                 // Cancellation, process death or upstream failure must not erase this turn.
@@ -287,13 +307,175 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (activeRequestId == requestId)
                     mutable.update { it.copy(responsePhase = "context") }
+                // Native observations precede provider inference; an unavailable tool cannot be replaced with guessed facts.
+                val nativeRequest=if(BuildConfig.NATIVE_CORE_ENABLED&&effective==null&&documentText.isBlank())
+                    NativeRuntimePlanner.plan(question,previous)?.let{NativeRuntimePlanner.adapt(it,savedContext)} else null
+                if(nativeRequest!=null){
+                    mutable.update{it.copy(responsePhase="native_tool")}
+                    val started=android.os.SystemClock.elapsedRealtime()
+                    val result=if(nativeRequest.requests.singleOrNull()?.tool==NativeToolRouter.Tool.PROVIDER_HEALTH){
+                        refreshProviders(false).join()
+                        val snapshot=state.value.providerHealth
+                        val rows=state.value.providers
+                        val report=buildString{
+                            append("**Diagnostik Multi A.I.**\n\nStatus: "+ProviderConnectionStatus.label(rows)+"\n\n")
+                            if(snapshot==null)append(rows.firstOrNull{it.first=="backend"}?.second?:"Gateway belum disahkan")
+                            else snapshot.providers.forEach{p->
+                                val normalized=rows.firstOrNull{it.first==p.id}?.second?:p.status
+                                append("- **"+p.name+"**: "+normalized+" · "+(p.http?.let{"HTTP $it"}?:"HTTP tidak dilaporkan"))
+                                if(p.latencyMs!=null)append(" · "+p.latencyMs+" ms")
+                                if(p.reason.isNotBlank())append(" · "+p.reason)
+                                append("\n")
+                            }
+                            append("\nNative tools dan Cloud Studio mempunyai laluan berasingan. Degraded tidak semestinya semua provider gagal.")
+                        }
+                        ChatEvent.Done(report,"aksara_local",emptyList(),model="native-system-bridge-v6",researchStatus=if(snapshot==null)"native_unavailable" else "native_observation",toolsUsed=listOf("provider.health"),evidenceLevel=if(snapshot==null)"no_external_evidence" else "native_observation")
+                    }else nativeBridge.executePlan(nativeRequest)
+                    ensureActive()
+                    if(activeRequestId!=requestId)return@launch
+                    val reply=result.reply+if(result.sources.isNotEmpty())
+                        EvidenceIntegrity.formatSources(result.sources,result.evidenceLevel) else ""
+                    if(nativeRequest.requests.singleOrNull()?.tool==NativeToolRouter.Tool.PROVIDER_HEALTH)NativeRuntimeBus.publish("provider.health",if(result.researchStatus=="native_unavailable")"unavailable" else "ok",android.os.SystemClock.elapsedRealtime()-started,true)
+                    if(contextReadable&&savedContext.memoryEnabled){
+                        savedContext=NativeRuntimePlanner.learn(savedContext,nativeRequest.requests,result,android.os.SystemClock.elapsedRealtime()-started)
+                    }
+                    NativeEcosystemBridge.chatCompleted()
+                    if(nativeRequest.requests.any{it.tool==NativeToolRouter.Tool.RESEARCH}&&result.researchStatus!="native_unavailable")
+                        NativeEcosystemBridge.researchCompleted()
+                    mutable.update{value->value.copy(
+                        messages=value.messages.map{if(it.id==assistant.id)it.copy(text=reply,incomplete=false,
+                            provider=result.provider,model=result.model,researchStatus=result.researchStatus,
+                            toolsUsed=result.toolsUsed,evidenceLevel=result.evidenceLevel,studioImageId=result.studioImageId)else it},
+                        lastProvider=result.provider,lastModel=result.model,lastResearchStatus=result.researchStatus,
+                        lastToolsUsed=result.toolsUsed,lastEvidenceLevel=result.evidenceLevel,
+                        lastRequestMs=android.os.SystemClock.elapsedRealtime()-started,
+                        learning=AksaraContinuousLearning.snapshot(savedContext),
+                        completedRequests=value.completedRequests+1,responsePhase="finalizing")}
+                    return@launch
+                }
+                val episode=if(BuildConfig.NATIVE_CORE_ENABLED&&effective==null&&documentText.isBlank())NativeEpisodicMemory.request(question)else null
+                val recalled=if(episode!=null&&savedContext.memoryEnabled&&contextReadable)withContext(Dispatchers.Default){NativeEpisodicMemory.retrieve(state.value.archive,state.value.sessionStarts,(previous.map{it.id}+user.id+assistant.id).toSet(),episode.topic)}else emptyList()
+                val localEpisode=if(episode==null)null else if(!savedContext.memoryEnabled||!contextReadable)"Memori tidak tersedia." else if(episode.topic.isBlank())"Format: ingat sesi lama: topik (setempat), atau rujuk sesi lama: soalan (Gemini sahaja)." else if(!episode.cloud||recalled.isEmpty())NativeEpisodicMemory.render(recalled) else null
+                val localBridge=if(BuildConfig.NATIVE_CORE_ENABLED&&effective==null&&documentText.isBlank()&&episode==null)withContext(Dispatchers.IO){runCatching{NativeEcosystemBridge.answer(getApplication<Application>(),question)}.getOrElse{"Snapshot setempat tidak tersedia."}}else null
+                val direct=localEpisode?:localBridge
+                if(direct!=null){
+                    val model=if(localEpisode!=null)"native-episodic-v1" else "native-ecosystem-v1"
+                    mutable.update{v->v.copy(messages=v.messages.map{if(it.id==assistant.id)it.copy(text=direct,incomplete=false,provider="aksara_local",model=model)else it},lastProvider="aksara_local",lastModel=model,completedRequests=v.completedRequests+1,responsePhase="finalizing")}
+                    return@launch
+                }
+                // Local, explicitly requested learning. Do not learn from untrusted documents,
+                // assistant-generated text or a partial response; persist before acknowledging.
+                if(question.trim().startsWith("pindah kemahiran:",true)&&effective==null&&documentText.isBlank()){
+                    val transfer=NativeLearningQuality.transfer(question.trim(),savedContext)
+                    val reply=when{
+                        !savedContext.memoryEnabled->"Memori OFF."
+                        !BuildConfig.NATIVE_CORE_ENABLED->"Native Gateway belum aktif."
+                        transfer==null->"Format: pindah kemahiran: topik aktif => topik sasaran. Kemahiran sensitif atau kuarantin tidak layak."
+                        !AksaraContinuousLearning.canReview(savedContext)||!NativeResourceGovernor.allowExtraWork(getApplication<Application>())->"Kuota refleksi atau sumber peranti belum mengizinkan."
+                        else->try{
+                            val old=savedContext
+                            val attempted=AksaraContinuousLearning.attempted(old)
+                            savedContext=attempted
+                            try{persistContext()}catch(e:Exception){savedContext=old;throw e}
+                            val result=withTimeout(12_000L){api.post(BackendRoutes.CHAT,NativeLearningQuality.transferPayload(transfer))}
+                            val draft=AksaraReflection.parseProposal(result.optString("reply"))?.takeIf{it.substringBefore(" => ").equals(transfer.target,true)}
+                            val updated=if(draft==null)attempted else AksaraReflection.record(attempted,AksaraReflection.Audit("Cadangan pemindahan kemahiran",draft))
+                            savedContext=updated
+                            try{persistContext();mutable.update{it.copy(learning=AksaraContinuousLearning.snapshot(savedContext))}}catch(e:Exception){savedContext=attempted;throw e}
+                            if(updated.adaptiveDrafts!=old.adaptiveDrafts)"Draf pemindahan disimpan untuk semakan. Taip draf kemahiran, uji draf: nombor, kemudian lulus kemahiran: nombor." else "Tiada draf baharu yang memenuhi penapis."
+                        }catch(e:TimeoutCancellationException){"Pemindahan tamat masa."}catch(e:CancellationException){throw e}catch(_:Exception){"Pemindahan tidak berjaya; kemahiran asal dikekalkan."}
+                    }
+                    mutable.update{value->value.copy(messages=value.messages.map{if(it.id==assistant.id)it.copy(text=reply,incomplete=false,provider="aksara_local",model="native-skill-transfer")else it},responsePhase="finalizing")}
+                    return@launch
+                }
+                if(question.trim().equals("ulang pengalaman terakhir",true)&&effective==null&&documentText.isBlank()){
+                    val replayHistory=if(BuildConfig.NATIVE_CORE_ENABLED)NativeEpisodicMemory.cloudHistory(previous)else previous
+                    val priorAnswer=replayHistory.lastOrNull{it.role=="assistant"&&!it.incomplete&&it.text.isNotBlank()}
+                    val priorQuestion=priorAnswer?.let{answer->replayHistory.takeWhile{it.id!=answer.id}.lastOrNull{it.role=="user"}}
+                    val result=when{
+                        !savedContext.memoryEnabled->"Memori OFF."
+                        !BuildConfig.NATIVE_CORE_ENABLED->"Native Gateway belum aktif."
+                        priorAnswer==null||priorQuestion==null->"Tiada pengalaman lengkap untuk diuji semula."
+                        priorQuestion.text.length>1200||priorAnswer.text.length>4000||NativeSemanticRetrieval.isPrivate(priorQuestion.text)||NativeSemanticRetrieval.isPrivate(priorAnswer.text)->"Pengalaman ini tidak layak dihantar untuk semakan model kerana had panjang atau privasi."
+                        else->try{
+                            val report=withTimeout(12_000L){api.post(BackendRoutes.CHAT,NativeLearningQuality.replayPayload(priorQuestion.text,priorAnswer.text))}
+                            val raw=report.optString("reply").trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+                            val lesson=JSONObject(raw).optString("lesson").take(300)
+                            if(lesson.isBlank())"Semakan model tidak memberikan penilaian." else "Penilaian semula model: "+lesson+"\nTidak mengubah jawapan asal atau mengaktifkan kemahiran."
+                        }catch(e:TimeoutCancellationException){"Semakan pengalaman tamat masa."}catch(e:CancellationException){throw e}catch(_:Exception){"Semakan pengalaman tidak tersedia."}
+                    }
+                    mutable.update{value->value.copy(messages=value.messages.map{if(it.id==assistant.id)it.copy(text=result,incomplete=false,provider="aksara_local",model="native-experience-replay")else it},responsePhase="finalizing")}
+                    return@launch
+                }
+                if(question.trim().equals("benchmark model",true)&&effective==null&&documentText.isBlank()){
+                    val result=if(!BuildConfig.NATIVE_CORE_ENABLED)"Native Gateway belum aktif. Benchmark model belum tersedia." else try{
+                        val report=withTimeout(24_000L){api.post(BackendRoutes.CHAT,JSONObject().put("nativeBenchmark",true))}
+                        val rows=report.optJSONArray("checks")?:JSONArray()
+                        (0 until rows.length()).mapNotNull{i->rows.optJSONObject(i)?.let{check->(if(check.optBoolean("pass"))"LULUS · " else "GAGAL · ")+check.optString("name")}}.joinToString("\n")+"\nModel: "+report.optString("model")+" · "+report.optInt("passed")+"/"+report.optInt("total")+" ujian. Bukan skor IQ."
+                    }catch(e:TimeoutCancellationException){"Benchmark tamat masa."}catch(e:CancellationException){throw e}catch(_:Exception){"Benchmark model tidak tersedia."}
+                    mutable.update{value->value.copy(messages=value.messages.map{if(it.id==assistant.id)it.copy(text=result,incomplete=false,provider="aksara_local",model="native-benchmark-report")else it},responsePhase="finalizing")}
+                    return@launch
+                }
+                val reviewCommand=if(effective==null&&documentText.isBlank()) (AksaraContinuousLearning.command(question,savedContext) ?: AksaraReflection.command(question,savedContext)) else null
+                if(reviewCommand!=null){
+                    var reply=reviewCommand.reply
+                    if(reviewCommand.updated!=null){
+                        check(contextReadable) { "Memori tersulit asal belum dapat dibaca." }
+                        val old=savedContext
+                        savedContext=AksaraContinuousLearning.sync(reviewCommand.updated,"approved")
+                        try { persistContext();mutable.update{it.copy(memoryNotes=savedContext.memoryNotes,learning=AksaraContinuousLearning.snapshot(savedContext))} }
+                        catch(e:Exception){savedContext=old;if(e is CancellationException)throw e;reply="Perubahan kemahiran gagal disimpan."}
+                    }
+                    mutable.update{value->value.copy(messages=value.messages.map{if(it.id==assistant.id)it.copy(text=reply,incomplete=false,provider="aksara_local",model="adaptive-reflection-v2")else it},lastProvider="aksara_local",lastModel="adaptive-reflection-v2",completedRequests=value.completedRequests+1,responsePhase="finalizing")}
+                    return@launch
+                }
+                val learning = if(effective==null && documentText.isBlank())
+                    AksaraAdaptiveLearning.command(question,savedContext.memoryEnabled,savedContext.memoryNotes) else null
+                if(learning!=null){
+                    var reply=learning.reply
+                    if(learning.notes!=null){
+                        check(contextReadable) { "Memori tersulit asal belum dapat dibaca." }
+                        val old=savedContext
+                        savedContext=AksaraContinuousLearning.sync(savedContext.copy(memoryNotes=learning.notes))
+                        try {
+                            persistContext()
+                            mutable.update{it.copy(memoryNotes=savedContext.memoryNotes,learning=AksaraContinuousLearning.snapshot(savedContext))}
+                        } catch(e:Exception){
+                            savedContext=old
+                            if(e is CancellationException)throw e
+                            reply="Perubahan kemahiran gagal disimpan. Memori asal dikekalkan."
+                        }
+                    }
+                    mutable.update{value->value.copy(
+                        messages=value.messages.map{if(it.id==assistant.id)it.copy(text=reply,incomplete=false,provider="aksara_local",model="adaptive-learning-v1")else it},
+                        lastProvider="aksara_local",lastModel="adaptive-learning-v1",completedRequests=value.completedRequests+1,responsePhase="finalizing")}
+                    return@launch
+                }
+                // Explicit module facts are authoritative and do not depend on stale cloud identity.
+                val localAnswer=if(effective==null&&documentText.isBlank())withContext(Dispatchers.IO){
+                    runCatching{
+                        val facts=getApplication<Application>().assets.open("aksara_local_knowledge_v2.json").bufferedReader().use{it.readText()}
+                        val priorAnswer=previous.lastOrNull()
+                        val priorQuestion=previous.lastOrNull{it.role=="user"}?.text.orEmpty()
+                        (if(BuildConfig.NATIVE_CORE_ENABLED)NativeIdentity.answer(question) else null)?:AksaraIntelligenceV8.clockAnswer(question)?:AksaraIntelligenceV8.answer(question,facts)?:
+                            if(priorAnswer?.model=="project-registry-v8")AksaraIntelligenceV8.followUp(question,priorQuestion,facts)else null
+                    }.getOrNull()
+                }else null
+                if(localAnswer!=null){
+                    val identityModel=if(BuildConfig.NATIVE_CORE_ENABLED&&NativeIdentity.answer(question)!=null)"native-identity-v2" else "project-registry-v8"
+                    mutable.update{value->value.copy(
+                        messages=value.messages.map{if(it.id==assistant.id)it.copy(text=localAnswer,incomplete=false,provider="aksara_local",model=identityModel)else it},
+                        lastProvider="aksara_local",lastModel=identityModel,completedRequests=value.completedRequests+1,
+                        responsePhase="finalizing")}
+                    return@launch
+                }
                 val firstId = previous.firstOrNull()?.id ?: user.id
                 if (savedContext.sessionFirstId != firstId) {
                     savedContext = savedContext.copy(sessionFirstId = firstId, summary = "", summarizedThrough = 0, thoughtLedger = emptyList())
                 }
-                val completed = previous.filterNot { it.incomplete }
+                val completed = (if(BuildConfig.NATIVE_CORE_ENABLED)NativeEpisodicMemory.cloudHistory(previous)else previous).filterNot { it.incomplete }
                 val window = ContextPolicy.summaryWindow(completed.size, savedContext.summarizedThrough)
-                if (window != null) {
+                if (window != null && NativeResourceGovernor.allowExtraWork(getApplication<Application>())) {
                     val segment = completed.slice(window)
                     if (segment.size >= 4) {
                         try {
@@ -311,6 +493,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         catch (_: Exception) { mutable.update { it.copy(summaryStatus = "unavailable") } }
                     }
                 }
+                val semanticTopics=if(BuildConfig.NATIVE_CORE_ENABLED&&savedContext.memoryEnabled&&savedContext.learning.semanticEnabled&&NativeResourceGovernor.allowExtraWork(getApplication<Application>())&&effective==null&&documentText.isBlank()){
+                    try{withTimeoutOrNull(4_000L){NativeSemanticRetrieval.rank(api,question,savedContext.learning)}?:emptyList()}
+                    catch(e:CancellationException){throw e}catch(_:Exception){emptyList()}
+                }else emptyList()
                 val payload = WebBrainBridge.chatPayload(
                     question = question, completed = completed, thoughtMode = state.value.mode,
                     summary = savedContext.summary, memoryEnabled = savedContext.memoryEnabled,
@@ -318,8 +504,16 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     documentText = effective?.documentText ?: documentText,
                     documentName = effective?.documentName ?: documentName,
                     media = effective?.let { JSONArray(it.mediaJson) },
-                    fileUploads = effective?.let { JSONArray(it.receiptsJson) }
+                    fileUploads = effective?.let { JSONArray(it.receiptsJson) },
+                    learningLedger=savedContext.learning,semanticTopics=semanticTopics
                 )
+                if(BuildConfig.NATIVE_CORE_ENABLED){
+                    if(episode?.cloud==true&&recalled.isNotEmpty())payload.put("episodicContext",NativeEpisodicMemory.context(recalled))
+                    payload.put("contextFallback",getApplication<Application>().getSharedPreferences("aksara_native_routing",android.content.Context.MODE_PRIVATE).getBoolean("context_fallback",true))
+                    completed.lastOrNull{it.role=="assistant"&&!it.incomplete}?.provider?.let{payload.put("preferredProvider",it)}
+                    val plan=NativeRequestPolicy.prepare(payload).getJSONObject("nativePlan")
+                    mutable.update{it.copy(nativeTrace=NativeRequestTrace.from(plan,payload).copy(requestId=requestId))}
+                }
                 // Share only ~1 km rounded coordinates when Android location
                 // permission is already granted. Never request permission from chat,
                 // and never attach location to unrelated model prompts or summaries.
@@ -338,32 +532,50 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 renderer = launch {
                     while (isActive) {
-                        delay(32L)
+                        delay(NativeResourceGovernor.streamInterval(getApplication<Application>()))
                         pending.flush()
                     }
                 }
                 if (activeRequestId == requestId)
                     mutable.update { it.copy(responsePhase = "connecting") }
+                val inferenceStarted=android.os.SystemClock.elapsedRealtime()
+                checkpoint=launch {
+                    var savedChars=0
+                    while(isActive){
+                        delay(5000)
+                        if(activeRequestId!=requestId)break
+                        val current=state.value.messages.lastOrNull{it.id==assistant.id}
+                        if(current!=null&&current.incomplete&&current.text.length>savedChars){
+                            try{persistArchive();savedChars=current.text.length}
+                            catch(e:CancellationException){throw e}catch(_:Exception){} // final save retains visible text
+                        }
+                    }
+                }
                 var sawFirstDelta = false
-                api.chat(payload).collect { event ->
+                var finishedEvent:ChatEvent.Done?=null
+                val newsFallbackEligible=!BuildConfig.NATIVE_CORE_ENABLED&&effective==null&&documentText.isBlank()&&AksaraPublicNews.eligible(question)
+                val news=if(newsFallbackEligible)AksaraPublicNews.fetch()else null
+                val events=if(news!=null)kotlinx.coroutines.flow.flowOf<ChatEvent>(news)else api.chat(payload)
+                withTimeout(120_000L){ events.collect { event ->
                     if (activeRequestId != requestId) return@collect
                     if (event is ChatEvent.Delta) {
                         if (!sawFirstDelta) {
                             sawFirstDelta = true
-                            mutable.update { it.copy(responsePhase = "streaming") }
+                            mutable.update { it.copy(responsePhase = "streaming",lastFirstTokenMs=android.os.SystemClock.elapsedRealtime()-inferenceStarted) }
                         }
                         pending.append(event.text)
                         return@collect
                     }
                     pending.flush()
 
+                    if(event is ChatEvent.Done){finishedEvent=event;if(BuildConfig.NATIVE_CORE_ENABLED)NativeEcosystemBridge.chatCompleted()}
                     if(event is ChatEvent.Done && event.thoughtLedger.isNotEmpty()) {
                         savedContext = savedContext.copy(thoughtLedger = ContextPolicy.mergeThoughtLedger(savedContext.thoughtLedger,event.thoughtLedger))
                     }
                     mutable.update { value -> value.copy(messages = value.messages.map { m ->
                         if (m.id != assistant.id) m else when (event) {
                             is ChatEvent.Delta -> m.copy(text = m.text + event.text)
-                            is ChatEvent.Done -> m.copy(text = event.reply +
+                            is ChatEvent.Done -> m.copy(text = (if(BuildConfig.NATIVE_CORE_ENABLED)event.reply else AksaraIntelligenceV8.repairLegacyGuard(event.reply,event.sources)) +
                                 my.aksara.nativeapp.core.network.EvidenceIntegrity.formatSources(
                                     event.sources,event.evidenceLevel),
                                 incomplete = false, provider = ProviderIdentity.normalize(event.provider),
@@ -373,25 +585,71 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                                 evidenceLevel = event.evidenceLevel,
                                 reviewApplied = event.reviewApplied)
                         }
-                    }, lastProvider = if(event is ChatEvent.Done) event.provider else value.lastProvider,
+                    }, providers = if(event is ChatEvent.Done && event.provider in setOf("gemini","groq","workers_ai","openrouter")) value.providers.map { (id,status) -> id to if(id==event.provider) "online" else status } else value.providers,
+                        providerHealth = if(event is ChatEvent.Done && event.provider in setOf("gemini","groq","workers_ai","openrouter")) value.providerHealth?.let { snapshot -> snapshot.copy(providers=snapshot.providers.map { row -> if(row.id==event.provider) row.copy(status="online",model=event.model.ifBlank{row.model},reason="Inferens berjaya pada sesi ini") else row }) } else value.providerHealth,
+                        nativeTrace = if(event is ChatEvent.Done) value.nativeTrace?.copy(outcome="done",provider=event.provider,model=event.model,audit=event.nativeAudit,latencyMs=android.os.SystemClock.elapsedRealtime()-inferenceStarted) else value.nativeTrace,
+                        lastProvider = if(event is ChatEvent.Done) event.provider else value.lastProvider,
                         lastModel = if(event is ChatEvent.Done) event.model else value.lastModel,
                         lastResearchStatus = if(event is ChatEvent.Done) event.researchStatus else value.lastResearchStatus,
                         lastToolsUsed = if(event is ChatEvent.Done) event.toolsUsed else value.lastToolsUsed,
                         lastEvidenceLevel = if(event is ChatEvent.Done) event.evidenceLevel else value.lastEvidenceLevel,
                         lastReviewApplied = if(event is ChatEvent.Done) event.reviewApplied else value.lastReviewApplied,
                         completedRequests = if(event is ChatEvent.Done) value.completedRequests+1 else value.completedRequests,
+                        lastRequestMs = if(event is ChatEvent.Done) android.os.SystemClock.elapsedRealtime()-inferenceStarted else value.lastRequestMs,
                         responsePhase = if(event is ChatEvent.Done) "finalizing" else value.responsePhase) }
                 }
+                }
+                val finished=finishedEvent
+                if(finished!=null && episode==null && savedContext.memoryEnabled && contextReadable && effective==null && documentText.isBlank() && news==null && activeRequestId==requestId){
+                    // Review is separate from the answer: no replacement of a successful reply.
+                    val audit=AksaraReflection.audit(question,finished)
+                    var updated=AksaraReflection.record(savedContext,audit)
+                    if(BuildConfig.NATIVE_CORE_ENABLED){
+                        val experience=(state.value.archive.takeLast(100)+previous).distinctBy{it.id}.filter{it.id!=user.id&&it.id!=assistant.id}
+                        updated=NativeEvolution.cultivate(updated,question,experience,finished)
+                    }
+                    var proposed=false
+                    if(AksaraReflection.eligible(question,finished)&&AksaraContinuousLearning.canReview(updated)&&NativeResourceGovernor.allowExtraWork(getApplication<Application>())){
+                        updated=AksaraContinuousLearning.attempted(updated)
+                        mutable.update{it.copy(responsePhase="reflecting")}
+                        try {
+                            val proposal=withTimeoutOrNull(8_000L){
+                                val result=api.post(BackendRoutes.CHAT,AksaraReflection.payload(question,finished.reply))
+                                AksaraReflection.parseProposal(result.optString("reply"))
+                            }
+                            if(proposal!=null){
+                                val before=updated.adaptiveDrafts
+                                updated=AksaraReflection.record(updated,AksaraReflection.Audit(audit.summary+" · Draf model dijana",proposal))
+                                proposed=updated.adaptiveDrafts!=before
+                            }
+                        }catch(e:CancellationException){throw e}catch(_:Exception){ /* Review failure never changes the original answer. */ }
+                    }
+                    if(savedContext.memoryEnabled && activeRequestId==requestId){
+                        val old=savedContext
+                        savedContext=AksaraContinuousLearning.reviewed(updated,payload.optString("memoryNotes"),proposed,audit.draft!=null||finished.nativeAudit["Format audit"]?.let{it!="No detected issue"}==true,
+                            state.value.lastRequestMs?:0L,payload.optJSONArray("history")?.let{rows->(0 until rows.length()).sumOf{rows.optJSONObject(it)?.optString("content")?.length?:0}}?:0,finished.reviewApplied==true,
+                            if(payload.optString("memoryNotes").isBlank()&&payload.optJSONArray("history")?.length()==0&&!NativeSemanticRetrieval.isPrivate(question))finished.sources else emptyList(),finished.evidenceLevel)
+                        try{persistContext();mutable.update{it.copy(learning=AksaraContinuousLearning.snapshot(savedContext))}}catch(e:CancellationException){savedContext=old;throw e}catch(_:Exception){savedContext=old}
+                    }
+                }
+            } catch (e: TimeoutCancellationException) {
+                if(contextReadable && savedContext.memoryEnabled && effective==null && !finishedAnswer(state.value.messages,assistant.id))savedContext=AksaraContinuousLearning.failed(savedContext,"watchdog-timeout")
+                mutable.update { it.copy(nativeTrace=it.nativeTrace?.copy(outcome="timeout"),failedRequests=it.failedRequests+1,learning=AksaraContinuousLearning.snapshot(savedContext),error="Had masa respons dicapai. Teks separa dikekalkan; guna Retry jika perlu.") }
             } catch (e: CancellationException) {
-                mutable.update { it.copy(error = "Penjanaan dihentikan. Teks separa dikekalkan.") }
+                mutable.update { it.copy(nativeTrace=if(finishedAnswer(it.messages,assistant.id))it.nativeTrace else it.nativeTrace?.copy(outcome="cancelled"),error = if(finishedAnswer(it.messages,assistant.id)) null else "Penjanaan dihentikan. Teks separa dikekalkan.") }
             } catch (e: Exception) {
-                mutable.update { it.copy(failedRequests=it.failedRequests+1) }
+                if(contextReadable && savedContext.memoryEnabled && effective==null && !finishedAnswer(state.value.messages,assistant.id)){
+                    savedContext=AksaraContinuousLearning.failed(savedContext,if(e is ApiFailure)"backend" else "transport-or-storage")
+                }
+                mutable.update { it.copy(failedRequests=it.failedRequests+1,learning=AksaraContinuousLearning.snapshot(savedContext)) }
                 val retry = (e as? ApiFailure)?.retryAfter?.toIntOrNull()
+                mutable.update{it.copy(nativeTrace=it.nativeTrace?.copy(outcome="failed",http=(e as? ApiFailure)?.status))}
                 val message = (e.message ?: "Sambungan gagal. Cuba lagi.") +
                     if(retry != null && retry > 0) " Cuba semula selepas "+retry+" saat." else ""
                 mutable.update { it.copy(error = message) }
             } finally {
                 renderer?.cancel()
+                checkpoint?.cancel()
                 pending.flush() // Stop/error must never discard the last streamed token.
                 if (activeRequestId == requestId) {
                     activeRequestId = null
@@ -481,7 +739,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * Delete one chosen conversation only after a successful encrypted disk write.
      * The active chat clears only when it belongs to the deleted conversation.
-     * OFF-by-default memory and all remaining conversations are left untouched.
+     * Persistent learning and all remaining conversations are left untouched.
      */
     suspend fun deleteSession(startId: String): Boolean = withContext(Dispatchers.Main.immediate) {
         if (!state.value.loaded || state.value.busy || !storageReadable || startId.isBlank()) {
@@ -586,13 +844,15 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 contextMutex.withLock {
                     pendingMutex.withLock {
                         store.save(emptyList(),emptyList())
-                        contextStore.save(SavedConversationContext())
+                        contextStore.save(SavedConversationContext(memoryEnabled=false))
                         pendingStore.save(emptyList())
-                        savedContext=SavedConversationContext()
+                        NativeQualityFeedback(getApplication<Application>()).clear()
+                        NativeEcosystemBridge.reset()
+                        savedContext=SavedConversationContext(memoryEnabled=false)
                         activeAttachment=null
                         mutable.update { current ->
                             clearAnswerDiagnostics(current.copy(messages=emptyList(),archive=emptyList(),
-                                sessionStarts=emptyList(),memoryEnabled=false,memoryNotes="",
+                                sessionStarts=emptyList(),memoryEnabled=false,memoryNotes="",learning=LearningSnapshot(),
                                 pendingDrafts=emptyList(),resumedFromHistory=false,
                                 summaryStatus="not_requested",nextJourney=null,error=null))
                         }
@@ -607,5 +867,6 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun finishedAnswer(messages:List<Message>,id:String)=messages.any{it.id==id&&!it.incomplete&&it.text.isNotBlank()}
     fun stop() { requestJob?.cancel() }
 }

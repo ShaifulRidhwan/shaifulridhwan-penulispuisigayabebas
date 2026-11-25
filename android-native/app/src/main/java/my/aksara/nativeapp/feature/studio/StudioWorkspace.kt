@@ -5,8 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.SystemClock
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,6 +20,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
@@ -121,27 +122,60 @@ private fun StudioConfirm(title: String, onConfirm: () -> Unit, onCancel: () -> 
 }
 
 @Composable
+internal fun StudioChatImage(id:String) {
+    val context=LocalContext.current
+    val store=remember(context){StudioHistoryStore(context)}
+    val event by my.aksara.nativeapp.feature.chat.NativeRuntimeBus.state.collectAsState()
+    val stamp=event.latest["studio.history"]?.at
+    val thumb by produceState<Bitmap?>(null,id,stamp){
+        value=null
+        value=try{store.list().firstOrNull{it.id==id}?.let{store.thumbnail(it,640)}}catch(e:CancellationException){throw e}catch(_:Exception){null}
+    }
+    var full by remember(id){mutableStateOf<Bitmap?>(null)}
+    val scope=rememberCoroutineScope()
+    if(thumb!=null){
+        Image(thumb!!.asImageBitmap(),"Imej Studio dalam chat",Modifier.fillMaxWidth().heightIn(max=320.dp).padding(10.dp).clip(RoundedCornerShape(12.dp)).clickable{
+            scope.launch{full=store.list().firstOrNull{it.id==id}?.let{store.bitmap(it)}}
+        },contentScale=ContentScale.Fit)
+        AksaraText("Sentuh untuk lihat penuh",Modifier.padding(horizontal=12.dp,vertical=5.dp),size=10f,color=AksaraColors.muted)
+    }else AksaraText("Pratonton belum tersedia atau imej telah dipadam.",Modifier.padding(12.dp),size=10f,color=AksaraColors.muted)
+    full?.let{StudioViewer(it){full=null}}
+}
+
+@Composable
 private fun StudioIdeas(onPick:(String)->Unit,onClose:()->Unit) {
-    val ideas=listOf(
-        "A cinematic mountain valley at sunrise, low mist and a winding river, natural colors",
-        "A modern literary desk in soft afternoon light, open notebook and quiet atmosphere",
-        "A futuristic library with intricate architecture and subtle blue lighting",
-        "A photorealistic tropical forest after rain, dramatic cloud cover"
-    )
+    var category by remember{mutableStateOf("Semua")}
+    var round by remember{mutableIntStateOf(0)}
+    val filtered=StudioPromptIdeas.all.filter{category=="Semua"||it.category==category}
+    val start=if(filtered.isEmpty())0 else round*4%filtered.size
+    val visible=(filtered.drop(start)+filtered.take(start)).take(4)
     Dialog(onDismissRequest=onClose) {
-        AksaraGlassSurface(Modifier.fillMaxWidth(),radius=22.dp,blur=15.dp,
-            brush=DialogGradient,border=Color(218,192,149,95)) {
-            Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                AksaraText("Idea Prompt",size=15f,weight=650)
-                AksaraText("Pilih cadangan. Semua boleh diedit selepas dipilih.",size=11f,color=AksaraColors.muted)
-                ideas.forEachIndexed { index,idea ->
-                    AksaraButton((index+1).toString()+". "+idea.take(33)+"…",
-                        {onPick(idea)},Modifier.fillMaxWidth(),size=10.5f,height=47.dp)
+        AksaraGlassSurface(Modifier.fillMaxWidth(),radius=22.dp,blur=15.dp,brush=DialogGradient,border=Color(218,192,149,95)){
+            Column(Modifier.fillMaxWidth().heightIn(max=580.dp).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                AksaraText("Idea Prompt",size=17f,weight=700,family=AksaraTypography.heading)
+                AksaraText("Koleksi arahan kreatif · boleh disunting",size=10.5f,color=AksaraColors.muted)
+                StudioPromptIdeas.categories.chunked(3).forEach{group->
+                    Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){group.forEach{c->AksaraButton(c,{category=c;round=0},Modifier.weight(1f),height=32.dp,size=9f,contentColor=if(category==c)AksaraColors.gold else AksaraColors.text)}}
                 }
-                AksaraButton("Tutup",onClose,Modifier.fillMaxWidth(),height=37.dp)
+                visible.forEach{idea->
+                    AksaraGlassSurface(Modifier.fillMaxWidth().clickable{onPick(idea.prompt)},radius=12.dp,blur=4.dp){
+                        Column(Modifier.padding(10.dp)){AksaraText(idea.title,size=12f,weight=650,color=AksaraColors.gold);AksaraText(idea.prompt,size=10.5f,line=15f,color=AksaraColors.muted)}
+                    }
+                }
+                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                    AksaraButton("Idea lain",{round++},Modifier.weight(1f),height=36.dp)
+                    AksaraButton("Tutup",onClose,Modifier.weight(1f),height=36.dp)
+                }
             }
         }
     }
+}
+
+private fun cloudModelId(label:String):String?=when{
+    label=="klein"||label.contains("Klein",true)->"klein"
+    label=="schnell"||label.contains("Schnell",true)->"schnell"
+    label=="ovh"||label.contains("OVH",true)->"ovh"
+    else->null
 }
 
 @Composable
@@ -149,489 +183,182 @@ fun StudioContent() {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     val prefs=remember(context){context.getSharedPreferences("aksara-studio-v2",Context.MODE_PRIVATE)}
-    val historyStore=remember(context){StudioHistoryStore(context)}
-    val models=remember(context){LocalModelManager(context)}
-    val localRuntime=remember{LocalSDTurboEngine()}
-    val localRuntimeReady=remember(localRuntime){localRuntime.available()}
+    val store=remember(context){StudioHistoryStore(context)}
     var page by rememberSaveable{mutableStateOf(StudioPage.GENERATE.name)}
-    var engineName by rememberSaveable{mutableStateOf(StudioEngine.CLOUD.name)}
-    // Never show a saved unavailable Local selection as ready or route it to Cloud silently.
-    val engine=if(engineName==StudioEngine.LOCAL.name && !localRuntimeReady)
-        StudioEngine.CLOUD else StudioEngine.valueOf(engineName)
-    LaunchedEffect(localRuntimeReady) {
-        if(!localRuntimeReady && engineName==StudioEngine.LOCAL.name) {
-            engineName=StudioEngine.CLOUD.name
-        }
-    }
     var prompt by rememberSaveable{mutableStateOf("")}
-    var model by rememberSaveable{mutableStateOf(prefs.getString("model","klein") ?: "klein")}
-    var ratio by rememberSaveable{mutableStateOf(prefs.getString("ratio","1:1") ?: "1:1")}
-    var quality by rememberSaveable{mutableStateOf(prefs.getString("quality","balanced") ?: "balanced")}
+    var model by rememberSaveable{mutableStateOf(prefs.getString("model","klein").takeIf{it in StudioRules.cloudModels}?:"klein")}
+    var ratio by rememberSaveable{mutableStateOf(prefs.getString("ratio","1:1").takeIf{it in StudioRules.cloudRatios}?:"1:1")}
+    var quality by rememberSaveable{mutableStateOf(prefs.getString("quality","balanced").takeIf{it in StudioRules.cloudQualities}?:"balanced")}
     var style by rememberSaveable{mutableStateOf("none")}
     var seedDraft by rememberSaveable{mutableStateOf("")}
     var preview by remember{mutableStateOf<StudioPreview?>(null)}
     var records by remember{mutableStateOf<List<StudioRecord>>(emptyList())}
-    var message by remember{mutableStateOf("Tulis arahan dan pilih enjin untuk menjana imej.")}
+    var message by remember{mutableStateOf("Kanvas menunggu imaginasi kau.")}
     var job by remember{mutableStateOf<Job?>(null)}
-    var runningEngine by remember{mutableStateOf<StudioEngine?>(null)}
-    var downloadJob by remember{mutableStateOf<Job?>(null)}
-    var downloaded by remember{mutableLongStateOf(0L)}
-    var downloadState by remember{mutableStateOf("")}
-    var enhancedDraft by remember{mutableStateOf<String?>(null)}
-    var enhancementJob by remember{mutableStateOf<Job?>(null)}
+    var busy by remember{mutableStateOf(false)}
+    var enhanced by remember{mutableStateOf<String?>(null)}
+    var enhanceJob by remember{mutableStateOf<Job?>(null)}
+    var enhancing by remember{mutableStateOf(false)}
     var showIdeas by remember{mutableStateOf(false)}
-    var showTemplates by rememberSaveable{mutableStateOf(false)}
-    var requirementsVisible by remember{mutableStateOf(false)}
+    var showTemplates by remember{mutableStateOf(false)}
     var showViewer by remember{mutableStateOf(false)}
     var confirmDelete by remember{mutableStateOf<String?>(null)}
     var confirmClear by remember{mutableStateOf(false)}
-    var confirmRemoveModel by remember{mutableStateOf(false)}
-    var localVerified by remember{mutableStateOf(false)}
-    val currentRecord=remember{mutableStateOf<StudioRecord?>(null)}
-
-    LaunchedEffect(Unit) {
-        try { records=historyStore.list() }
-        catch(e:Exception) { message="Sejarah gagal dibaca: "+(e.message ?: "ralat storan") }
+    var galleryPage by remember{mutableIntStateOf(0)}
+    var search by rememberSaveable{mutableStateOf("")}
+    val bus by my.aksara.nativeapp.feature.chat.NativeRuntimeBus.state.collectAsState()
+    LaunchedEffect(bus.latest["studio.history"]?.at){
+        try{records=store.list()}catch(e:CancellationException){throw e}catch(_:Exception){message="Sejarah tidak dapat dibaca."}
     }
-    DisposableEffect(Unit){onDispose{
-        if (runningEngine == StudioEngine.LOCAL) localRuntime.cancel()
-        job?.cancel();downloadJob?.cancel();enhancementJob?.cancel()
-    }}
-
-    fun generate(variation:Boolean=false,replay:StudioPreview?=null) {
-        if(job?.isActive==true) return
-        val selectedEngine=replay?.engine ?: engine
-        val clean=try { StudioRules.prompt(replay?.prompt ?: prompt) } catch(e:Exception) { message=e.message.orEmpty();return }
-        val selectedModel=if(replay?.engine==StudioEngine.CLOUD) {
-            when {
-                replay.model.contains("Klein",ignoreCase=true)->"klein"
-                replay.model.contains("Schnell",ignoreCase=true)->"schnell"
-                replay.model.contains("OVH",ignoreCase=true)->"ovh"
-                else->{message="Model Cloud dalam sejarah tidak dikenali.";return}
-            }
-        } else model
-        val selectedRatio=if(selectedEngine==StudioEngine.LOCAL || selectedModel!="klein")"1:1" else (replay?.ratio?:ratio)
-        val selectedQuality=replay?.quality ?: quality
-        val selectedStyle=replay?.style ?: style
-        val selectedSeed=try {
-            if(variation) newStudioSeed()
-            else if(replay!=null)replay.seed
-            else if(selectedEngine==StudioEngine.LOCAL || selectedModel=="klein") StudioRules.seed(seedDraft)
-            else null
-        } catch(e:Exception){message=e.message.orEmpty();return}
-        if(selectedEngine==StudioEngine.CLOUD) {
-            try{StudioRules.cloud(selectedModel,selectedRatio,selectedQuality,selectedSeed)}
-            catch(e:Exception){message=e.message.orEmpty();return}
-        } else {
-            if(!localRuntime.available()) {message="APK ini tidak mempunyai enjin JNI SD-Turbo. Gunakan binaan Native SD-Turbo.";return}
-            if(models.modelPath()==null) { message="Model belum dipasang dan disahkan.";return }
-            val warning=models.deviceWarning()
-            if(warning!=null){message=warning;return}
-        }
-        job=scope.launch {
-            runningEngine=selectedEngine
+    DisposableEffect(Unit){onDispose{job?.cancel();enhanceJob?.cancel()}}
+    fun selectModel(id:String){model=id;if(id!="klein"){ratio="1:1";seedDraft=""};prefs.edit().putString("model",model).putString("ratio",ratio).apply()}
+    fun generate(replay:StudioPreview?=null,variation:Boolean=false){
+        if(busy)return
+        val selected=if(replay!=null)cloudModelId(replay.model)?:run{message="Rekod lama boleh dilihat, tetapi tidak boleh dijana semula dengan enjin asal. Guna prompt sebagai draf Cloud.";return}else model
+        val clean=try{StudioRules.prompt(replay?.prompt?:prompt)}catch(e:Exception){message=e.message.orEmpty();return}
+        val r=if(selected=="klein")replay?.ratio?:ratio else "1:1"
+        val q=replay?.quality?:quality
+        val st=replay?.style?:style
+        val seed=try{if(selected!="klein")null else if(variation)newStudioSeed()else if(replay!=null)replay.seed else StudioRules.seed(seedDraft)}catch(e:Exception){message=e.message.orEmpty();return}
+        try{StudioRules.cloud(selected,r,q,seed)}catch(e:Exception){message=e.message.orEmpty();return}
+        busy=true;message="Studio Cloud sedang menghasilkan imej…"
+        job=scope.launch{
             val began=SystemClock.elapsedRealtime()
-            message=if(selectedEngine==StudioEngine.CLOUD)"Menghubungi Studio Cloud…" else "SD-Turbo sedang menjana secara tempatan…"
-            try {
-                val effectiveSeed=if(selectedEngine==StudioEngine.LOCAL)selectedSeed?:newStudioSeed() else selectedSeed
-                val generated=if(selectedEngine==StudioEngine.CLOUD)
-                    StudioGateway.generate(clean,selectedModel,selectedStyle,selectedQuality,selectedRatio,effectiveSeed)
-                else {
-                    val path=models.modelPath() ?: error("Model belum dipasang.")
-                    check(models.verify()) { "Fail model rosak atau integriti SHA-256 gagal." }
-                    val bitmap=localRuntime.generate(path,clean,effectiveSeed!!)
-                    StudioGateway.Result(bitmap,"SD-Turbo",0L,bitmap.width,bitmap.height)
-                }
-                val elapsed=SystemClock.elapsedRealtime()-began
-                val result=StudioPreview(generated.bitmap,selectedEngine,generated.model,clean,
-                    elapsed,selectedRatio,selectedQuality,effectiveSeed,selectedStyle)
-                preview=result
-                page=StudioPage.GENERATE.name
-                try {
-                    currentRecord.value=historyStore.save(result.bitmap,selectedEngine.name,result.model,
-                        clean,elapsed,effectiveSeed,selectedRatio,selectedQuality,selectedStyle)
-                    records=historyStore.list()
-                    message="Imej siap dan disimpan dalam sejarah Studio."
-                } catch(e:Exception) {
-                    message="Imej siap, tetapi sejarah tidak dapat disimpan: "+(e.message?:"storan gagal")
-                }
-            } catch(_:CancellationException) { message="Permintaan dihentikan. Prompt dan hasil terdahulu dikekalkan." }
-            catch(e:Exception) { message=e.message ?: "Gagal menjana imej. Hasil terdahulu dikekalkan." }
-            finally { runningEngine=null }
-        }
-    }
-
-    val importer=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if(uri!=null) downloadJob=scope.launch {
-            downloadState="Mengimport dan mengesahkan model…"
             try{
-                models.import(uri){done,_->downloaded=done}
-                localVerified=false
-                downloadState="Model sah dipasang. Sahkan runtime sebelum menjana."
-            }catch(e:Exception){downloadState=e.message ?: "Import gagal."}
+                val result=StudioGateway.generate(clean,selected,st,q,r,seed)
+                val elapsed=SystemClock.elapsedRealtime()-began
+                preview=StudioPreview(result.bitmap,StudioEngine.CLOUD,result.model,clean,elapsed,r,q,seed,st)
+                page=StudioPage.GENERATE.name
+                try{store.save(result.bitmap,"CLOUD",result.model,clean,elapsed,seed,r,q,st);records=store.list();message="Imej siap · disimpan dalam Studio."}
+                catch(e:CancellationException){throw e}catch(_:Exception){message="Imej siap; simpanan sejarah gagal."}
+            }catch(e:CancellationException){message="Permintaan dihentikan. Draf dikekalkan.";throw e}
+            catch(e:Exception){message=e.message?:"Penjanaan gagal."}
+            finally{busy=false}
         }
     }
-    fun refreshHistory(){scope.launch{records=historyStore.list()}}
-    fun openRecord(record:StudioRecord){
-        scope.launch {
-            val bitmap=historyStore.bitmap(record)
-            if(bitmap==null){message="Imej sejarah tidak dapat dibaca.";return@launch}
-            preview=StudioPreview(bitmap,StudioEngine.valueOf(record.engine),record.model,
-                record.prompt,record.durationMs,record.ratio,record.quality,record.seed,record.style)
-            currentRecord.value=record
-            showViewer=true
+    fun open(record:StudioRecord){scope.launch{try{
+        val bitmap=store.bitmap(record)?:run{message="Imej tidak dapat dibaca.";return@launch}
+        preview=StudioPreview(bitmap,if(record.engine=="LOCAL")StudioEngine.LOCAL else StudioEngine.CLOUD,record.model,record.prompt,record.durationMs,record.ratio,record.quality,record.seed,record.style)
+        showViewer=true
+    }catch(e:CancellationException){throw e}catch(_:Exception){message="Imej tidak dapat dibaca."}}}
+    fun usePrompt(record:StudioRecord){prompt=record.prompt;selectModel(cloudModelId(record.model)?:"klein");ratio=if(model=="klein"&&record.ratio in StudioRules.cloudRatios)record.ratio else "1:1";quality=record.quality.takeIf{it in StudioRules.cloudQualities}?:"balanced";style=record.style;seedDraft=if(model=="klein")record.seed?.toString().orEmpty() else "";page=StudioPage.GENERATE.name}
+    fun copy(value:String){(context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Studio prompt",value));message="Prompt disalin."}
+    Spacer(Modifier.height(6.dp))
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+        Column(Modifier.weight(1f)){
+            AksaraText("STUDIO ANTARA  V3",size=16f,weight=700,tracking=.8f,family=AksaraTypography.heading)
+            AksaraText("Creative workspace · Cloud inference",size=10f,color=AksaraColors.muted)
         }
+        AksaraText("✦ FLUX",size=11f,weight=650,color=AksaraColors.gold)
     }
-    fun copyPrompt(value:String){
-        val cb=context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cb.setPrimaryClip(ClipData.newPlainText("Studio Antara prompt",value))
-        message="Prompt disalin."
-    }
-
-    Spacer(Modifier.height(8.dp))
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            AksaraText("STUDIO ANTARA  V2",size=13f,weight=700,tracking=.5f,
-                family=AksaraTypography.heading)
-            AksaraText(if(localRuntimeReady)"Cloud & Local · runtime tersedia"
-                else "Cloud FLUX aktif · Local belum tersedia",size=10.5f,color=AksaraColors.muted)
+    Spacer(Modifier.height(10.dp))
+    Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
+        listOf(StudioPage.GENERATE to "Kanvas",StudioPage.GALLERY to "Galeri",StudioPage.HISTORY to "Sejarah",StudioPage.SETTINGS to "Kawalan").forEach{(p,label)->
+            AksaraButton(label,{page=p.name},Modifier.weight(1f),size=10f,height=36.dp,radius=12.dp,contentColor=if(page==p.name)AksaraColors.gold else AksaraColors.muted)
         }
-        AksaraText("NATIVE",size=10f,color=AksaraColors.gold)
     }
     Spacer(Modifier.height(12.dp))
-    Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-        listOf(StudioPage.GENERATE to "Jana Imej",StudioPage.GALLERY to "Galeri",
-            StudioPage.HISTORY to "Sejarah",StudioPage.SETTINGS to "Tetapan").forEach { (id,title) ->
-            AksaraButton((if(page==id.name)"• " else "")+title,{page=id.name},
-                Modifier.weight(1f),size=9.5f,height=44.dp,radius=12.dp,
-                contentColor=if(page==id.name)AksaraColors.gold else AksaraColors.text)
-        }
-    }
-    Spacer(Modifier.height(14.dp))
-
-    if(page==StudioPage.GENERATE.name) {
-        StudioSectionHeader("Enjin Penjanaan",
-            "Cloud FLUX tersedia · Local hanya jika runtime dipasang")
-        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            AksaraButton((if(engine==StudioEngine.CLOUD)"✓ " else "")+"Cloud FLUX",
-                {engineName=StudioEngine.CLOUD.name},Modifier.weight(1f),size=11f,height=44.dp,
-                contentColor=if(engine==StudioEngine.CLOUD)AksaraColors.gold else AksaraColors.text)
-            AksaraButton(if(localRuntimeReady)"Local · SD-Turbo" else "Local · Tiada runtime",
-                {engineName=StudioEngine.LOCAL.name},Modifier.weight(1f),
-                size=if(localRuntimeReady)10f else 9.5f,height=44.dp,
-                enabled=localRuntimeReady,
-                contentColor=if(engine==StudioEngine.LOCAL)AksaraColors.gold else AksaraColors.text)
-        }
-        if(!localRuntimeReady) {
-            Spacer(Modifier.height(6.dp))
-            AksaraText("Local belum tersedia dalam APK ini. Cloud FLUX boleh digunakan.",
-                size=10.5f,line=15f,color=AksaraColors.muted)
-        }
-        Spacer(Modifier.height(12.dp))
-        if(engine==StudioEngine.LOCAL) {
-            StudioSectionHeader("SD-Turbo · Local Engine",
-                if(!localRuntime.available())"Runtime Local tidak dipakejkan dalam APK ini" else if(models.modelPath()!=null)"Model dipasang · ujian inferens diperlukan" else "SD-Turbo belum dipasang")
-            if(!localRuntime.available()) {
-                AksaraText("Enjin Local tidak tersedia dalam APK ini. Versi Cloud masih boleh digunakan; untuk Local, gunakan APK Native SD-Turbo.",size=11f,color=AksaraColors.muted)
-            } else if(models.modelPath()==null) {
-                AksaraText("Model GGUF Q4 · "+String.format(Locale.US,"%.2f",SDTurboSpec.sizeBytes/1e9)+" GB",
-                    size=11f,color=AksaraColors.muted)
-                Spacer(Modifier.height(5.dp))
-                AksaraText("Sumber: samoudi/sd-turbo-gguf · Stability AI Community License. Sila semak syarat lesen sebelum muat turun.",
-                    size=10f,color=AksaraColors.muted)
-                Spacer(Modifier.height(7.dp))
-                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                    AksaraButton("Pasang model",{
-                        if(downloadJob?.isActive!=true) downloadJob=scope.launch {
-                            downloadState="Sedang memuat turun…"
-                            try {models.download {done,_->downloaded=done};downloadState="Model disahkan dan dipasang."}
-                            catch(_:CancellationException){downloadState="Muat turun dihentikan. Fail separa boleh disambung."}
-                            catch(e:Exception){downloadState=e.message ?: "Muat turun gagal."}
-                        }
-                    },Modifier.weight(1f),size=10f,height=39.dp,enabled=downloadJob?.isActive!=true)
-                    AksaraButton("Import model",{importer.launch(arrayOf("application/octet-stream","*/*"))},
-                        Modifier.weight(1f),size=10f,height=39.dp,enabled=downloadJob?.isActive!=true)
+    when(page){
+        StudioPage.GENERATE.name->{
+            AksaraGlassSurface(Modifier.fillMaxWidth().height(230.dp),radius=22.dp,blur=5.dp,border=Color(218,192,149,95),brush=Brush.linearGradient(listOf(Color(0xff111e30),Color(0xff090d17),Color(0xff332719)))){
+                val item=preview
+                if(item!=null)Image(item.bitmap.asImageBitmap(),"Kanvas Studio",Modifier.fillMaxSize().padding(4.dp).clip(RoundedCornerShape(18.dp)).clickable{showViewer=true},contentScale=ContentScale.Fit)
+                else Column(Modifier.align(Alignment.Center),horizontalAlignment=Alignment.CenterHorizontally){
+                    AksaraText("✧",size=48f,color=AksaraColors.gold)
+                    AksaraText(if(busy)"Sedang menjana…" else "Kanvas kosong",size=16f,weight=650)
+                    AksaraText("Tempat imaginasi menjadi visual",size=10f,color=AksaraColors.muted)
                 }
+                Box(Modifier.align(Alignment.TopStart).padding(9.dp).background(Color(0xC9111824),RoundedCornerShape(8.dp)).padding(7.dp)){
+                    AksaraText((item?.model?:when(model){"klein"->"FLUX.2 Klein";"schnell"->"FLUX.1 Schnell";else->"OVH Beta"})+" · "+(item?.ratio?:ratio),size=9f,color=AksaraColors.gold)
+                }
+            }
+            if(preview!=null){
+                val item=preview!!
                 Spacer(Modifier.height(6.dp))
-                if(downloadJob?.isActive==true) AksaraButton("Henti muat turun",
-                    {downloadJob?.cancel()},Modifier.fillMaxWidth(),size=10.5f,height=37.dp)
-                if(downloaded>0) AksaraText("Diterima "+String.format(Locale.US,"%.1f",downloaded/1e6)+
-                    " / "+String.format(Locale.US,"%.1f",SDTurboSpec.sizeBytes/1e6)+" MB",
-                    size=10.5f,color=AksaraColors.muted)
-                if(downloadState.isNotEmpty())AksaraText(downloadState,size=10.5f,color=AksaraColors.muted)
-            } else {
-                AksaraText("Runtime: "+if(localRuntime.available())"JNI tersedia (belum diuji)" else "JNI tidak dipakejkan",
-                    size=10.5f,color=AksaraColors.muted)
-                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                    AksaraButton("Sahkan model",{
-                        scope.launch{message=if(models.verify()){localVerified=true;"SHA-256 model sah."}
-                        else {localVerified=false;"Fail model tidak sah."}}
-                    },Modifier.weight(1f),size=10f,height=38.dp)
-                    AksaraButton("Buang model",{confirmRemoveModel=true},Modifier.weight(1f),size=10f,height=38.dp)
-                }
-                if(localVerified)AksaraText("Integriti disahkan. Inference masih memerlukan ujian sebenar.",
-                    size=10f,color=AksaraColors.muted)
-            }
-            AksaraButton("Lihat keperluan peranti",{requirementsVisible=!requirementsVisible},
-                Modifier.fillMaxWidth(),size=10.5f,height=36.dp)
-            if(requirementsVisible) {
-                AksaraText("arm64-v8a · 512×512 · 1 langkah · CPU. "+(models.deviceWarning()?:
-                    "Semakan asas perkakasan lulus.")+" Model tidak dimasukkan dalam APK.",
-                    size=11f,color=AksaraColors.muted)
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-        StudioSectionHeader("Prompt","Terangkan imej yang kau mahu. Draf tidak terpadam apabila bertukar enjin.")
-        StudioInput(prompt,{if(it.length<=StudioRules.MAX_PROMPT)prompt=it},
-            "Apa yang kau nak lihat?",110.dp)
-        Spacer(Modifier.height(5.dp))
-        AksaraText(prompt.length.toString()+" / 1200",Modifier.fillMaxWidth(),size=10f,
-            color=AksaraColors.muted)
-        Spacer(Modifier.height(12.dp))
-        StudioSectionHeader("Template & Inspirasi","Pilihan tambahan, tidak wajib untuk menjana.")
-        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            AksaraButton(if(showTemplates)"Sembunyi Template" else "Template Imej",
-                {showTemplates=!showTemplates},Modifier.weight(1f),size=11f,height=39.dp)
-            AksaraButton("Idea Prompt",{showIdeas=true},Modifier.weight(1f),size=11f,height=39.dp)
-        }
-        if(showTemplates) {
-            Spacer(Modifier.height(12.dp))
-            StudioTemplateGallery { selected ->
-                prompt=selected.prompt
-                style=selected.style
-                if(engine==StudioEngine.CLOUD) {
-                    model="klein"
-                    ratio=selected.ratio
-                    prefs.edit().putString("model","klein").putString("ratio",selected.ratio).apply()
-                } else {
-                    ratio="1:1"
-                }
-                message="Template "+selected.title+" dipilih. Ubah prompt sebelum menjana."
-                showTemplates=false
-            }
-            Spacer(Modifier.height(10.dp))
-        }
-
-        Spacer(Modifier.height(7.dp))
-        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            AksaraButton(if(engine==StudioEngine.LOCAL)"Perkemas Offline" else "Perkemas A.I.",{
-                if(enhancementJob?.isActive!=true) enhancementJob=scope.launch {
-                    try {
-                        enhancedDraft=if(engine==StudioEngine.LOCAL) StudioRules.lightEnhance(StudioRules.prompt(prompt))
-                            else StudioGateway.enhance(prompt)
-                        message=if(engine==StudioEngine.LOCAL)"Draf diperkemas tanpa internet." else "Draf A.I. tersedia. Semak dahulu."
-                    }
-                    catch(e:Exception){message=if(engine==StudioEngine.LOCAL)(e.message ?: "Prompt tempatan tidak sah.") else "Perkemas A.I. memerlukan sambungan: "+(e.message ?: "tidak tersedia")}
-                }
-            },Modifier.weight(1f),size=10f,height=38.dp,enabled=enhancementJob?.isActive!=true)
-        }
-        if(enhancedDraft!=null) {
-            Spacer(Modifier.height(8.dp))
-            StudioSectionHeader("Semak draf","Boleh edit sebelum menggantikan prompt.")
-            StudioInput(enhancedDraft.orEmpty(),{if(it.length<=1200)enhancedDraft=it},
-                "Draf perkemas",118.dp)
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                AksaraButton("Batal",{enhancedDraft=null},Modifier.weight(1f),height=38.dp)
-                AksaraButton("Guna draf",{
-                    try{prompt=StudioRules.prompt(enhancedDraft.orEmpty());enhancedDraft=null}
-                    catch(e:Exception){message=e.message.orEmpty()}
-                },Modifier.weight(1f),height=38.dp)
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        AksaraButton(if(job?.isActive==true)"Sedang menjana…" else "Jana Imej",
-            {generate()},Modifier.fillMaxWidth(),height=47.dp,size=13f,
-            enabled=job?.isActive!=true && prompt.trim().length>=4)
-        if(job?.isActive==true) {
-            Spacer(Modifier.height(6.dp))
-            if(runningEngine==StudioEngine.CLOUD)
-                AksaraButton("Henti permintaan", {job?.cancel()},Modifier.fillMaxWidth(),height=37.dp,size=11f)
-            else AksaraButton("Henti Local", {
-                localRuntime.cancel()
-                job?.cancel()
-                message="Pembatalan SD-Turbo telah diminta kepada native runtime."
-            },Modifier.fillMaxWidth(),height=37.dp,size=11f)
-        }
-        Spacer(Modifier.height(10.dp))
-        AksaraText(message,size=11f,color=AksaraColors.muted)
-        Spacer(Modifier.height(14.dp))
-        StudioSectionHeader("Pratonton","Hasil sebenar, tiada imej contoh yang dianggap berjaya.")
-        preview?.let{ item ->
-            AksaraGlassSurface(Modifier.fillMaxWidth().height(270.dp),radius=19.dp,blur=5.dp) {
-                Image(item.bitmap.asImageBitmap(),"Imej sebenar daripada "+item.model,
-                    Modifier.fillMaxSize().padding(4.dp), contentScale=ContentScale.Fit)
-            }
-            Spacer(Modifier.height(8.dp))
-            AksaraText(item.engine.name+" · "+item.model+" · "+item.bitmap.width+"×"+
-                item.bitmap.height+" · "+String.format(Locale.US,"%.1f",item.elapsed/1000.0)+" saat"+
-                (if(item.seed!=null)" · seed "+item.seed else ""),size=10f,color=AksaraColors.muted)
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                AksaraButton("Simpan",{
-                    scope.launch {
-                        try{message="Dieksport: "+StudioGateway.save(context,item.bitmap)}
-                        catch(e:Exception){message=e.message ?: "Gagal mengeksport."}
-                    }
-                },Modifier.weight(1f),size=10f,height=37.dp)
-                AksaraButton("Lihat penuh",{showViewer=true},Modifier.weight(1f),size=10f,height=37.dp)
-                AksaraButton("Salin prompt",{copyPrompt(item.prompt)},Modifier.weight(1f),size=9.5f,height=37.dp)
-            }
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                AksaraButton("Jana semula",{generate(replay=item)},Modifier.weight(1f),height=37.dp,
-                    enabled=job?.isActive!=true)
-                AksaraButton("Variasi seed",{generate(variation=true,replay=item)},Modifier.weight(1f),height=37.dp,
-                    enabled=job?.isActive!=true && (item.engine==StudioEngine.LOCAL || item.model.contains("Klein",ignoreCase=true)))
-            }
-        } ?: AksaraGlassSurface(Modifier.fillMaxWidth().height(110.dp),radius=19.dp,blur=5.dp) {
-            AksaraText("Hasil imej akan muncul di sini.",Modifier.align(Alignment.Center),
-                size=12f,color=AksaraColors.muted)
-        }
-    } else if(page==StudioPage.GALLERY.name || page==StudioPage.HISTORY.name) {
-        val gallery=page==StudioPage.GALLERY.name
-        StudioSectionHeader(if(gallery)"Galeri Studio" else "Sejarah penjanaan",
-            "Cloud dan Local disimpan bersama. Imej eksport Android tidak terjejas.")
-        if(records.isEmpty()) AksaraText("Belum ada imej dalam sejarah Studio.",
-            size=12f,color=AksaraColors.muted)
-        if(gallery) records.chunked(2).forEach { items ->
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)){
-                items.forEach { record ->
-                    AksaraGlassSurface(Modifier.weight(1f),radius=15.dp,blur=6.dp) {
-                        Column(Modifier.fillMaxWidth().padding(8.dp)) {
-                            val thumb by produceState<Bitmap?>(null,record.id) {value=historyStore.thumbnail(record)}
-                            if(thumb!=null)Image(thumb!!.asImageBitmap(),"Galeri "+record.model,
-                                Modifier.fillMaxWidth().height(114.dp),contentScale=ContentScale.Crop)
-                            else Spacer(Modifier.fillMaxWidth().height(114.dp))
-                            Spacer(Modifier.height(5.dp))
-                            AksaraText(record.engine+" · "+record.model,size=10f,color=AksaraColors.gold)
-                            AksaraButton("Buka",{openRecord(record)},Modifier.fillMaxWidth(),height=32.dp,size=10f)
-                            Spacer(Modifier.height(4.dp))
-                            AksaraButton("Padam",{confirmDelete=record.id},Modifier.fillMaxWidth(),height=31.dp,size=10f)
-                        }
-                    }
-                }
-                if(items.size==1)Spacer(Modifier.weight(1f))
-            }
-            Spacer(Modifier.height(9.dp))
-        } else records.forEach{record ->
-            AksaraGlassSurface(Modifier.fillMaxWidth(),radius=16.dp,blur=6.dp) {
-                Column(Modifier.padding(11.dp)) {
-                    AksaraText(record.engine+" · "+record.model+" · "+
-                        java.text.SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.getDefault()).format(java.util.Date(record.createdAt)),
-                        size=10.5f,color=AksaraColors.gold)
-                    AksaraText(record.prompt.take(160),size=11f)
-                    AksaraText(record.width.toString()+"×"+record.height+" · "+
-                        record.durationMs+" ms",size=10f,color=AksaraColors.muted)
-                    Spacer(Modifier.height(5.dp))
-                    Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-                        AksaraButton("Buka",{openRecord(record)},Modifier.weight(1f),size=10f,height=33.dp)
-                        AksaraButton("Guna prompt",{
-                            prompt=record.prompt;engineName=if(record.engine==StudioEngine.LOCAL.name && !localRuntimeReady)
-                                StudioEngine.CLOUD.name else record.engine
-                            if(record.model in StudioRules.cloudModels)model=record.model
-                            seedDraft=record.seed?.toString().orEmpty();style=record.style;ratio=record.ratio;quality=record.quality;page=StudioPage.GENERATE.name
-                        },Modifier.weight(1f),size=9f,height=33.dp)
-                        AksaraButton("Padam",{confirmDelete=record.id},Modifier.weight(1f),size=10f,height=33.dp)
-                    }
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-            AksaraButton("Muat semula",{refreshHistory()},Modifier.weight(1f),height=38.dp)
-            AksaraButton("Kosongkan sejarah",{confirmClear=true},Modifier.weight(1f),height=38.dp,enabled=records.isNotEmpty())
-        }
-    } else {
-
-        StudioSectionHeader("Pilihan Penjanaan","Tetapan untuk penjanaan seterusnya. Template kekal sebagai pilihan gaya.")
-        if(engine==StudioEngine.CLOUD) {
-            StudioSectionHeader("Model Cloud","FLUX.2 Klein menyokong pelbagai nisbah dan seed.")
-            Row(horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-                listOf("klein" to "Klein","schnell" to "Schnell","ovh" to "OVH Beta").forEach { (id,label) ->
-                    AksaraButton((if(model==id)"✓ " else "")+label,{
-                        model=id
-                        if(id!="klein"){ratio="1:1";seedDraft=""}
-                        prefs.edit().putString("model",id).putString("ratio",ratio).apply()
-                    },Modifier.weight(1f),size=10.5f,height=37.dp)
+                AksaraText(item.bitmap.width.toString()+"×"+item.bitmap.height+" · "+String.format(Locale.US,"%.1f",item.elapsed/1000.0)+"s",size=10f,color=AksaraColors.muted)
+                Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                    AksaraButton("Eksport",{scope.launch{try{message="Dieksport: "+StudioGateway.save(context,item.bitmap)}catch(e:Exception){message=e.message.orEmpty()}}},Modifier.weight(1f),height=34.dp,size=10f)
+                    AksaraButton("Salin",{copy(item.prompt)},Modifier.weight(1f),height=34.dp,size=10f)
+                    AksaraButton("Variasi",{generate(item,true)},Modifier.weight(1f),height=34.dp,size=10f,enabled=!busy&&cloudModelId(item.model)=="klein")
+                    AksaraButton("Ulang",{generate(item)},Modifier.weight(1f),height=34.dp,size=10f,enabled=!busy&&cloudModelId(item.model)!=null)
                 }
             }
             Spacer(Modifier.height(11.dp))
-            StudioSectionHeader("Nisbah",if(model=="klein")"Nisbah natif FLUX.2 Klein" else "Model ini hanya menyokong 1:1")
-            Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                StudioRules.cloudRatios.sortedBy{listOf("1:1","4:5","9:16","16:9","3:2").indexOf(it)}.forEach {r ->
-                    AksaraButton((if(ratio==r)"✓ " else "")+r,{
-                        ratio=r;prefs.edit().putString("ratio",r).apply()
-                    },Modifier.weight(1f),height=35.dp,size=9.5f,enabled=model=="klein"||r=="1:1")
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            StudioSectionHeader("Kualiti","Tahap penjanaan yang disokong pelayan")
+            Row(verticalAlignment=Alignment.CenterVertically){AksaraText("Arahan kreatif",Modifier.weight(1f),size=13f,weight=650);AksaraText(prompt.length.toString()+"/1200",size=10f,color=AksaraColors.muted)}
+            Spacer(Modifier.height(4.dp))
+            StudioInput(prompt,{if(it.length<=1200)prompt=it},"Apa yang kau nak lihat?",94.dp)
+            Spacer(Modifier.height(7.dp))
             Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                listOf("fast" to "Pantas","balanced" to "Seimbang","detail" to "Terperinci").forEach{(id,label)->
-                    AksaraButton((if(quality==id)"✓ " else "")+label,{
-                        quality=id;prefs.edit().putString("quality",id).apply()
-                    },Modifier.weight(1f),height=36.dp,size=10f)
-                }
+                AksaraButton("Template Imej",{showTemplates=true},Modifier.weight(1f),size=10f,height=34.dp)
+                AksaraButton("Idea Prompt",{showIdeas=true},Modifier.weight(1f),size=10f,height=34.dp)
+                AksaraButton(if(enhancing)"Memproses" else "Perkemas",{if(!enhancing){enhancing=true;enhanceJob=scope.launch{try{enhanced=StudioGateway.enhance(prompt)}catch(e:CancellationException){throw e}catch(e:Exception){message=e.message.orEmpty()}finally{enhancing=false}}}},Modifier.weight(1f),size=10f,height=34.dp,enabled=prompt.trim().length in 4..850&&!enhancing)
             }
-        } else {
-            StudioSectionHeader("Spesifikasi Local","512×512 · 1 langkah · CFG natif 1.0")
+            if(enhanced!=null){
+                StudioSectionHeader("Draf diperkemas","Semak sebelum menggantikan arahan.")
+                StudioInput(enhanced.orEmpty(),{if(it.length<=1200)enhanced=it},"Draf perkemas",100.dp)
+                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){AksaraButton("Batal",{enhanced=null},Modifier.weight(1f));AksaraButton("Guna draf",{prompt=enhanced.orEmpty();enhanced=null},Modifier.weight(1f))}
+            }
+            Spacer(Modifier.height(8.dp))
+            AksaraButton(if(busy)"Hentikan penjanaan" else "✦  Jana Imej",{if(busy)job?.cancel()else generate()},Modifier.fillMaxWidth(),height=47.dp,size=14f,enabled=busy||prompt.trim().length>=4,contentColor=AksaraColors.gold)
+            Spacer(Modifier.height(5.dp));AksaraText(message,size=10.5f,line=15f,color=AksaraColors.muted)
         }
-        if(engine==StudioEngine.LOCAL || model=="klein" && engine==StudioEngine.CLOUD) {
-            Spacer(Modifier.height(12.dp))
-            StudioSectionHeader("Seed","Kosongkan untuk rawak, atau masukkan 0–2147483647")
-            StudioInput(seedDraft,{if(it.length<=10 && it.all(Char::isDigit))seedDraft=it},
-                "Seed automatik",46.dp)
-            Spacer(Modifier.height(6.dp))
-            AksaraButton("Rawakkan seed",{seedDraft=newStudioSeed().toString()},
-                Modifier.fillMaxWidth(),size=10f,height=34.dp)
+        StudioPage.GALLERY.name,StudioPage.HISTORY.name->{
+            val gallery=page==StudioPage.GALLERY.name
+            StudioSectionHeader(if(gallery)"Galeri Studio" else "Sejarah penjanaan",records.size.toString()+" karya · storan setempat")
+            StudioInput(search,{search=it.take(100);galleryPage=0},"Cari karya atau model",39.dp)
+            Spacer(Modifier.height(8.dp))
+            val found=records.filter{search.isBlank()||it.prompt.contains(search,true)||it.model.contains(search,true)}
+            val total=maxOf(1,(found.size+5)/6)
+            val current=galleryPage.coerceIn(0,total-1)
+            val visible=found.drop(current*6).take(6)
+            if(visible.isEmpty())AksaraText("Tiada karya sepadan.",size=12f,color=AksaraColors.muted)
+            if(gallery)visible.chunked(2).forEach{group->
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){group.forEach{record->
+                    AksaraGlassSurface(Modifier.weight(1f),radius=15.dp,blur=5.dp){
+                        Column(Modifier.padding(7.dp)){
+                            val thumb by produceState<Bitmap?>(null,record.id){value=store.thumbnail(record)}
+                            if(thumb!=null)Image(thumb!!.asImageBitmap(),"Karya "+record.model,Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp)).clickable{open(record)},contentScale=ContentScale.Crop)else Spacer(Modifier.fillMaxWidth().aspectRatio(1f))
+                            AksaraText(record.model,size=10f,weight=650,color=AksaraColors.gold)
+                            AksaraText(record.width.toString()+"×"+record.height,size=9f,color=AksaraColors.muted)
+                            Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){AksaraButton("Buka",{open(record)},Modifier.weight(1f),height=29.dp,size=9f);AksaraButton("Padam",{confirmDelete=record.id},Modifier.weight(1f),height=29.dp,size=9f)}
+                        }
+                    }
+                };if(group.size==1)Spacer(Modifier.weight(1f))}
+                Spacer(Modifier.height(8.dp))
+            }else visible.forEach{record->
+                AksaraGlassSurface(Modifier.fillMaxWidth(),radius=14.dp){Column(Modifier.padding(10.dp)){
+                    AksaraText(record.model+" · "+java.text.SimpleDateFormat("dd/MM HH:mm",Locale.getDefault()).format(java.util.Date(record.createdAt)),size=10f,color=AksaraColors.gold)
+                    AksaraText(record.prompt.take(140),size=11f,line=15f)
+                    Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){AksaraButton("Buka",{open(record)},Modifier.weight(1f),height=32.dp,size=10f);AksaraButton("Guna prompt",{usePrompt(record)},Modifier.weight(1f),height=32.dp,size=10f);AksaraButton("Padam",{confirmDelete=record.id},Modifier.weight(1f),height=32.dp,size=10f)}
+                }};Spacer(Modifier.height(7.dp))
+            }
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){AksaraButton("‹",{galleryPage=current-1},Modifier.weight(1f),height=33.dp,enabled=current>0);AksaraText((current+1).toString()+"/"+total,size=11f);AksaraButton("›",{galleryPage=current+1},Modifier.weight(1f),height=33.dp,enabled=current+1<total)}
         }
-        Spacer(Modifier.height(18.dp))
-        StudioSectionHeader("Status Studio","Maklumat sistem dan storan.")
-
-        AksaraText("Cloud: "+model+" · "+quality+" · "+ratio,size=11f,color=AksaraColors.muted)
-        Spacer(Modifier.height(6.dp))
-        AksaraText("Model Local: "+if(models.modelPath()!=null)"Pakej sah dipasang" else "Belum dipasang",
-            size=11f,color=AksaraColors.muted)
-        AksaraText("Peranti: "+android.os.Build.SUPPORTED_ABIS.joinToString()+". "+(models.deviceWarning()?:"Semakan asas RAM lulus."),
-            size=10.5f,color=AksaraColors.muted)
-        AksaraText("Storan tersedia: "+String.format(Locale.US,"%.2f",models.availableBytes()/1e9)+" GB",
-            size=10.5f,color=AksaraColors.muted)
-        AksaraText("Backend Cloud: Netlify Production. Local: tanpa remote inference.",
-            size=10.5f,color=AksaraColors.muted)
-        Spacer(Modifier.height(12.dp))
-        AksaraButton(if(localRuntimeReady)"Semak status Model Local" else "Local SD-Turbo · belum tersedia",
-            {engineName=StudioEngine.LOCAL.name;
-             page=StudioPage.GENERATE.name;requirementsVisible=true},
-            Modifier.fillMaxWidth(),height=42.dp,enabled=localRuntimeReady)
-        Spacer(Modifier.height(8.dp))
-        AksaraButton("Kosongkan sejarah Studio",{confirmClear=true},Modifier.fillMaxWidth(),height=40.dp,
-            enabled=records.isNotEmpty())
-        Spacer(Modifier.height(8.dp))
-        AksaraText("SD-Turbo eksperimen. Lesen, keserasian, termal dan inferens offline perlu disahkan pada peranti sebenar sebelum dilabel siap.",
-            size=10.5f,color=AksaraColors.muted)
+        else->{
+            StudioSectionHeader("Kawalan kreatif","Model, komposisi dan kualiti penjanaan.")
+            listOf(Triple("klein","FLUX.2 Klein","Nisbah fleksibel · seed"),Triple("schnell","FLUX.1 Schnell","Pantas · 1:1"),Triple("ovh","OVH Beta","Eksperimen · 1:1")).forEach{(id,label,note)->
+                AksaraGlassSurface(Modifier.fillMaxWidth().clickable{selectModel(id)},radius=13.dp,border=if(model==id)AksaraColors.gold else AksaraColors.border){Row(Modifier.padding(10.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){AksaraText(label,size=13f,weight=650);AksaraText(note,size=10f,color=AksaraColors.muted)};if(model==id)AksaraText("✓",color=AksaraColors.gold)}};Spacer(Modifier.height(6.dp))
+            }
+            StudioSectionHeader("Nisbah","Bingkai untuk hasil akhir")
+            Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf("1:1","4:5","9:16","16:9","3:2").forEach{r->AksaraButton(r,{ratio=r;prefs.edit().putString("ratio",r).apply()},Modifier.weight(1f),height=35.dp,size=9f,enabled=model=="klein"||r=="1:1",contentColor=if(r==ratio)AksaraColors.gold else AksaraColors.text)}}
+            Spacer(Modifier.height(10.dp))
+            StudioSectionHeader("Kualiti","Pilih tahap penjanaan")
+            Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){listOf("fast" to "Pantas","balanced" to "Seimbang","detail" to "Detail").forEach{(id,label)->AksaraButton(label,{quality=id;prefs.edit().putString("quality",id).apply()},Modifier.weight(1f),height=35.dp,size=10f,contentColor=if(quality==id)AksaraColors.gold else AksaraColors.text)}}
+            if(model=="klein"){Spacer(Modifier.height(10.dp));StudioSectionHeader("Seed","Kosong untuk rawak");StudioInput(seedDraft,{if(it.length<=10&&it.all(Char::isDigit))seedDraft=it},"Seed automatik",40.dp);AksaraButton("Rawakkan seed",{seedDraft=newStudioSeed().toString()},Modifier.fillMaxWidth(),height=33.dp)}
+            Spacer(Modifier.height(10.dp))
+            AksaraText("Backend Cloud: Netlify · "+records.size+" rekod. Imej eksport tidak terjejas apabila sejarah dipadam.",size=10f,color=AksaraColors.muted)
+            AksaraButton("Kosongkan sejarah",{confirmClear=true},Modifier.fillMaxWidth(),height=38.dp,enabled=records.isNotEmpty())
+        }
     }
-
-    if(showIdeas) StudioIdeas({idea->
-        prompt=idea
-        showIdeas=false
-        page=StudioPage.GENERATE.name
-        message="Idea prompt dipilih. Edit sebelum menjana."
-    },{showIdeas=false})
-    if(confirmDelete!=null)StudioConfirm("Padam imej ini daripada sejarah Studio?",{
-        val id=confirmDelete!!
-        confirmDelete=null
-        scope.launch{historyStore.delete(id);records=historyStore.list();message="Rekod dipadam."}
-    },{confirmDelete=null})
-    if(confirmClear)StudioConfirm("Kosongkan sejarah Studio? Imej yang dieksport kekal.",{
-        confirmClear=false
-        scope.launch{historyStore.clear();records=emptyList();message="Sejarah dikosongkan."}
-    },{confirmClear=false})
-    if(confirmRemoveModel)StudioConfirm("Buang hanya model SD-Turbo dalam storan aplikasi?",{
-        confirmRemoveModel=false
-        scope.launch{models.remove();localVerified=false;message="Model tempatan dibuang. Sejarah dikekalkan."}
-    },{confirmRemoveModel=false})
+    if(showTemplates)Dialog(onDismissRequest={showTemplates=false}){
+        AksaraGlassSurface(Modifier.fillMaxWidth(),radius=20.dp,brush=DialogGradient){Column(Modifier.heightIn(max=580.dp).verticalScroll(rememberScrollState()).padding(12.dp)){
+            StudioTemplateGallery{t->prompt=t.prompt;style=t.style;selectModel("klein");ratio=t.ratio;prefs.edit().putString("ratio",ratio).apply();showTemplates=false;page=StudioPage.GENERATE.name}
+            AksaraButton("Tutup",{showTemplates=false},Modifier.fillMaxWidth(),height=36.dp)
+        }}
+    }
+    if(showIdeas)StudioIdeas({prompt=it;showIdeas=false;page=StudioPage.GENERATE.name},{showIdeas=false})
+    if(confirmDelete!=null)StudioConfirm("Padam karya ini daripada Studio?",{val id=confirmDelete!!;confirmDelete=null;scope.launch{store.delete(id);records=store.list()}},{confirmDelete=null})
+    if(confirmClear)StudioConfirm("Kosongkan sejarah Studio? Imej eksport kekal.",{confirmClear=false;scope.launch{store.clear();records=emptyList();galleryPage=0}},{confirmClear=false})
     if(showViewer)preview?.let{StudioViewer(it.bitmap){showViewer=false}}
-    Spacer(Modifier.height(14.dp))
+    Spacer(Modifier.height(12.dp))
 }

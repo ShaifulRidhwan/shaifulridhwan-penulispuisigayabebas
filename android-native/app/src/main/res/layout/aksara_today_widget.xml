@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="14dp" android:background="#17191E">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="AKSARA TODAY" android:textSize="12sp" android:textStyle="bold" android:textColor="#E5C388"/>
+    <TextClock android:layout_width="match_parent" android:layout_height="wrap_content" android:format12Hour="HH:mm" android:format24Hour="HH:mm" android:timeZone="Asia/Kuala_Lumpur" android:textSize="30sp" android:textColor="#FFFFFF"/>
+    <TextView android:id="@+id/widget_weather" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#D2DCEB" android:textSize="12sp"/>
+    <TextView android:id="@+id/widget_prayer" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#D2DCEB" android:textSize="12sp"/>
+</LinearLayout>

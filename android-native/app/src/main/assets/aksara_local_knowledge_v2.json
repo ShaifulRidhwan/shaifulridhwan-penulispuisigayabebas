@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-11-12",
+  "updated": "2026-11-24",
   "policy": {
     "scope": "bundled-offline-curated",
     "memory_default": false,
@@ -165,6 +165,70 @@
         "Aksara Local boleh menjawab topik dalam pengetahuan yang dibekalkan tanpa API awan.",
         "Ia tidak mempunyai akses automatik kepada web, status provider, harga atau cuaca semasa.",
         "Untuk soalan di luar corpus, sistem perlu menolak padanan yang tidak yakin daripada mereka jawapan."
+      ]
+    },
+    {
+      "id": "linux",
+      "title": "Aksara Linux",
+      "aliases": [
+        "alpine rootless",
+        "terminal linux",
+        "linux workstation"
+      ],
+      "facts": [
+        "Aksara Linux ialah persekitaran terminal Alpine ARM64 melalui PRoot, tanpa root Android. Ia menjalankan shell, compiler, bahasa pengaturcaraan dan utiliti Linux dalam APK Full Alpine.",
+        "Explorer mengurus fail workspace yang sama; Linux pula menjalankan arahan dan program. Ketersediaan runtime perlu disahkan pada peranti."
+      ]
+    },
+    {
+      "id": "explorer",
+      "title": "Aksara Explorer",
+      "aliases": [
+        "pengurus fail",
+        "file manager",
+        "explorer linux"
+      ],
+      "facts": [
+        "Aksara Explorer ialah pengurus fail native untuk workspace Aksara Linux. Ia menyediakan navigasi, carian, preview, copy, move, rename, delete, import/export melalui SAF, ZIP dan checksum.",
+        "Ia bukan terminal atau runtime Linux; operasi fail terhad kepada workspace dan dokumen yang dipilih pengguna."
+      ]
+    },
+    {
+      "id": "monitor",
+      "title": "Aksara System Monitor",
+      "aliases": [
+        "system monitor",
+        "pemantau sistem",
+        "monitor ram"
+      ],
+      "facts": [
+        "System Monitor melaporkan metrik OS, proses aplikasi, statistik sesi PTY yang didaftarkan dan masa round-trip backend yang diukur.",
+        "Ia bukan pemantau semua proses telefon atau pengukur CPU seluruh telefon."
+      ]
+    },
+    {
+      "id": "research",
+      "title": "Aksara Deep Research",
+      "aliases": [
+        "deep research",
+        "kajian mendalam",
+        "penyelidikan aksara"
+      ],
+      "facts": [
+        "Kod Deep Research menyusun kajian berbilang sudut melalui backend, dengan sintesis, metadata sumber, stop, retry dan eksport Markdown.",
+        "Sumber dan tahap bukti bergantung pada alat backend sebenar. Pautan dan domain berlainan bukan jaminan kebenaran."
+      ]
+    },
+    {
+      "id": "media",
+      "title": "Aksara Media Engine",
+      "aliases": [
+        "media engine",
+        "ffmpeg media"
+      ],
+      "facts": [
+        "Media Engine menggunakan FFmpeg dalam Alpine untuk ekstrak WAV dan klip MP4 daripada media dipilih pengguna, tanpa upload.",
+        "Codec, had input dan ketersediaan FFmpeg menentukan kejayaan operasi."
       ]
     }
   ]

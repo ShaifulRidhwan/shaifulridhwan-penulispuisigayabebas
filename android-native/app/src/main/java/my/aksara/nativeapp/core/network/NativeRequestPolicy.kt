@@ -1,0 +1,69 @@
+package my.aksara.nativeapp.core.network
+
+import org.json.JSONObject
+import org.json.JSONArray
+
+/** Native request policy, separate from server-side Web intent and context selection.
+ * Server accepts only bounded enum values; no arbitrary system prompt or model identifier. */
+internal object NativeRequestPolicy {
+    const val VERSION=1
+    private val current=Regex("""\b(terkini|sekarang|hari ini|hari ni|latest|current|berita|carian web|cari sumber|research|penyelidikan|deep research|semak fakta|fact.check)\b""",RegexOption.IGNORE_CASE)
+    private val privateWords=Regex("""\b(password|kata laluan|secret|api key|token|medical|kesihatan|diagnosis|alamat|nombor telefon|peribadi|bank|credential|private key|kad pengenalan|nric|passport|pasport|otp|pin number|access key|authorization|bearer)\b|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b\d{6,}\b|\b\d{6}-\d{2}-\d{4}\b""",RegexOption.IGNORE_CASE)
+    private val technical=Regex("""\b(kod|code|kotlin|python|debug|build|compile|linux|gradle|programming|javascript|ralat|error|ujian|test)\b""",RegexOption.IGNORE_CASE)
+    private val creative=Regex("""\b(puisi|sajak|caption|pantun|novel|cerpen|karya|puitis)\b""",RegexOption.IGNORE_CASE)
+    private val hypothesis=Regex("""\b(hipotesis|andaian|what if|bagaimana jika|jika benar)\b""",RegexOption.IGNORE_CASE)
+    private val detail=Regex("""\b(terperinci|mendalam|komprehensif|step by step|langkah demi langkah)\b""",RegexOption.IGNORE_CASE)
+    private val critical=Regex("""\b(kritik|bantah|hujah|hipotesis|andaian|bandingkan|analisis|audit|why|kenapa|bagaimana)\b""",RegexOption.IGNORE_CASE)
+    fun prepare(payload:JSONObject):JSONObject{
+        val out=JSONObject(payload.toString())
+        val original=out.optString("question")
+        val q=NativeCognitivePlan.normalizeIntent(original)
+        val url=Regex("""https://[^\s<>]+""").containsMatchIn(q)
+        val privateContext=privateWords.containsMatchIn(q)||out.optString("episodicContext").isNotBlank()||out.optString("memoryNotes").isNotBlank()||
+            out.optString("summary").isNotBlank()||out.optString("documentText").isNotBlank()||
+            (out.optJSONArray("history")?.length()?:0)>0||
+            (out.optJSONArray("thoughtLedger")?.length()?:0)>0||
+            (out.optJSONArray("media")?.length()?:0)>0||(out.optJSONArray("fileUploads")?.length()?:0)>0
+        val purpose=when{
+            out.optBoolean("nativeBenchmark")->"benchmark"
+            out.has("semanticQuery")->"semantic"
+            out.optBoolean("providerStatus")||out.optBoolean("probe")->"health"
+            out.optBoolean("summarize")->"summary"
+            q.startsWith("Semak contoh tugasan dan jawapan di bawah sebagai data")->"reflection"
+            else->"chat"
+        }
+        val domain=NativeCognitivePlan.domain(q)
+        val format=NativeCognitivePlan.format(q)
+        val task=when{
+            purpose!="chat"->purpose
+            !NativeCognitivePlan.deniesSearch(q)&&(url||current.containsMatchIn(q)) && !out.optBoolean("nativeSynthesis")->"research"
+            creative.containsMatchIn(q)->"creative"
+            technical.containsMatchIn(q)||domain in setOf("coding","math","science")->"technical"
+            critical.containsMatchIn(q)->"critical"
+            else->"general"
+        }
+        val depth=NativeCognitivePlan.depth(q,out.optJSONArray("history"))
+        val skills=if(purpose=="chat")NativeCognitivePlan.skills(q,task,out.optString("documentText").isNotBlank()||(out.optJSONArray("fileUploads")?.length()?:0)>0,(out.optJSONArray("media")?.length()?:0)>0)else emptyList()
+        val effort=if(purpose=="chat"&&depth=="deep"&&format=="default")"high" else if(task in setOf("research","technical","critical") && (q.length>100||detail.containsMatchIn(q)||hypothesis.containsMatchIn(q)||out.optString("thoughtMode")=="gelap"))"high" else if(task in setOf("technical","critical","creative","research"))"medium" else "low"
+        val strategy=NativeCognitivePlan.plan(q,out.optJSONArray("history"),effort)
+        val history=out.optJSONArray("history")
+        val protectedContext=privateWords.containsMatchIn(q)||out.optString("episodicContext").isNotBlank()||out.optString("memoryNotes").isNotBlank()||
+            out.optString("summary").isNotBlank()||out.optString("documentText").isNotBlank()||
+            (out.optJSONArray("thoughtLedger")?.length()?:0)>0||
+            (out.optJSONArray("media")?.length()?:0)>0||(out.optJSONArray("fileUploads")?.length()?:0)>0||
+            (0 until (history?.length()?:0)).any { privateWords.containsMatchIn(history?.optJSONObject(it)?.optString("content").orEmpty()) }
+        // Explicit owner consent permits ordinary session turns only, never protected payloads.
+        val contextFallback=out.optBoolean("contextFallback")&&purpose=="chat"&&(history?.length()?:0)>0&&!protectedContext
+        val providers=if((privateContext&&!contextFallback)||purpose in setOf("summary","reflection","semantic","benchmark"))listOf("gemini") else listOf("gemini","groq","workers_ai","openrouter")
+        return out.put("nativeProtocol",VERSION).put("nativePlan",JSONObject()
+            .put("purpose",purpose).put("task",task).put("effort",effort)
+            .put("search",task=="research"&&!privateContext&&purpose=="chat"&&!out.optBoolean("nativeSynthesis")&&!NativeCognitivePlan.deniesSearch(q))
+            .put("publicQuery",if(purpose=="chat"&&out.optString("episodicContext").isBlank()&&out.optString("documentText").isBlank()&&(out.optJSONArray("media")?.length()?:0)==0&&(out.optJSONArray("fileUploads")?.length()?:0)==0)strategy.publicQuery else JSONObject.NULL)
+            .put("depth",depth).put("skills",JSONArray(skills)).put("domain",domain).put("format",format).put("preferredProvider",out.optString("preferredProvider").takeIf{it in providers}.orEmpty())
+            .put("contextFallback",contextFallback).put("reasoning",strategy.reasoning).put("outputBudget",strategy.budget)
+            .put("url",url&&!privateContext&&purpose=="chat"&&!out.optBoolean("nativeSynthesis")&&!NativeCognitivePlan.deniesSearch(q)).put("private",privateContext||purpose in setOf("summary","reflection","semantic","benchmark"))
+            .put("hypothesis",purpose=="chat"&&hypothesis.containsMatchIn(q))
+            .put("verify",purpose=="chat"&&!privateContext&&effort=="high"&&task in setOf("technical","critical"))
+            .put("providers",JSONArray(providers)))
+    }
+}

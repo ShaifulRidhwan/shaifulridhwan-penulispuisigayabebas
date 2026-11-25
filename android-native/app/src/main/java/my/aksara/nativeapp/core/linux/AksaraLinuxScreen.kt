@@ -65,6 +65,7 @@ fun AksaraLinuxScreen(
         if (uri != null) vm.connectAdvancedFolder(uri)
     }
     val current = vm.slots.getOrNull(vm.selected)
+    val diagnosticProposal by my.aksara.nativeapp.feature.chat.NativeEcosystemBridge.pending.collectAsState()
     var deck by rememberSaveable { mutableStateOf("keys") }
     var commandCategory by rememberSaveable { mutableStateOf("FILES") }
     BackHandler { onBack() }
@@ -151,6 +152,22 @@ fun AksaraLinuxScreen(
                     }
                 }
 
+                diagnosticProposal?.let{proposal->
+                    AksaraGlassSurface(Modifier.fillMaxWidth(),radius=12.dp){
+                        Column(Modifier.padding(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                            AksaraText("Native diagnostic · "+proposal.command,size=11f,color=AksaraColors.gold)
+                            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                                AksaraButton("Salin arahan",{
+                                    val command=my.aksara.nativeapp.feature.chat.NativeEcosystemBridge.take(proposal.id)
+                                    if(command!=null)context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("Aksara diagnostic",command))
+                                    else Toast.makeText(context,"Cadangan tamat tempoh.",Toast.LENGTH_SHORT).show()
+                                },Modifier.weight(1f),height=32.dp)
+                                AksaraButton("Batal",{my.aksara.nativeapp.feature.chat.NativeEcosystemBridge.clear()},Modifier.weight(1f),height=32.dp)
+                            }
+                            AksaraText("Tidak menjalankan arahan; tampal dan Enter sendiri pada shell yang sesuai.",size=9f,color=AksaraColors.muted)
+                        }
+                    }
+                }
                 // Three equal-width facts stay readable without horizontal status scrolling.
                 AksaraGlassSurface(Modifier.fillMaxWidth(), radius = 15.dp, blur = 7.dp) {
                     Row(Modifier.fillMaxWidth().padding(6.dp),

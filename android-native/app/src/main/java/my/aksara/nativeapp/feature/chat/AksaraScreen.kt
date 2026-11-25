@@ -41,6 +41,7 @@ import dev.chrisbanes.haze.*
 import io.noties.markwon.Markwon
 import io.noties.markwon.ext.tables.TablePlugin
 import my.aksara.nativeapp.R
+import my.aksara.nativeapp.NativeLaunch
 import my.aksara.nativeapp.feature.today.TodayScreen
 import my.aksara.nativeapp.core.linux.AksaraLinuxScreen
 import my.aksara.nativeapp.core.design.*
@@ -74,11 +75,11 @@ internal fun imeViewportFollowDelta(
 // A passive popup must not ride the keyboard's dismissal animation.
 // Editable overlays still use imePadding so search/prompt fields remain visible.
 internal fun overlayNeedsImeSpace(kind:String):Boolean = kind in setOf(
-    "search-hub","settings","studio","library","novel","knowledge","security","code","terminal"
+    "search-hub","settings","studio","library","novel","knowledge","security","code","terminal","explorer","research","media"
 )
 
 const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam bentuk, LUAS dalam pemikiran."
-@Composable fun AksaraApp(vm: ChatViewModel = viewModel()) {
+@Composable internal fun AksaraApp(vm: ChatViewModel = viewModel(), nativeRequest:NativeLaunch?=null, onNativeConsumed:(String)->Unit={}) {
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var attachments by remember { mutableStateOf<List<Attachment>>(emptyList()) }
@@ -183,6 +184,23 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
         }
     }
     val pagerState = rememberPagerState(initialPage=1,pageCount={3})
+    var chatLaunch by remember { mutableStateOf<NativeLaunch?>(null) }
+    LaunchedEffect(nativeRequest?.id) {
+        val request=nativeRequest?:return@LaunchedEffect
+        when(request.target){
+            "today"->{pagerState.scrollToPage(0);onNativeConsumed(request.id)}
+            "linux"->{pagerState.scrollToPage(2);onNativeConsumed(request.id)}
+            else -> {
+                pagerState.scrollToPage(1)
+                if(request.uris.isNotEmpty()){
+                    if(!attachmentLoading && pendingRemoteSelection.isEmpty() && attachments.size+request.uris.size<=4) pendingRemoteSelection=request.uris
+                    else attachmentError="Lampiran kongsi tidak dimuatkan; selesaikan pilihan semasa dahulu."
+                }
+                chatLaunch=request.copy(uris=emptyList())
+                onNativeConsumed(request.id)
+            }
+        }
+    }
     var overlayVisible by remember { mutableStateOf(false) }
     var todayDialogVisible by remember { mutableStateOf(false) }
     var linuxDialogVisible by remember { mutableStateOf(false) }
@@ -239,7 +257,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
             attachmentError = vm.state.value.error ?: "Mesej belum dihantar. Cuba lagi selepas sambungan sedia."
         }
         accepted
-    }, onJourney=vm::journey, onStop = vm::stop, onRefresh = { vm.refreshProviders() }, onMode = vm::setMode,
+    }, onJourney=vm::journey, onStop = vm::stop, onRefresh = { vm.refreshProviders(probe=true) }, onMode = vm::setMode,
         onExportSessions = {
             exportSelectedSessionId = null
             exportPicker.launch("aksara-sesi.json")
@@ -267,7 +285,10 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
         onCancelUpload = { uploadJob?.cancel() },
         onPickAttachment = { category -> picker.launch(AttachmentSendPolicy.mimeTypes(category)) },
         onDismissError = { attachmentError = null; vm.dismissError() },
-        onOverlayVisibilityChange = { overlayVisible=it })
+        onOverlayVisibilityChange = { overlayVisible=it },
+        onOpenLinux={scope.launch{pagerState.animateScrollToPage(2)}},
+        externalRequest=chatLaunch?.takeIf{pagerState.currentPage==1},
+        onExternalConsumed={ id->if(chatLaunch?.id==id)chatLaunch=null })
       }
     }
 
@@ -279,7 +300,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
             CompositionLocalProvider(LocalBackdrop provides localBackdrop) {
                 AksaraGlassSurface(Modifier.fillMaxWidth(),radius=22.dp,blur=18.dp) {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                        AksaraText("Muat naik fail besar",size=17f,weight=650)
+                        AksaraText("Semak lampiran",size=17f,weight=650)
                         Spacer(Modifier.height(8.dp))
                         AksaraText("Fail yang dipilih mungkin dihantar ke Gemini Files untuk dianalisis. Ia tidak akan dimuat naik sehingga kau benarkan. Jangan pilih dokumen sensitif tanpa keperluan.",
                             size=12f,line=19f,color=AksaraColors.muted)
@@ -300,7 +321,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
     }
 }
 
-@Composable fun AksaraScreen(state: ChatState, onSend: (String)->Boolean = {true}, onStop: ()->Unit = {}, onRefresh: ()->Unit = {},
+@Composable internal fun AksaraScreen(state: ChatState, onSend: (String)->Boolean = {true}, onStop: ()->Unit = {}, onRefresh: ()->Unit = {},
     onJourney: (String)->Unit = { onSend(it); Unit }, onMode: (String)->Unit = {}, onRestore: ()->Unit = {}, onRestoreSession: (String)->Unit = {}, onClear: ()->Unit = {}, attachmentName: String? = null,
     onPickAttachment: (String)->Unit = {}, onDismissError: ()->Unit = {}, onMemory: (Boolean,String)->Unit = {_,_->}, onClearAttachment: ()->Unit = {}, initialOverlay: String? = null,
     attachmentLoading: Boolean = false,
@@ -313,7 +334,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
     onRemoveDraft: suspend(String)->Boolean = { false },
     onEraseLocal: suspend()->Boolean = { false },
     fixedTimestamp: Long? = null, onVoiceTurns:(List<my.aksara.engine.voice.VoiceContextTurn>)->Unit = {},
-    onOverlayVisibilityChange:(Boolean)->Unit = {}) {
+    onOverlayVisibilityChange:(Boolean)->Unit = {}, externalRequest:NativeLaunch?=null, onExternalConsumed:(String)->Unit={},onOpenLinux:()->Unit={}) {
     val backdrop = remember { HazeState() }; val scene = remember { HazeState() }
     var overlay by rememberSaveable { mutableStateOf(initialOverlay) }
     LaunchedEffect(overlay) { onOverlayVisibilityChange(overlay!=null) }
@@ -410,12 +431,26 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
     val keyboard = LocalSoftwareKeyboardController.current
     fun open(value: String) {
         focus.clearFocus(); keyboard?.hide()
+        if(value=="linux-page"){overlay=null;onOpenLinux();return}
         if(value=="voice") voiceIndicator=VoiceLinkState.CONNECTING
         overlay = value
     }
+    LaunchedEffect(externalRequest?.id) {
+        val request=externalRequest?:return@LaunchedEffect
+        if(request.text.isNotBlank()){
+            draft=(listOf(draft,request.text).filter{it.isNotBlank()}.joinToString("\n\n")).take(20000)
+            editingId=null
+        }
+        when(request.target){
+            "voice"->open("voice-permission")
+            "settings"->open("settings")
+            else->overlay=null
+        }
+        onExternalConsumed(request.id)
+    }
     BackHandler(overlay != null) {
         if(overlay=="voice") voiceIndicator=VoiceLinkState.IDLE
-        overlay = null
+        overlay = if(overlay in setOf("explorer","monitor","research","media","game-hub"))"portal" else null
     }
     CompositionLocalProvider(LocalBackdrop provides backdrop) {
         // Keep the cinematic wallpaper and backdrop at a stable viewport size.
@@ -446,7 +481,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
                                 .semantics {contentDescription="Carian, sesi dan memori"},
                                 icon="search",height=44.dp,radius=13.dp,iconSize=19.dp,contentColor=AksaraColors.gold)
                             AksaraButton("",{open("portal")},Modifier.width(44.dp)
-                                .semantics {contentDescription="Explore"},
+                                .semantics {contentDescription="Aksara Hub"},
                                 icon="grid",height=44.dp,radius=13.dp,iconSize=19.dp,contentColor=AksaraColors.gold)
                             AksaraButton("",{open("settings")},Modifier.width(44.dp)
                                 .semantics {contentDescription="Settings"},
@@ -705,7 +740,11 @@ private val ChatTimestampFormatter = DateTimeFormatter.ofPattern("d MMM HH:mm",j
                     val pad=Modifier.padding(horizontal=if(ai)13.dp else 12.dp,vertical=if(initial)12.dp else if(ai)11.dp else 10.dp)
                     if(message.text.isEmpty()) AksaraText("•••",pad,size=15f,line=23f,color=AksaraColors.gold)
                     else if(message.id.startsWith("welcome")||message.text.none {it in "*#`|["}) AksaraText(message.text,pad,size=15f,line=23.85f,tracking=-.12f)
-                    else NativeMarkdown(message.text,pad)
+                    else Column(Modifier.fillMaxWidth()) {
+                        NativeMarkdown(message.text,pad)
+                        if(ai && message.provider=="aksara_local" && message.toolsUsed.contains("studio.generate") && message.studioImageId!=null)
+                            my.aksara.nativeapp.feature.studio.StudioChatImage(message.studioImageId)
+                    }
                 }
                 if(message.text.isNotEmpty()) {
                     Spacer(Modifier.height(if(initial)6.dp else 8.dp))

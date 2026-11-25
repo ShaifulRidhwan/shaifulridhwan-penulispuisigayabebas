@@ -12,10 +12,11 @@ data class ProviderHealthDetail(
     val http: Int?, val latencyMs: Long?, val reason: String,
     val slots: List<ProviderSlotHealth>
 )
+data class ObservedProviderRuntime(val id:String,val successes:Int,val failures:Int,val averageMs:Long?,val cooldownSeconds:Long?)
 data class ProviderHealthSnapshot(
     val checkedAt: Long?, val providers: List<ProviderHealthDetail>,
     val catalogModels: List<String>, val catalogTotal: Int,
-    val catalogStatus: String
+    val catalogStatus: String, val runtime:List<ObservedProviderRuntime> = emptyList()
 ) {
     val connectedCount get() = providers.count { it.status == "online" }
     val readyCount get() = providers.count { it.status == "ready" }
@@ -59,9 +60,18 @@ internal object ProviderHealthParser {
             val model=raw?.optJSONObject(i)?:return@modelLoop null
             model.string("name").ifBlank { model.string("id") }.takeIf { it.isNotBlank() }
         }
+        val runtime=response.optJSONArray("runtime")
+        val checked=response.number("checkedAt",4_102_444_800_000)
+        val observed=(0 until minOf(runtime?.length()?:0,8)).mapNotNull { i ->
+            val row=runtime?.optJSONObject(i)?:return@mapNotNull null
+            val id=row.string("id",35)
+            if(id !in names||row.optLong("at",0)<=0)return@mapNotNull null
+            val until=row.number("until",4_102_444_800_000)
+            ObservedProviderRuntime(id,row.optInt("ok").coerceAtLeast(0),row.optInt("fail").coerceAtLeast(0),row.number("ms",180000)?.takeIf{it>0},if(checked!=null&&until!=null)((until-checked).coerceAtLeast(0)+999)/1000 else null)
+        }.distinctBy{it.id}
         return ProviderHealthSnapshot(
             response.number("checkedAt",4_102_444_800_000),rows,models,
             (catalogue?.optInt("total",models.size)?:models.size).coerceAtLeast(models.size),
-            catalogue.string("status",35))
+            catalogue.string("status",35),observed)
     }
 }

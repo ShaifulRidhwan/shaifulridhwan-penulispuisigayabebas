@@ -8,6 +8,17 @@ const FEEDS=Object.freeze([
  {publisher:"MIT News",url:"https://news.mit.edu/rss/topic/artificial-intelligence2",hosts:["news.mit.edu"]},
  {publisher:"BBC Technology",url:"https://feeds.bbci.co.uk/news/technology/rss.xml",hosts:["bbc.com","www.bbc.com","bbc.co.uk","www.bbc.co.uk"]}
 ]);
+const TECH_FEEDS=Object.freeze([
+ {publisher:"TechCrunch",url:"https://techcrunch.com/feed/",hosts:["techcrunch.com","www.techcrunch.com"]},
+ {publisher:"Ars Technica",url:"https://arstechnica.com/feed/",hosts:["arstechnica.com","www.arstechnica.com"]},
+ FEEDS[3]
+]);
+function category(question){
+ const q=String(question||"");
+ if(/\b(?:ai|artificial intelligence|kecerdasan buatan|openai|gemini|chatgpt|deepseek|anthropic|llm)\b/i.test(q))return "ai";
+ if(/\b(?:teknologi|technology|tech)\b/i.test(q))return "technology";
+ return null;
+}
 const MONTHS=Object.freeze({januari:1,january:1,februari:2,february:2,mac:3,march:3,april:4,mei:5,may:5,jun:6,june:6,julai:7,july:7,ogos:8,august:8,september:9,oktober:10,october:10,november:11,disember:12,december:12});
 function requestedDate(question){
  const q=String(question||"");
@@ -24,7 +35,7 @@ function eligible(intent={},env=process.env){
   intent.search===true&&!intent.hasLink&&!intent.sensitive&&!intent.privateContext&&
   !intent.attachment&&!intent.account&&q.length>=4&&q.length<=800&&
   /\b(?:berita|news|headlines|perkembangan terkini)\b/i.test(q)&&
-  /\b(?:ai|artificial intelligence|kecerdasan buatan|openai|gemini|chatgpt|deepseek|anthropic|llm)\b/i.test(q);
+  category(q)!==null;
 }
 function unescapeXml(raw){
  return String(raw||"").replace(/&#(x[0-9a-f]+|\d+);/gi,(_,n)=>{
@@ -52,7 +63,7 @@ function relevantHeadline(title){
  if(/\bnon[- ]AI\b/i.test(title))return false;
  return AI_HEADLINE.test(title);
 }
-function parse(xml,feed,now=Date.now(),targetDate=null){
+function parse(xml,feed,now=Date.now(),targetDate=null,topic="ai"){
  if(typeof xml!=="string"||xml.length>400000)return [];
  const items=[...xml.matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi)].slice(0,80);
  return items.flatMap(([,item])=>{
@@ -66,7 +77,7 @@ function parse(xml,feed,now=Date.now(),targetDate=null){
   if(targetDate?date!==targetDate:timestamp<now-7*86400000)return [];
   if(!title)return [];
   const summary=cleanText(field(item,"description"),280);
-  if(!relevantHeadline(title))return [];
+  if(topic==="ai"&&!relevantHeadline(title))return [];
   return [{title,url:url.href,date,publishedAt:timestamp,publisher:feed.publisher,summary}];
  });
 }
@@ -74,12 +85,13 @@ async function search({question,signal,deadline=Date.now()+3800,fetchImpl=fetch,
  const time=Math.min(3500,Math.max(0,deadline-Date.now()));
  if(time<800)return {status:"insufficient_time",sources:[]};
  const targetDate=requestedDate(question);
+ const topic=category(question)||"ai";
  const controller=new AbortController();
  const onAbort=()=>controller.abort();
  if(signal?.aborted)controller.abort();else signal?.addEventListener?.("abort",onAbort,{once:true});
  const timer=setTimeout(()=>controller.abort(),time);
  try{
-  const results=await Promise.all(FEEDS.map(async feed=>{
+  const results=await Promise.all((topic==="technology"?TECH_FEEDS:FEEDS).map(async feed=>{
    try{
     const response=await fetchImpl(feed.url,{method:"GET",redirect:"error",signal:controller.signal,
      headers:{"Accept":"application/rss+xml, application/xml, text/xml;q=0.9"}});
@@ -87,7 +99,7 @@ async function search({question,signal,deadline=Date.now()+3800,fetchImpl=fetch,
     const header=String(response.headers?.get?.("content-type")||"");
     if(header&&!/(?:xml|rss|text\/plain)/i.test(header))return [];
     const xml=await response.text();
-    return parse(xml,feed,now,targetDate);
+    return parse(xml,feed,now,targetDate,topic);
    }catch(_){return [];}
   }));
   const combined=results.flat().sort((a,b)=>b.publishedAt-a.publishedAt);
@@ -101,17 +113,18 @@ async function search({question,signal,deadline=Date.now()+3800,fetchImpl=fetch,
    }
    if(sources.length===3)break;
   }
-  return {status:sources.length?"success":"no_matching_items",sources,targetDate};
+  return {status:sources.length?"success":"no_matching_items",sources,targetDate,topic};
  }catch(_){return {status:"feeds_unavailable",sources:[],targetDate};}
  finally{clearTimeout(timer);signal?.removeEventListener?.("abort",onAbort);}
 }
 function render(data){
  const articles=Array.isArray(data?.sources)?data.sources:[];
  if(!articles.length)return "";
+ const label=data.topic==="technology"?"teknologi":"AI";
  const header=data.targetDate
-  ?"Tajuk berita AI yang tersenarai dalam RSS penerbit untuk "+data.targetDate+" (tarikh UTC):"
-  :"Tajuk berita AI terkini yang tersenarai dalam RSS penerbit:";
+  ?"Tajuk berita "+label+" yang tersenarai dalam RSS penerbit untuk "+data.targetDate+" (tarikh UTC):"
+  :"Tajuk berita "+label+" terkini yang tersenarai dalam RSS penerbit:";
  return header+"\n\n"+articles.map((x,i)=>(i+1)+") **"+x.title.replace(/[\[\]*]/g,"")+"** ("+x.publisher+", "+x.date+")").join("\n\n")+
   "\n\nPautan artikel ada pada bahagian **Sumber Semakan** di bawah. Tajuk dan tarikh diperoleh daripada RSS penerbit; isi penuh artikel dan ketepatan dakwaan belum diperiksa.";
 }
-module.exports={FEEDS,eligible,requestedDate,relevantHeadline,parse,search,render};
+module.exports={FEEDS,TECH_FEEDS,category,eligible,requestedDate,relevantHeadline,parse,search,render};

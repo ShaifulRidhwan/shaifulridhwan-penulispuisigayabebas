@@ -24,6 +24,13 @@ MODULES = {
     "history": "feature/chat/UnifiedHistory.kt",
     "chess": "feature/chess",
     "liquid_glass": "core/design/AksaraDesign.kt",
+    "deep_research": "feature/chat/AksaraDeepResearch.kt",
+    "explorer": "feature/chat/AksaraNativeCapabilities.kt",
+    "linux": "core/linux/AksaraLinuxRuntime.kt",
+    "system_monitor": "feature/chat/AksaraNativeCapabilities.kt",
+    "native_integrations": "AksaraNativeEntry.kt",
+    "media_engine": "core/linux/AksaraMediaEngine.kt",
+    "vault_gate": "feature/chat/AksaraVaultGate.kt",
 }
 def generate():
     corpus = json.loads((ASSETS / "aksara_local_knowledge_v2.json").read_text())

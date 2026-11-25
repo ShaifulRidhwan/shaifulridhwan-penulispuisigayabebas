@@ -36,19 +36,25 @@ internal object AksaraTechRegistry {
     const val CAPABILITIES = "Capabilities & Integrations"
     const val DIAGNOSTICS = "Diagnostics & Runtime"
     val groups = listOf(
-        Triple(SYSTEM, "brain", "Context, reasoning, routing dan recovery"),
+        Triple(SYSTEM, "code", "Context, reasoning, routing dan recovery"),
         Triple(CAPABILITIES, "network", "Chat, Voice, Studio, Tools dan Memory"),
         Triple(DIAGNOSTICS, "activity", "Android, prestasi dan sambungan backend")
     )
+    val moduleIcons=mapOf("intelligence-v8" to "brain","context" to "book","router" to "network","thinking" to "moon","recovery" to "activity","chat" to "chat","voice" to "voice","studio" to "image","research" to "research","memory" to "shield","compose" to "grid","network" to "external","metrics" to "clock")
     // Each reference is relative to android-native/app/src/main/java/my/aksara/nativeapp.
     val modules = listOf(
+        AksaraTechModule("intelligence-v8", SYSTEM, if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED)"Aksara Native Intelligence V5.8" else "Aksara Intelligence V8", "Native cognitive policy · context dan runtime",
+            "Fakta projek yang sama digunakan pada soalan modul native dan backend. Jawapan fakta mudah boleh menggunakan APK tanpa model awan.",
+            listOf("User intent", "Known project facts", "Local answer or backend", "Provider metadata"),
+            listOf("core/network/NativeCognitivePlan.kt", "core/network/NativeRequestPolicy.kt", "feature/chat/ChatViewModel.kt"),
+            "Registri ialah fakta reka bentuk, bukan status runtime. Backend versi baharu perlu dideploy."),
         AksaraTechModule("context", SYSTEM, "Context & Session Pipeline", "Request-local context",
             "Penyediaan konteks menggabungkan sejarah dan maklumat relevan sebelum request.",
             listOf("Input pengguna", "Session & context", "Backend request", "Respons"),
             listOf("feature/chat/ContextPolicy.kt", "feature/chat/SessionTimeline.kt", "feature/chat/ChatViewModel.kt"),
-            "Pemilihan topik bukan vector embedding. Tiada memori berterusan tanpa persetujuan."),
+            "Pemilihan topik bukan vector embedding. Arkib tersulit sedia ada menyokong ingatan episodik atas permintaan; cloud hanya melalui rujukan eksplisit."),
         AksaraTechModule("router", SYSTEM, "Multi-AI Orchestration", "Provider routing & provenance",
-            "Android menghantar request ke Web Brain dan membaca metadata model serta penyedia yang dilaporkan.",
+            if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED) "Android menggunakan Native Gateway berasingan; keputusan konteks dan pemilihan provider bermula di Native Core." else "Android menggunakan Web Gateway lama; Native Core belum diaktifkan.",
             listOf("Chat request", "Backend orchestration", "Provider result", "Metadata display"),
             listOf("core/network/ChatApi.kt", "feature/chat/ProviderIdentity.kt"),
             "Status konfigurasi bukan bukti provider online. Polisi fallback sebenar milik backend."),
@@ -86,7 +92,7 @@ internal object AksaraTechRegistry {
             "Sesi, draf tersulit dan pilihan memori dikawal dalam aplikasi.",
             listOf("User consent", "Local storage", "Restore", "Optional export"),
             listOf("feature/chat/AksaraSettings.kt", "feature/chat/ChatViewModel.kt", "core/storage/"),
-            "Eksport JSON ialah teks biasa. Memori tidak patut diaktifkan tanpa persetujuan."),
+            "Eksport JSON ialah teks biasa. Memori ON secara lalai untuk pemasangan baharu; pilihan OFF dihormati."),
         AksaraTechModule("compose", DIAGNOSTICS, "Android UI Runtime", "Kotlin, Compose, Haze",
             "Komponen menggunakan token Liquid Glass, typography dan animasi bersama.",
             listOf("Compose state", "Glass tokens", "Haze rendering", "Navigation"),
@@ -105,12 +111,18 @@ internal object AksaraTechRegistry {
     )
 }
 
-@Composable internal fun AksaraAdvancedSettings(state: ChatState, onBack: () -> Unit, onRefresh: () -> Unit) {
+@Composable internal fun AksaraAdvancedSettings(state: ChatState, onBack: () -> Unit, onRefresh: () -> Unit, onDetail:(Boolean)->Unit={}) {
     var group by rememberSaveable { mutableStateOf("") }
     var moduleId by rememberSaveable { mutableStateOf("") }
     var showPerformance by rememberSaveable { mutableStateOf(false) }
+    var technicalDetails by rememberSaveable(moduleId) { mutableStateOf(true) }
+    var diagnosticDetails by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
+    val exportReport=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/plain")){ uri ->
+        if(uri!=null)runCatching{context.contentResolver.openOutputStream(uri,"wt")?.use{it.write(NativeRequestTrace.report(state).toByteArray(Charsets.UTF_8))}}
+    }
     val selected = AksaraTechRegistry.modules.firstOrNull { it.id == moduleId }
+    LaunchedEffect(group,moduleId){onDetail(group.isNotBlank()||moduleId.isNotBlank())}
     BackHandler {
         when {
             selected != null -> moduleId = ""
@@ -119,23 +131,19 @@ internal object AksaraTechRegistry {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        AksaraButton("‹  " + when {
-            selected != null -> selected.group
-            group.isNotBlank() -> "Advanced Settings"
-            else -> "Settings"
-        }, {
-            when {
-                selected != null -> moduleId = ""
-                group.isNotBlank() -> group = ""
-                else -> onBack()
-            }
-        }, Modifier.fillMaxWidth(), height = 35.dp, size = 11f)
+        if(selected!=null || group.isNotBlank()){
+            AksaraButton("‹ Kembali",{
+                when{selected!=null->moduleId="";else->group=""}
+            },Modifier.fillMaxWidth(),height=33.dp,size=11f)
+        }
 
         when {
             selected != null -> {
                 AksaraText(selected.title, size=16f, weight=700, family=AksaraTypography.heading)
                 AksaraText(selected.subtitle, size=10.5f, color=AksaraColors.gold)
                 AksaraText(selected.description, size=11f, line=17f)
+                AksaraButton(if(technicalDetails)"Tutup butiran" else "Butiran teknikal",{technicalDetails=!technicalDetails},Modifier.fillMaxWidth(),height=36.dp,size=11f)
+                if(technicalDetails){
                 AdvancedHeading("Architecture Flow")
                 selected.flow.forEachIndexed { i, step ->
                     AksaraGlassSurface(Modifier.fillMaxWidth(), radius=12.dp,
@@ -150,13 +158,12 @@ internal object AksaraTechRegistry {
                 AksaraText("Source identified · Runtime not guaranteed",
                     size=10.5f,color=AksaraColors.gold)
                 AksaraText(selected.caveat,size=10.5f,line=16f,color=AksaraColors.muted)
+                }
             }
             group.isNotBlank() -> {
                 AksaraText(group,size=16f,weight=700,family=AksaraTypography.heading)
-                AksaraText("Klik modul untuk penerangan mendalam, aliran dan rujukan implementasi.",
-                    size=10.5f,line=16f,color=AksaraColors.muted)
                 AksaraTechRegistry.modules.filter{it.group==group}.forEach { module ->
-                    AdvancedCard("brain",module.title,module.subtitle){moduleId=module.id}
+                    AdvancedCard(AksaraTechRegistry.moduleIcons.getValue(module.id),module.title,module.subtitle){moduleId=module.id}
                 }
                 if(group==AksaraTechRegistry.DIAGNOSTICS) {
                     // Single owner for the former Settings > Sistem & Diagnostik tools.
@@ -167,8 +174,35 @@ internal object AksaraTechRegistry {
                     val power = remember(context) { context.getSystemService(PowerManager::class.java) }
                     val batteryLevel = battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
                         ?.takeIf { it in 0..100 }?.let { it.toString()+"%" } ?: "Tidak tersedia"
+                    AdvancedHeading("Native Intelligence Inspector")
+                    state.nativeTrace?.let{trace->trace.rows().forEach{(key,value)->AdvancedFact(key,value)}} ?: AksaraText("Belum ada request Native dalam sesi ini.",size=10f,color=AksaraColors.muted)
+                    if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED){
+                        AdvancedHeading("Native Ecosystem · V5.7")
+                        val activity by NativeEcosystemBridge.events.collectAsState()
+                        AdvancedFact("Chat / Voice / Research", "${activity.chat} / ${activity.voice} / ${activity.research}")
+                        AksaraText("ingat sesi lama: topik · rujuk sesi lama: soalan · status peranti · status workspace · status linux · diagnostik linux: kernel",size=10f,line=15f,color=AksaraColors.muted)
+                        AksaraText("Ingatan setempat tidak dihantar ke cloud kecuali rujukan eksplisit (Gemini sahaja). Arahan diagnostik memerlukan salin dan tindakan manual.",size=10f,line=15f,color=AksaraColors.muted)
+                    }
                     AdvancedHeading("Current Runtime Snapshot")
+                    if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED){
+                        val active by my.aksara.nativeapp.core.network.NativeInferenceScheduler.activeCount.collectAsState()
+                        AdvancedFact("Native inference lane","$active / 2 aktif")
+                    }
                     AdvancedFact("Context",state.summaryStatus)
+                    AdvancedFact("Memori",if(state.memoryEnabled)"ON" else "OFF")
+                    AdvancedFact("Nota tersimpan",state.memoryNotes.length.toString()+" aksara")
+                    AdvancedFact("First token",state.lastFirstTokenMs?.let{"$it ms"}?:"Belum dilaporkan")
+                    AdvancedFact("Latency",state.lastRequestMs?.let{"$it ms"}?:"Belum dilaporkan")
+                    AksaraButton("Salin laporan diagnostik",{
+                        val clipboard=context.getSystemService(android.content.ClipboardManager::class.java)
+                        clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("AKSARA diagnostics",NativeRequestTrace.report(state)))
+                    },Modifier.fillMaxWidth(),height=36.dp,size=11f)
+                    AksaraButton("Eksport laporan TXT",{exportReport.launch("aksara-diagnostics.txt")},Modifier.fillMaxWidth(),height=36.dp,size=11f)
+                    AdvancedHeading("Provider Observatory")
+                    val observed=state.providerHealth?.runtime.orEmpty()
+                    if(observed.isEmpty())AksaraText("Belum ada sampel runtime dilaporkan.",size=10f,color=AksaraColors.muted)
+                    observed.forEach{r->AdvancedFact(r.id,"${r.successes} OK · ${r.failures} gagal · "+(r.averageMs?.let{"$it ms"}?:"—"))}
+                    AksaraText("Sampel warm instance, bukan statistik global atau jaminan kuota.",size=10f,color=AksaraColors.muted)
                     AdvancedFact("RAM heap digunakan",usedHeapMb.toString()+" MB")
                     AdvancedFact("Bateri",batteryLevel)
                     AdvancedFact("Penjimatan kuasa",if(power?.isPowerSaveMode==true)"Aktif" else "OFF")
@@ -181,6 +215,13 @@ internal object AksaraTechRegistry {
                     AksaraButton(if(showPerformance)"Tutup Prestasi A.I." else "Prestasi A.I.",
                         {showPerformance=!showPerformance},Modifier.fillMaxWidth(),height=37.dp,size=11f)
                     if(showPerformance) MetricsContent(state,onRefresh)
+                    AksaraButton(if(diagnosticDetails)"Tutup diagnostik" else "Butiran diagnostik",{diagnosticDetails=!diagnosticDetails},Modifier.fillMaxWidth(),height=36.dp,size=11f)
+                    if(diagnosticDetails){
+                    AksaraIntelligenceDiagnostics(state)
+                    AdvancedHeading("Research & Evidence")
+                    AdvancedFact("Alat terakhir",state.lastToolsUsed.joinToString().ifBlank{"Tidak dilaporkan"})
+                    AdvancedFact("Status research",state.lastResearchStatus.ifBlank{"Tidak dilaporkan"})
+                    AdvancedFact("Evidence",state.lastEvidenceLevel)
                     AdvancedHeading("Permission Manager")
                     val micGranted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED
                     val bluetoothGranted = Build.VERSION.SDK_INT<Build.VERSION_CODES.S ||
@@ -193,21 +234,15 @@ internal object AksaraTechRegistry {
                     },Modifier.fillMaxWidth(),height=36.dp,size=10.5f)
                     AksaraText("Log ringkas hanya bilangan dan status, bukan teks prompt. Ujian model sebenar, bateri, haba dan Bluetooth fizikal perlu QA pada peranti.",
                         size=10f,line=15f,color=AksaraColors.muted)
+                    }
                     AksaraButton("Refresh Provider Health",onRefresh,Modifier.fillMaxWidth(),
                         height=35.dp,size=10.5f)
                 }
             }
             else -> {
-                AksaraText("Advanced Settings",size=16f,weight=700,
-                    family=AksaraTypography.heading)
-                AksaraText("Di Sebalik Aksara",size=11f,color=AksaraColors.gold)
-                AksaraText("Katalog komponen sebenar, bukan timbunan suis. Kehadiran kod tidak bermakna fungsi sudah diuji live.",
-                    size=10.5f,line=16f,color=AksaraColors.muted)
-                AksaraTechRegistry.groups.forEach { (name,icon,detail) ->
-                    AdvancedCard(icon,name,detail){group=name}
+                AksaraTechRegistry.groups.forEach { (name,icon,description) ->
+                    AdvancedCard(icon,name,description){group=name}
                 }
-                AksaraText("Tiada API key, prompt rahsia atau data peribadi didedahkan.",
-                    size=10f,line=15f,color=AksaraColors.muted)
             }
         }
     }
@@ -231,8 +266,7 @@ internal object AksaraTechRegistry {
             AksaraIcon(icon,Modifier.size(20.dp),AksaraColors.gold)
             Column(Modifier.weight(1f)){
                 AksaraText(title,size=12.5f,weight=650)
-                Spacer(Modifier.height(3.dp))
-                AksaraText(description,size=10f,line=15f,color=AksaraColors.muted)
+                if(description.isNotBlank()){Spacer(Modifier.height(3.dp));AksaraText(description,size=10f,line=15f,color=AksaraColors.muted)}
             }
             AksaraText("›",size=19f,color=AksaraColors.gold)
         }

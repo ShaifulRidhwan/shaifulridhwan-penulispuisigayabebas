@@ -1,0 +1,67 @@
+package my.aksara.nativeapp
+
+import my.aksara.nativeapp.core.network.*
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.toList
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.*
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class NativeGatewayContractTest {
+    @Test fun nativePlanUsesDedicatedRoutesAndDoesNotReplayWeb()=runBlocking{
+        MockWebServer().use{server->
+            server.enqueue(MockResponse().setResponseCode(404))
+            server.enqueue(MockResponse().setHeader("Content-Type","application/json").setBody("""{"reply":"Native","provider":"gemini","nativeProtocol":1}"""))
+            server.start()
+            val origin=server.url("/").toString().removeSuffix("/")
+            val api=ChatApi(origin,OkHttpClient(),nativeCore=true)
+            api.chat(JSONObject().put("question","uji Kotlin")).toList()
+            val first=server.takeRequest()
+            assertEquals(BackendRoutes.NATIVE_STREAM,first.path)
+            val json=JSONObject(first.body.readUtf8())
+            assertEquals(1,json.getInt("nativeProtocol"))
+            assertEquals("technical",json.getJSONObject("nativePlan").getString("task"))
+            assertEquals(BackendRoutes.NATIVE_CHAT,server.takeRequest().path)
+            assertEquals(2,server.requestCount)
+        }
+    }
+    @Test fun dedicatedOriginKeepsOtherRoutesOnOriginalBackend()=runBlocking{
+        MockWebServer().use{web->MockWebServer().use{native->
+            web.start();native.start()
+            web.enqueue(MockResponse().setBody("""{"token":"mock"}"""))
+            native.enqueue(MockResponse().setBody("""{"reply":"native","provider":"gemini","nativeProtocol":1}"""))
+            val original=web.url("/").toString().removeSuffix("/")
+            val dedicated=native.url("/").toString().removeSuffix("/")
+            val api=ChatApi(original,OkHttpClient(),nativeCore=true,nativeOrigin=dedicated)
+            api.post(BackendRoutes.CHAT,JSONObject().put("question","hello"))
+            api.post(BackendRoutes.LIVE_TOKEN,JSONObject())
+            assertEquals(BackendRoutes.NATIVE_CHAT,native.takeRequest().path)
+            assertEquals(BackendRoutes.LIVE_TOKEN,web.takeRequest().path)
+            assertEquals(1,native.requestCount)
+            assertEquals(1,web.requestCount)
+        }}
+    }
+    @Test fun ordinaryHistoryFallbackRequiresConsent(){
+        val history=org.json.JSONArray().put(JSONObject().put("role","user").put("content","Kotlin concurrency"))
+        val payload=JSONObject().put("question","Pendekkan kepada tiga ayat").put("history",history)
+        assertEquals(1,NativeRequestPolicy.prepare(payload).getJSONObject("nativePlan").getJSONArray("providers").length())
+        payload.put("contextFallback",true)
+        val plan=NativeRequestPolicy.prepare(payload).getJSONObject("nativePlan")
+        assertEquals(4,plan.getJSONArray("providers").length())
+        assertTrue(plan.getBoolean("private"))
+        assertFalse(plan.getBoolean("search"))
+        payload.put("history",org.json.JSONArray().put(JSONObject().put("role","user").put("content","OTP 123456")))
+        assertEquals(1,NativeRequestPolicy.prepare(payload).getJSONObject("nativePlan").getJSONArray("providers").length())
+        payload.put("memoryNotes","nota pemilik")
+        assertEquals(1,NativeRequestPolicy.prepare(payload).getJSONObject("nativePlan").getJSONArray("providers").length())
+    }
+    @Test fun privateNotesOnlySelectGemini(){
+        val p=NativeRequestPolicy.prepare(JSONObject().put("question","cari sumber").put("memoryNotes","nota pemilik"))
+        val plan=p.getJSONObject("nativePlan")
+        assertTrue(plan.getBoolean("private"))
+        assertFalse(plan.getBoolean("search"))
+        assertEquals(1,plan.getJSONArray("providers").length())
+    }
+}

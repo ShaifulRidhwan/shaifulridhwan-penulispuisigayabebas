@@ -11,6 +11,16 @@ internal object LocalKnowledgeEngine {
     private val stop = setOf("apa", "itu", "yang", "tentang", "boleh", "tak", "aku", "kau", "dia", "ni", "tu", "ke", "macam", "mana", "untuk", "dengan")
     private fun tokens(s: String): Set<String> =
         LocalJourneyMatcher.normalize(s).split(" ").filter { it.length > 1 && it !in stop }.toSet()
+    // Curated concept equivalence, not embeddings or fabricated semantic confidence.
+    private val conceptGroups=listOf(
+        setOf("fail","file","dokumen"),setOf("folder","direktori","directory"),
+        setOf("storan","storage"),setOf("memori","memory"),setOf("carian","search"),
+        setOf("kajian","research","penyelidikan"),setOf("pemantau","monitor"),
+        setOf("rangkaian","network"),setOf("mikrofon","mic"),
+        setOf("sumber","source"),setOf("kecerdasan","intelligence"))
+    private val concepts=conceptGroups.flatMap{group->group.map{it to group}}.toMap()
+    private fun concept(token:String):Set<String> = concepts[token]?:setOf(token)
+    private fun matched(a:String,b:String)=a==b||concept(a).contains(b)
     fun retrieve(question: String, rawJson: String): Hit? {
         val query = tokens(question)
         if (query.isEmpty()) return null
@@ -25,9 +35,8 @@ internal object LocalKnowledgeEngine {
             val score = labels.maxOfOrNull { label ->
                 val terms = tokens(label)
                 if (terms.isEmpty()) 0.0 else {
-                    val common = query.intersect(terms).size.toDouble()
-                    val precision = common / query.size
-                    val recall = common / terms.size
+                    val precision = query.count { q -> terms.any { matched(q,it) } }.toDouble()/query.size
+                    val recall = terms.count { t -> query.any { matched(t,it) } }.toDouble()/terms.size
                     if (precision == 0.0 || recall == 0.0) 0.0 else 2 * precision * recall / (precision + recall)
                 }
             } ?: 0.0

@@ -26,6 +26,7 @@ const MultiURL=require("./aksara-multi-url");
 const WorkersFree=require("./aksara-workers-free");
 const CloudflareRest=require("./aksara-cloudflare-rest");
 const DocumentIntelligence=require("./aksara-document-intelligence");
+const IntelligenceV8=require("./aksara-intelligence-v8");
 const EvidenceAudit=require("./aksara-evidence-audit");
 const VisionDiagnostic=require("./aksara-vision-diagnostics");
 const FailureDiagnostic=require("./aksara-failure-diagnostics");
@@ -508,7 +509,7 @@ exports.handler=async event=>{
     const audioOnly=media.length===1&&/^audio\/(?:webm|ogg|mp4|mpeg|wav)$/.test(media[0].mimeType);
     if(!audioOnly)return result(400,{error:"Mod suara memerlukan satu rakaman audio yang sah."},H);
     const voiceSystemBase=Brain.CORE+"\n"+Brain.VOICE_GUIDANCE+"\n"+(Identity.VOICE_CORE_PROMPT||Identity.CORE_PROMPT)+"\nMOD SUARA: Jangan hasilkan atau sebut emoji, wink, nama emoji atau simbol visual. Gunakan Melayu Malaysia santai atau loghat negeri apabila pengguna meminta atau bertutur dalam loghat itu dengan jelas. Jawab rakaman audio dalam Bahasa Melayu Malaysia dengan kata ganti aku. Kenal pasti niat, nada dan konteks sebelum menjawab; tegur hujah secara tegas apabila sesuai tanpa menghina orang. Jika audio tidak jelas, jangan reka kandungan dan minta ulang sekali sahaja.";
-    const voiceSystem=voiceSystemBase+(thoughtMode==="gelap"?"\n"+Modes.instructions(thoughtMode,"voice",true):"");
+    const voiceSystem=voiceSystemBase+IntelligenceV8.guidance("Aksara",new Date(),history)+(thoughtMode==="gelap"?"\n"+Modes.instructions(thoughtMode,"voice",true):"");
     const voiceContents=[...history.slice(-10).map(m=>({role:m.role==="assistant"?"model":"user",parts:[{text:speechPlain(m.content).slice(0,1200)}]})),{role:"user",parts:[
       {text:"Dengar soalan dalam audio dan jawab. Jangan terangkan proses transkripsi."},
       {inlineData:{mimeType:media[0].mimeType,data:media[0].data}}
@@ -542,6 +543,8 @@ exports.handler=async event=>{
   const followUpGuidance=history.length&&followUp?
     "\nSOALAN SUSULAN BERKONTEKS: Soalan ringkas ini merujuk kepada perbualan sebelumnya. Cari perkara yang paling baru dibincangkan dan jawapan terakhir AI; sambungkan hujah secara semula jadi. 'Kenapa' minta alasan/sebab, 'bagaimana' minta proses, 'akibat' minta kesan, 'adakah' minta penilaian berasas. Jangan minta pengguna ulang topik yang jelas. Jika rujukan benar-benar mempunyai beberapa maksud setara, nyatakan tafsiran paling munasabah dan beri peluang pembetulan. Jangan mereka sebab atau niat seseorang.": "";
   const intent=resolveIntent(question,history,!!(hasMedia||documentText));
+  const projectAnswer=!hasMedia&&!documentText?(IntelligenceV8.clockAnswer(question)||(!intent.search?IntelligenceV8.answer(question):null)):null;
+  if(projectAnswer)return result(200,{mode:"project-registry",provider:"aksara_local",model:"project-registry-v8",thoughtMode,reply:projectAnswer,sources:[],toolsUsed:[],reviewApplied:false},H);
   const followUpWebUrl=Research.followUpUrl(question,history);
   const multiUrls=MultiURL.extract(question);
   if(followUpWebUrl||multiUrls.length>1)intent.hasLink=true; // Explicit URL request from earlier user turn.
@@ -717,7 +720,7 @@ exports.handler=async event=>{
    const skillsGuidance=Skills.guidance(skillSelection,{researchStatus:researchResult.status,sourceCount:researchResult.sources.length,hasOwnedPage:!!ownedPage,hasDocument:!!documentText});
    const mediaEvidenceGuidance=hasMedia?
     "\nLAMPIRAN MULTIMODAL: Lampiran sebenar tersedia pada giliran ini melalui inlineData/fileData. Gunakan kandungan yang boleh dipastikan secara langsung sahaja. Untuk audio atau video, jangan mereka lirik, transkrip, cap masa atau petikan jika tidak benar-benar dapat dikesan. Bezakan tafsiran tema daripada transkripsi tepat. Jika gagal mengakses atau memahami media, beritahu kegagalan dengan jelas. Pada soalan susulan, semak semula bahagian media yang dilampirkan pada giliran ini; jangan kata fail tiada apabila fileData/inlineData wujud. Jangan keluarkan semula keseluruhan lirik lagu berhak cipta.\n":"";
-   const systemRaw=baseSystem+"\n"+mediaEvidenceGuidance+AKSARA_TEXT_TONE+"\n"+DocumentIntelligence.guidance({documentText,documentName,media})+
+   const systemRaw=baseSystem+IntelligenceV8.guidance(question,new Date(),history)+"\n"+mediaEvidenceGuidance+AKSARA_TEXT_TONE+"\n"+DocumentIntelligence.guidance({documentText,documentName,media})+
     "\n"+cognitiveGuidance(cognition)+skillsGuidance+"\n"+Research.guidance(researchResult)+activeModeInstruction+
     (thoughtMode==="gelap"?"\n"+Modes.instructions(thoughtMode,intent.task,false)+"\n"+Modes.contextGuidance(thoughtMode,question,history):"")+
     thinkingV3.guidance+contextGuidanceV6;
@@ -778,7 +781,7 @@ exports.handler=async event=>{
         ?question+"\n"+followUpWebUrl:question;
       try{
         alternative=await Router.complete({cloudflareAI,
-          system:publicWebOnly?personality+"\n"+AKSARA_TEXT_TONE+(options.requireCodeEvidence?"\nTOOL EXECUTION: Jalankan kod melalui code_interpreter sebelum menjawab; jangan mendakwa melaksanakan kod jika alat tidak digunakan.":"\nPUBLIC WEB RESEARCH: Gunakan hanya sumber sebenar. Jangan reka carian."):system,
+          system:publicWebOnly?personality+IntelligenceV8.guidance(question)+"\n"+AKSARA_TEXT_TONE+(options.requireCodeEvidence?"\nTOOL EXECUTION: Jalankan kod melalui code_interpreter sebelum menjawab; jangan mendakwa melaksanakan kod jika alat tidak digunakan.":"\nPUBLIC WEB RESEARCH: Gunakan hanya sumber sebenar. Jangan reka carian."):system,
           history:publicWebOnly?[]:history,
           question:publicWebOnly?browserQuestion:(imageOnly&&payload.contextFallback!==true?Context.composeTurn(question,[feedbackContext,payload.contextFallback===true?decisionContext:"",fallbackLinkNote,work,references]):Context.composeTurn(question,[feedbackContext,payload.contextFallback===true?decisionContext:"",fallbackLinkNote,doc,work,fallbackSessionNotes,references,fallbackKnowledgeContext,identityGrounding])),maxTokens,timeoutMs:plan.thinkingLevel==="high"?9000:6000,bufferedTimeoutMs:10000,deadline,webIntent,firstResponseDeadline:emit?Math.min(deadline,started+14000):deadline,systemPrefix:personality,signal:event.signal,onDelta:emit,reasoningLevel:plan.thinkingLevel,task:intent.task,reaction:!!intent.reaction,...(imageOnly?{mediaImages:media,only:["openrouter"]}:{}),...options});
       }catch(fallbackError){
@@ -797,11 +800,11 @@ exports.handler=async event=>{
         const codeUsed=alternative.toolsUsed?.includes("code_interpreter")===true;
         // A generic free chat answer is not a live search. Do not pass
         // memorized headlines to visitors as news after the browser failed.
-        if(intent.search&&!intent.hasLink&&!tavilySearched&&!browserUsed){
+        if(intent.search&&!intent.hasLink&&!tavilySearched&&!browserUsed&&!researchResult.sources.length){
           const failure=[...providerFailures].reverse().find(x=>x.provider==="groq");
           const diagnostic=failure?(typeof failure.status==="number"?"HTTP "+failure.status:String(failure.reason||"upstream_unavailable").slice(0,40)):"tiada hasil alat yang dapat disahkan";
           return result(200,{mode:"local-limitation",provider:"local",model:"verified-web-guard",thoughtMode,
-            reply:"Aku dah cuba laluan carian berita, tetapi tiada hasil Browser Search yang dapat disahkan. Groq: "+diagnostic+". Jadi aku belum boleh senaraikan berita 2 November 2026 dengan sumber yang benar. Ini kegagalan carian semasa, bukan bermakna alat web tiada dalam AKSARA.",
+            reply:IntelligenceV8.failedNews(diagnostic),
             sources:[],toolsUsed:[],toolsOffered:alternative.toolsOffered||[],reviewApplied:false,
             disclaimer:"Carian web belum disahkan; jawapan model tanpa sumber langsung tidak digunakan.",
             routing:{failedAttempts:providerFailures,geminiDiagnosis:routingDiagnosis()}},H);
