@@ -134,3 +134,19 @@
   for = "/aksara-celestial-static.webp"
   [headers.values]
     Cache-Control = "public, max-age=2592000, stale-while-revalidate=86400"
+
+# Keep Netlify Blobs SDK external for platform runtime context.
+[functions."aksara-telegram"]
+  external_node_modules = ["@netlify/blobs"]
+[functions."aksara-device-link"]
+  external_node_modules = ["@netlify/blobs"]
+[functions."aksara-agent-tick"]
+  external_node_modules = ["@netlify/blobs"]
+[functions."aksara-whatsapp"]
+  external_node_modules = ["@netlify/blobs"]
+
+[functions."aksara-agent-run-background"]
+  external_node_modules = ["@netlify/blobs"]
+
+[functions."aksara-public-run-background"]
+  external_node_modules = ["@netlify/blobs"]

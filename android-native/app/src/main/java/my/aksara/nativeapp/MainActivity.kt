@@ -48,7 +48,7 @@ class MainActivity : ComponentActivity() {
             vaultStatus.value=if(next)"Kunci akses aktif." else "Kunci akses dimatikan."
         }
     }
-    internal fun lockVault(){if(vaultEnabled.value){vaultLocked.value=true;vaultStatus.value=""}}
+    internal fun lockVault(){if(vaultEnabled.value){my.aksara.nativeapp.feature.chat.DeviceLinkForeground.active.value=false;vaultLocked.value=true;vaultStatus.value=""}}
     private fun authenticateVault(success:()->Unit){
         if(authentication!=null)return
         val manager=getSystemService(android.hardware.biometrics.BiometricManager::class.java)
@@ -121,7 +121,7 @@ class MainActivity : ComponentActivity() {
             val request by launchRequest.collectAsStateWithLifecycle()
             val locked by vaultLocked.collectAsStateWithLifecycle()
             val notice by vaultStatus.collectAsStateWithLifecycle()
-            if(locked) my.aksara.nativeapp.feature.chat.AksaraVaultGate(notice){authenticateVault{vaultLocked.value=false}}
+            if(locked) my.aksara.nativeapp.feature.chat.AksaraVaultGate(notice){authenticateVault{vaultLocked.value=false;my.aksara.nativeapp.feature.chat.DeviceLinkForeground.active.value=lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)}}
             else AksaraApp(nativeRequest=request,onNativeConsumed={ id -> if(launchRequest.value?.id==id)launchRequest.value=null })
         }
         // Debug-only, explicit opt-in. Never record personal content or location.
@@ -132,6 +132,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume(){super.onResume();my.aksara.nativeapp.feature.chat.DeviceLinkForeground.active.value=!vaultLocked.value}
+    override fun onPause(){my.aksara.nativeapp.feature.chat.DeviceLinkForeground.active.value=false;super.onPause()}
     override fun onStop() {
         backgroundAt=android.os.SystemClock.elapsedRealtime()
         perfStats?.isTrackingEnabled = false

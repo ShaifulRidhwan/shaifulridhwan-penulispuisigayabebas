@@ -22,6 +22,14 @@ class NativeRuntimeOrchestratorTest {
         assertNull(NativeRuntimePlanner.plan("semakkan",listOf(Message("u","user","uji binari gcc"))))
         assertNull(NativeRuntimePlanner.plan("semakkan",listOf(Message("u","user","jana imej: bulan"))))
     }
+    @Test fun agentLocalReadOnlyAllowlist(){
+        val plan=NativeRuntimePlanner.agentPlan("/agent native: status peranti dan status linux")!!
+        assertEquals(setOf(NativeToolRouter.Tool.MONITOR,NativeToolRouter.Tool.LINUX),plan.requests.map{it.tool}.toSet())
+        assertNull(NativeRuntimePlanner.agentPlan("/agent native: jana imej: bulan"))
+        assertNull(NativeRuntimePlanner.agentPlan("/agent native: uji binari gcc"))
+        assertNull(NativeRuntimePlanner.agentPlan("/agent native: senarai fail python"))
+        assertNull(NativeRuntimePlanner.agentPlan("/agent native: padam fail aku"))
+    }
     @Test fun toolLearningRecordsOnlyMetadata(){
         val req=listOf(NativeToolRouter.Request(NativeToolRouter.Tool.EXPLORER,"private"))
         val result=ChatEvent.Done("private filename","aksara_local",emptyList(),researchStatus="native_observation")
