@@ -61,6 +61,15 @@ internal object NativeRuntimePlanner {
         }
         return semantic(q)?.let{Plan(listOf(it))}
     }
+    // Explicit local agent request: only typed read-only observations, never arbitrary commands.
+    fun agentPlan(question:String):Plan?{
+        if(!question.trim().startsWith("/agent native:",ignoreCase=true))return null
+        val objective=question.trim().substringAfter(':').trim()
+        if(objective.isBlank()||objective.length>500)return null
+        val p=plan(objective)?:return null
+        val allowed=setOf(NativeToolRouter.Tool.MONITOR,NativeToolRouter.Tool.LINUX,NativeToolRouter.Tool.REGISTRY)
+        return p.takeIf{it.requests.isNotEmpty()&&it.requests.size<=4&&it.requests.all{r->r.tool in allowed}}
+    }
     private fun semantic(q:String):NativeToolRouter.Request?{
         val ask=Regex("\\b(mac(am mana|amana)|bagaimana|keadaan|status|semak|berapa|tinggal|sekarang|terkini|hari ni|hari ini|check|ada)\\b").containsMatchIn(q)
         if(!ask||Regex("\\b(kenapa|mengapa|sejarah|ramalan harga|beli|jual|pelaburan|tutorial|skrip)\\b").containsMatchIn(q))return null

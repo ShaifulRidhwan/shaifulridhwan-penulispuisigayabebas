@@ -308,12 +308,16 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 if (activeRequestId == requestId)
                     mutable.update { it.copy(responsePhase = "context") }
                 // Native observations precede provider inference; an unavailable tool cannot be replaced with guessed facts.
+                val nativeAgent=question.trim().startsWith("/agent native:",ignoreCase=true)
                 val nativeRequest=if(BuildConfig.NATIVE_CORE_ENABLED&&effective==null&&documentText.isBlank())
-                    NativeRuntimePlanner.plan(question,previous)?.let{NativeRuntimePlanner.adapt(it,savedContext)} else null
-                if(nativeRequest!=null){
+                    (if(nativeAgent)NativeRuntimePlanner.agentPlan(question) else NativeRuntimePlanner.plan(question,previous))?.let{NativeRuntimePlanner.adapt(it,savedContext)} else null
+                if(nativeRequest!=null||nativeAgent){
                     mutable.update{it.copy(responsePhase="native_tool")}
                     val started=android.os.SystemClock.elapsedRealtime()
-                    val result=if(nativeRequest.requests.singleOrNull()?.tool==NativeToolRouter.Tool.PROVIDER_HEALTH){
+                    val result=if(nativeRequest==null){
+                        ChatEvent.Done("Native Agent hanya menerima pemerhatian setempat yang dibenarkan: status peranti, status Linux, semak GCC dan Python. Native Core mesti aktif; lampiran tidak disokong. Tiada arahan dihantar ke cloud.","aksara_local",emptyList(),model="native-agent",researchStatus="native_unavailable")
+                    }else if(nativeAgent)nativeBridge.executeAgent(nativeRequest)
+                    else if(nativeRequest.requests.singleOrNull()?.tool==NativeToolRouter.Tool.PROVIDER_HEALTH){
                         refreshProviders(false).join()
                         val snapshot=state.value.providerHealth
                         val rows=state.value.providers
@@ -335,12 +339,12 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     if(activeRequestId!=requestId)return@launch
                     val reply=result.reply+if(result.sources.isNotEmpty())
                         EvidenceIntegrity.formatSources(result.sources,result.evidenceLevel) else ""
-                    if(nativeRequest.requests.singleOrNull()?.tool==NativeToolRouter.Tool.PROVIDER_HEALTH)NativeRuntimeBus.publish("provider.health",if(result.researchStatus=="native_unavailable")"unavailable" else "ok",android.os.SystemClock.elapsedRealtime()-started,true)
-                    if(contextReadable&&savedContext.memoryEnabled){
+                    if(nativeRequest?.requests?.singleOrNull()?.tool==NativeToolRouter.Tool.PROVIDER_HEALTH)NativeRuntimeBus.publish("provider.health",if(result.researchStatus=="native_unavailable")"unavailable" else "ok",android.os.SystemClock.elapsedRealtime()-started,true)
+                    if(contextReadable&&savedContext.memoryEnabled&&nativeRequest!=null){
                         savedContext=NativeRuntimePlanner.learn(savedContext,nativeRequest.requests,result,android.os.SystemClock.elapsedRealtime()-started)
                     }
                     NativeEcosystemBridge.chatCompleted()
-                    if(nativeRequest.requests.any{it.tool==NativeToolRouter.Tool.RESEARCH}&&result.researchStatus!="native_unavailable")
+                    if(nativeRequest?.requests?.any{it.tool==NativeToolRouter.Tool.RESEARCH}==true&&result.researchStatus!="native_unavailable")
                         NativeEcosystemBridge.researchCompleted()
                     mutable.update{value->value.copy(
                         messages=value.messages.map{if(it.id==assistant.id)it.copy(text=reply,incomplete=false,

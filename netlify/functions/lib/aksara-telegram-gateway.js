@@ -30,7 +30,7 @@ function unseal(value,key,owner){
 }
 function send(chat,text){return reply(200,{method:"sendMessage",chat_id:chat,text:String(text).slice(0,MAX_TEXT),link_preview_options:{is_disabled:true}});}
 function fresh(state,update){return !state||update.date>state.date||update.date===state.date&&update.id>state.id;}
-function makeHandler({env=process.env,storeFactory,infer,now=Date.now}){
+function makeHandler({env=process.env,storeFactory,infer,agentCommand,now=Date.now}){
  return async function(event){
   const cfg=settings(env);
   if(!cfg.enabled)return reply(503,{error:"Gateway disabled"});
@@ -65,7 +65,7 @@ function makeHandler({env=process.env,storeFactory,infer,now=Date.now}){
     const saved=await store.setJSON(stateKey,{...update,memory,history}, {onlyIfMatch:current.etag});
     return saved?.modified===true;
    }
-   if(text==="/start"||text==="/help")return send(chat,"Aksara A.I. · Telegram Gateway\nChat teks melalui Native Gateway sahaja.\n/status · /memory on · /memory off · /reset\nTiada akses terminal, Android, fail atau memori aplikasi. Telegram bukan chat hujung-ke-hujung.");
+   if(text==="/start"||text==="/help")return send(chat,"Aksara A.I. · Telegram Gateway\nChat teks melalui Native Gateway sahaja.\n/status · /memory on · /memory off · /reset\n/agent objektif · /job · /cancel · /resume · /schedule · /unschedule · /notify · /forgetjob · /agentstatus\nTiada akses terminal, Android, fail atau memori aplikasi. Telegram bukan chat hujung-ke-hujung.");
    if(text==="/status")return send(chat,"Telegram Gateway: authenticated\nMemory: "+(next.memory&&cfg.key?"ON (Telegram sahaja)":"OFF")+"\nAndroid/terminal: tidak disambungkan.\nProvider: belum diperiksa.");
    if(text==="/memory off"||text==="/reset"){
     if(!await save(false,null))return send(chat,"Memori belum dapat dipadam. Cuba semula.");
@@ -76,6 +76,7 @@ function makeHandler({env=process.env,storeFactory,infer,now=Date.now}){
     if(!await save(true,null))return send(chat,"Memori belum dapat diaktifkan.");
     return send(chat,"Memori Telegram diaktifkan. Sehingga 8 mesej disimpan secara disulitkan, berasingan daripada Android.");
    }
+   if(text.startsWith("/")&&agentCommand){const answer=await agentCommand(text);if(answer!==null)return send(chat,answer);}
    if(text.startsWith("/"))return send(chat,"Arahan tidak disokong. Guna /help.");
    const history=next.memory&&cfg.key?unseal(next.history,cfg.key,cfg.owner):[];
    const result=await infer({question:text,history});

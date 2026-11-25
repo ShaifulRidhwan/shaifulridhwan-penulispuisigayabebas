@@ -95,6 +95,15 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
         researchStatus=if(available)"native_observation" else "native_unavailable",toolsUsed=listOf(r.tool.id),
         evidenceLevel=if(available)"native_observation" else "no_external_evidence")
     private fun unavailable(r:NativeToolRouter.Request,why:String)=answer(r,"Aksara tidak dapat mengesahkan data "+r.tool.id+": "+why+". Tiada angka atau status direka.",false)
+    suspend fun executeAgent(plan:NativeRuntimePlanner.Plan):ChatEvent.Done {
+        val first=executePlan(plan)
+        val retry=first.researchStatus=="native_unavailable" && NativeResourceGovernor.allowExtraWork(context)
+        val result=if(retry)executePlan(plan.copy(sequential=true)) else first
+        val status=if(result.researchStatus=="native_observation") "Pemerhatian tersedia" else "Pemerhatian belum lengkap"
+        return result.copy(reply="**Native Agent Loop**\n\nPlan: "+plan.requests.joinToString{it.tool.id}+
+            "\nExecute: pemerhatian setempat · "+(if(retry)"1 retry berurutan" else "1 percubaan")+
+            "\nVerify: "+status+" (bukan pengesahan fakta luar)\n\n"+result.reply)
+    }
     suspend fun executePlan(plan:NativeRuntimePlanner.Plan):ChatEvent.Done=coroutineScope {
         val results=if(plan.sequential||!NativeResourceGovernor.allowExtraWork(context))plan.requests.map{execute(it)}
             else plan.requests.map{r->async{execute(r)}}.awaitAll()
