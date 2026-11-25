@@ -1,4 +1,5 @@
 import {getStore} from "@netlify/blobs";
+import sandbox from "./lib/aksara-telegram-public-sandbox.js";
 import publicJobs from "./lib/aksara-telegram-public-jobs.js";
 import publicGateway from "./lib/aksara-telegram-public.js";
 import gateway from "./lib/aksara-telegram-gateway.js";
@@ -18,6 +19,7 @@ export default async function(request,context){
  const jobs=publicJobs.makeJobs({jobStore:()=>store("aksara-public-jobs-v4"),budgetStore:()=>store("aksara-telegram-public-v1"),cfg:publicGateway.config(),infer:native.infer,research:native.research,bot});
  const result=await gateway.makeHandler({
   bot,
+  sandboxHandler:sandbox.makeSandbox({store,bot,infer:x=>native.infer({...x,signal:request.signal}),research:x=>native.research({...x,signal:request.signal})}),
   publicHandler:publicGateway.makePublic({jobs,bot,memoryFactory:()=>store("aksara-telegram-public-memory-v1"),storeFactory:()=>store("aksara-telegram-public-v1"),infer:x=>native.infer({...x,signal:request.signal}),research:x=>native.research({...x,signal:request.signal})}),
   stepAgent:async()=>{const a=runtime();const state=await a.tick();return "Checkpoint: "+state+"\n"+await a.command("/job");},
   storeFactory:()=>store("aksara-telegram-v1"),
