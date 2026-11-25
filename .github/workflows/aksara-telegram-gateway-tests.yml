@@ -1,0 +1,23 @@
+name: AKSARA Telegram Gateway contract
+on:
+  pull_request:
+    paths:
+      - 'netlify/functions/aksara-telegram.js'
+      - 'netlify/functions/lib/aksara-telegram-gateway.js'
+      - 'tests/aksara-telegram-gateway.test.cjs'
+      - '.github/workflows/aksara-telegram-gateway-tests.yml'
+  push:
+    branches: [feature/aksara-universal-gateway]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check netlify/functions/aksara-telegram.js
+      - run: node --test tests/aksara-telegram-gateway.test.cjs

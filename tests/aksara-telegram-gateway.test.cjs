@@ -1,0 +1,17 @@
+const {test}=require("node:test");
+const assert=require("node:assert/strict");
+const {makeHandler,seal,unseal}=require("../netlify/functions/lib/aksara-telegram-gateway");
+const env={AKSARA_TELEGRAM_ENABLED:"true",AKSARA_TELEGRAM_WEBHOOK_SECRET:"x".repeat(32),AKSARA_TELEGRAM_OWNER_ID:"123",AKSARA_TELEGRAM_MEMORY_KEY:"ab".repeat(32)};
+function fixture(overrides={}){
+ let row=null,etag=0,calls=[];
+ const store={async getWithMetadata(){return row?{data:structuredClone(row),etag:String(etag)}:null;},async setJSON(k,v,o){if(o.onlyIfNew&&row||o.onlyIfMatch&&o.onlyIfMatch!==String(etag))return {modified:false};row=structuredClone(v);etag++;return {modified:true};}};
+ const handler=makeHandler({env:{...env,...overrides},storeFactory:async()=>store,now:()=>1000000,infer:async x=>{calls.push(x);return {reply:"jawapan",provider:"gemini",model:"test"};}});
+ const event=(id=1,text="hai",sender=123,secret=env.AKSARA_TELEGRAM_WEBHOOK_SECRET,type="private")=>({httpMethod:"POST",headers:{"X-Telegram-Bot-Api-Secret-Token":secret},body:JSON.stringify({update_id:id,message:{date:1000,chat:{id:sender,type},from:{id:sender,is_bot:false},text}})});
+ return {handler,event,calls,state:()=>row};
+}
+test("disabled by default; rejects forged webhook",async()=>{let f=fixture({AKSARA_TELEGRAM_ENABLED:"false"});assert.equal((await f.handler(f.event())).statusCode,503);f=fixture();assert.equal((await f.handler(f.event(1,"hai",123,"wrong"))).statusCode,403);assert.equal(f.calls.length,0);});
+test("non-owner and group are ignored; duplicate does not infer twice",async()=>{const f=fixture();await f.handler(f.event(1,"hai",456));await f.handler(f.event(2,"hai",123,env.AKSARA_TELEGRAM_WEBHOOK_SECRET,"group"));const res=await f.handler(f.event(3));assert.equal(JSON.parse(res.body).method,"sendMessage");await f.handler(f.event(3));assert.equal(f.calls.length,1);assert.equal(f.state().history,null);});
+test("opt-in encryption, history continuity, erase",async()=>{const f=fixture();await f.handler(f.event(1,"/memory on"));await f.handler(f.event(2,"private phrase"));assert.ok(!JSON.stringify(f.state()).includes("private phrase"));await f.handler(f.event(3,"next"));assert.equal(f.calls[1].history[0].content,"private phrase");await f.handler(f.event(4,"/reset"));assert.equal(f.state().history,null);assert.equal(f.state().memory,false);});
+test("unknown commands cannot execute or invoke provider",async()=>{const f=fixture();const r=await f.handler(f.event(1,"/shell ls"));assert.match(JSON.parse(r.body).text,/tidak disokong/);assert.equal(f.calls.length,0);});
+test("ciphertext is authenticated and owner scoped",()=>{const key=Buffer.from(env.AKSARA_TELEGRAM_MEMORY_KEY,"hex");const h=[{role:"user",content:"hai"}];const s=seal(h,key,"123");assert.deepEqual(unseal(s,key,"123"),h);assert.throws(()=>unseal(s,key,"456"));});
+test("memory requires a configured key",async()=>{const f=fixture({AKSARA_TELEGRAM_MEMORY_KEY:""});const r=await f.handler(f.event(1,"/memory on"));assert.match(JSON.parse(r.body).text,/belum dikonfigurasi/);assert.equal(f.state().memory,false);});
