@@ -36,11 +36,7 @@ async function infer({question,history=[],memoryNotes="",signal,ip="aksara-agent
  if(typeof data.reply!=="string"||!data.reply.trim())throw Object.assign(Error("Empty inference"),{status:502,category:"EMPTY_REPLY"});
  return {reply:data.reply.slice(0,12000),truncated:data.reply.length>12000,provider:String(data.provider||"unknown").slice(0,40),model:String(data.model||"unknown").slice(0,100),contextOmitted};
 }
-async function research({query,signal}){
- const body={nativeProtocol:1,question:"cari sumber awam: "+query,history:[],nativePlan:{purpose:"chat",task:"research",effort:"low",providers,private:false,search:true,publicQuery:query,url:false,verify:false,outputBudget:1200}};
- const data=await call(body,signal);
- return {sources:data.sources||[],status:data.researchStatus,reply:data.reply};
-}
+const research=require("./aksara-agent-retrieval").makeRetrieval({search:require("../aksara-research-workflow").research,encyclopedia:require("../antara-free-research").publicReferences});
 async function health({signal,ip}={}){
  const data=await call({nativeProtocol:1,providerStatus:true,nativePlan:{purpose:"health",task:"health",effort:"low",providers:["gemini"],private:true}},signal,ip);
  const rows=(data.providers||[]).filter(p=>providers.includes(p.id)).map(p=>p.id+": "+(["online","ready","off","offline","degraded"].includes(p.status)?p.status:"unknown")+(Number.isInteger(p.http)?" · HTTP "+p.http:"")+(Number.isInteger(p.retryAfterSeconds)?" · cooldown "+p.retryAfterSeconds+"s":"")+(p.id==="gemini"&&Array.isArray(p.pool)?" · "+p.pool.length+" slot configured":""));
