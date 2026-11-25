@@ -43,7 +43,7 @@ internal object AksaraTechRegistry {
     val moduleIcons=mapOf("intelligence-v8" to "brain","context" to "book","router" to "network","thinking" to "moon","recovery" to "activity","chat" to "chat","voice" to "voice","studio" to "image","research" to "research","memory" to "shield","compose" to "grid","network" to "external","metrics" to "clock")
     // Each reference is relative to android-native/app/src/main/java/my/aksara/nativeapp.
     val modules = listOf(
-        AksaraTechModule("intelligence-v8", SYSTEM, if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED)"Aksara Native Intelligence V5.7" else "Aksara Intelligence V8", "Native cognitive policy · context dan runtime",
+        AksaraTechModule("intelligence-v8", SYSTEM, if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED)"Aksara Native Intelligence V5.8" else "Aksara Intelligence V8", "Native cognitive policy · context dan runtime",
             "Fakta projek yang sama digunakan pada soalan modul native dan backend. Jawapan fakta mudah boleh menggunakan APK tanpa model awan.",
             listOf("User intent", "Known project facts", "Local answer or backend", "Provider metadata"),
             listOf("core/network/NativeCognitivePlan.kt", "core/network/NativeRequestPolicy.kt", "feature/chat/ChatViewModel.kt"),

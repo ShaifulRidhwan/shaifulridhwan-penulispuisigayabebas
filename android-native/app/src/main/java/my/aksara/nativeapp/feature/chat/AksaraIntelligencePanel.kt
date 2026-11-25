@@ -74,7 +74,7 @@ internal object IntelligenceCatalogue{
                 var topic by rememberSaveable{mutableStateOf("")}
                 var preview by remember{mutableStateOf("")}
                 IntelligenceInput(topic,{topic=it.take(300)},"Topik ingatan")
-                AksaraButton("Pratonton pemilihan nota setempat",{preview=ContextPolicy.selectMemory(state.memoryNotes,topic).ifBlank{"Tiada nota terpilih."}},Modifier.fillMaxWidth(),height=35.dp,enabled=topic.isNotBlank())
+                AksaraButton("Pratonton pemilihan nota setempat",{val unavailable=m.detail.filter{it.retired||it.negative>=2&&it.negative>it.positive}.map{it.topic.lowercase(java.util.Locale.ROOT)}.toSet();val eligibleNotes=state.memoryNotes.lines().filterNot{line->line.startsWith("[Kemahiran Aksara] ")&&line.removePrefix("[Kemahiran Aksara] ").substringBefore(" => ").trim().lowercase(java.util.Locale.ROOT) in unavailable}.joinToString("\n");preview=ContextPolicy.selectMemory(eligibleNotes,topic).ifBlank{"Tiada nota terpilih."}},Modifier.fillMaxWidth(),height=35.dp,enabled=topic.isNotBlank())
                 if(preview.isNotBlank())IntelligenceNote(preview)
                 AksaraButton("Ingat sesi lama",{ask("ingat sesi lama: "+topic)},Modifier.fillMaxWidth(),height=35.dp,enabled=topic.isNotBlank()&&!state.busy)
                 AksaraButton("Rujuk sesi lama melalui Gemini",{ask("rujuk sesi lama: "+topic)},Modifier.fillMaxWidth(),height=35.dp,enabled=topic.isNotBlank()&&!state.busy)
@@ -99,6 +99,15 @@ internal object IntelligenceCatalogue{
                     AksaraButton("Banding versi",{ask("banding versi: "+topic)},Modifier.weight(1f),height=35.dp,enabled=topic.isNotBlank()&&!state.busy)
                     AksaraButton("Uji kemahiran",{ask("uji kemahiran: "+topic)},Modifier.weight(1f),height=35.dp,enabled=topic.isNotBlank()&&!state.busy)
                 }
+                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                    AksaraButton("Maklum balas baik",{ask("maklum balas baik: "+topic)},Modifier.weight(1f),height=35.dp,enabled=topic.isNotBlank()&&!state.busy)
+                    AksaraButton("Maklum balas buruk",{ask("maklum balas buruk: "+topic)},Modifier.weight(1f),height=35.dp,enabled=topic.isNotBlank()&&!state.busy)
+                }
+                var confirmRollback by remember(topic){mutableStateOf(false)}
+                AksaraButton(if(confirmRollback)"Sahkan undur kemahiran" else "Undur kemahiran",{if(confirmRollback){ask("undur kemahiran: "+topic);confirmRollback=false}else confirmRollback=true},Modifier.fillMaxWidth(),height=35.dp,enabled=topic.isNotBlank()&&!state.busy)
+                var correction by rememberSaveable{mutableStateOf("")}
+                IntelligenceInput(correction,{correction=it.take(500)},"Pembetulan prosedur")
+                AksaraButton("Cadang pembetulan",{ask("pembetulan pengalaman: "+topic+" => "+correction)},Modifier.fillMaxWidth(),height=35.dp,enabled=topic.isNotBlank()&&correction.isNotBlank()&&!state.busy)
             }
         }
         "Knowledge Intelligence"->{

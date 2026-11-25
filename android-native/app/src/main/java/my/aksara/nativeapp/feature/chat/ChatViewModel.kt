@@ -555,7 +555,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     // Review is separate from the answer: no replacement of a successful reply.
                     val audit=AksaraReflection.audit(question,finished)
                     var updated=AksaraReflection.record(savedContext,audit)
-                    if(BuildConfig.NATIVE_CORE_ENABLED)updated=NativeEvolution.cultivate(updated,question,previous,finished)
+                    if(BuildConfig.NATIVE_CORE_ENABLED){
+                        val experience=(state.value.archive.takeLast(100)+previous).distinctBy{it.id}.filter{it.id!=user.id&&it.id!=assistant.id}
+                        updated=NativeEvolution.cultivate(updated,question,experience,finished)
+                    }
                     var proposed=false
                     if(AksaraReflection.eligible(question,finished)&&AksaraContinuousLearning.canReview(updated)&&NativeResourceGovernor.allowExtraWork(getApplication<Application>())){
                         updated=AksaraContinuousLearning.attempted(updated)

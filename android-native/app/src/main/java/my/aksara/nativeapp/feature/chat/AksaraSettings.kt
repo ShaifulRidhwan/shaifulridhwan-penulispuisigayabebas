@@ -124,7 +124,7 @@ internal fun AksaraSettings(
                                     SettingsFact("Model respons terakhir",state.lastModel.ifBlank{"Belum dilaporkan"})
                                     AksaraText("Model dipilih automatik mengikut tugasan, kuota dan kesihatan provider.",size=10.5f,color=AksaraColors.muted)
                                     SettingsFact("Provider terakhir",state.lastProvider.ifBlank{"Belum disahkan"})
-                                    SettingsFact("Gateway",if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED)"Native Core V5" else "Web Gateway")
+                                    SettingsFact("Gateway",if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED)"Native Core V5.8" else "Web Gateway")
                                     AksaraText("Cahaya: jawapan jelas dan praktikal. Gelap: analisis kritikal apabila relevan.",size=11f,line=16f,color=AksaraColors.muted)
                                     SettingsLabel("Multi-AI · konteks sesi biasa")
                                     if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED){
