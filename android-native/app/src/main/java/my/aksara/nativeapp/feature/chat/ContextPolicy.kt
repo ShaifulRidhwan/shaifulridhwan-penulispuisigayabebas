@@ -20,7 +20,7 @@ object ContextPolicy {
     }
     private val stop=setOf("yang","dan","atau","untuk","dalam","adalah","dengan","saya",
         "aku","kau","kamu","awak","pada","dari","tentang","apa","bagaimana","kenapa","itu","ini")
-    private val correction=Regex("maksud aku|bukan begitu|bukan macam tu|sebenarnya|pembetulan|jangan ubah|jangan usik|aku pilih|keputusan akhir|kekalkan|yang aku nak",RegexOption.IGNORE_CASE)
+    private val correction=Regex("revert|batalkan|default|maksud aku|bukan begitu|bukan macam tu|sebenarnya|pembetulan|jangan ubah|jangan usik|aku pilih|keputusan akhir|kekalkan|yang aku nak",RegexOption.IGNORE_CASE)
     private val universal=Regex("bahasa|gaya|format|panggil|sentiasa|kekalkan|jangan|elakkan|pilihan|aku suka|aku tak suka|aku nak",RegexOption.IGNORE_CASE)
     private val ordinalWords=listOf("pertama","kedua","ketiga","keempat","kelima","keenam")
     private fun requestedOrdinal(question:String):Int {

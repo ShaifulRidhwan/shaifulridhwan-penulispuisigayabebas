@@ -49,3 +49,36 @@ function prompt(parts){
  return {text,stats:{inputSections:raw.length,outputSections:unique.length,duplicates:raw.length-unique.length,characters:text.length}};
 }
 module.exports={literary,document,decisionLedger,graph,prompt};
+
+/** Bounded CSV/TSV analysis: no formulas or execution; quoted fields/newlines supported. */
+function table(input){
+ const s=String(input||"").slice(0,40000);
+ const first=s.split(/\r?\n/,1)[0]||"";
+ const delimiter=first.includes("\t")?"\t":first.includes(",")?",":null;
+ if(!delimiter)return null;
+ const data=[];let row=[],field="",quoted=false;
+ function endField(){row.push(field);field="";}
+ function endRow(){endField();if(row.some(x=>x.trim()))data.push(row);row=[];}
+ for(let i=0;i<s.length&&data.length<501;i++){
+  const c=s[i];
+  if(c==='"'){if(quoted&&s[i+1]==='"'){field+='"';i++;}else if(quoted||field==="")quoted=!quoted;else field+=c;}
+  else if(!quoted&&c===delimiter)endField();
+  else if(!quoted&&(c==="\n"||c==="\r")){if(c==="\r"&&s[i+1]==="\n")i++;endRow();}
+  else field+=c;
+  if(row.length>30||field.length>8000)return null;
+ }
+ if(quoted)return null;
+ if(data.length<501&&(field.length||row.length))endRow();
+ const header=data.shift();
+ if(!header||header.length<2||data.length<1||header.length>30||data.some(r=>r.length!==header.length))return null;
+ const stats=header.map((name,i)=>{
+  const cells=data.map(r=>r[i].trim()),present=cells.filter(Boolean);
+  const nums=present.filter(x=>/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(x)).map(Number).filter(Number.isFinite);
+  const numeric=nums.length>0&&nums.length===present.length;
+  const sum=nums.reduce((a,b)=>a+b,0);
+  return {name:name.slice(0,100),missing:cells.length-present.length,numeric,
+    ...(numeric&&Number.isFinite(sum)?{count:nums.length,min:Math.min(...nums),max:Math.max(...nums),sum,mean:sum/nums.length}:{})};
+ });
+ return {rows:data.length,columns:header.length,stats,scope:"bounded_supplied_text_first_row_header",possiblyTruncated:s.length===40000||data.length===500};
+}
+module.exports.table=table;

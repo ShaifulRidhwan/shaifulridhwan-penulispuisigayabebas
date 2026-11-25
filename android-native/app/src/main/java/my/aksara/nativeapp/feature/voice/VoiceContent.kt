@@ -46,7 +46,7 @@ private fun voiceStyleInstruction(style:String):String=when(style){
     onStatus:(String,Boolean)->Unit={_,_->}) {
     val context=LocalContext.current
     val preferences=remember(context){context.getSharedPreferences("aksara_voice",android.content.Context.MODE_PRIVATE)}
-    var style by rememberSaveable {mutableStateOf(preferences.getString("language_style","Bahasa Santai")?.takeIf{it in VoiceLanguageStyles}?:"Bahasa Santai")}
+    var style by rememberSaveable {mutableStateOf(if(BuildConfig.NATIVE_CORE_ENABLED)"Bahasa Santai" else preferences.getString("language_style","Bahasa Santai")?.takeIf{it in VoiceLanguageStyles}?:"Bahasa Santai")}
     var captionsVisible by rememberSaveable {mutableStateOf(preferences.getBoolean("captions_visible",true))}
     val startPtt=remember(context) {preferences.getBoolean("push_to_talk",false)}
     // A Gemini Live system instruction is fixed for the socket lifetime.
@@ -61,7 +61,7 @@ private fun voiceStyleInstruction(style:String):String=when(style){
         VoiceContextSync.snapshot(chatHistory.filterNot{it.incomplete}
             .map{VoiceContextTurn(it.role,it.text)},limit=12,maxChars=4600)
     }
-    val notes=if(memoryEnabled)memoryNotes.take(700) else ""
+    val notes=if(memoryEnabled)my.aksara.nativeapp.feature.chat.ContextPolicy.selectMemory(memoryNotes,chatHistory.lastOrNull{it.role=="user"}?.text.orEmpty()).take(700) else ""
     val modePrompt=if(mode=="gelap")"Kritikal, mendalam dan sinis secara beralasan." else "Santai, jelas dan responsif."
     val lock="UTAMAKAN Bahasa Melayu Malaysia (ms-MY) sepanjang perbualan. " +
         "Jangan tiba-tiba bertukar ke bahasa Sepanyol, Inggeris atau bahasa lain. " +

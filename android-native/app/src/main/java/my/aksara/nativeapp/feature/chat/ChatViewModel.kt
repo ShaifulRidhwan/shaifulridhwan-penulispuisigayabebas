@@ -111,6 +111,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     provider = if (it.role == "assistant") "gemini" else null) }
             if (messages.isEmpty()) return@launch
             state.first { it.loaded }
+            if(BuildConfig.NATIVE_CORE_ENABLED)NativeEcosystemBridge.voiceCompleted(messages.size)
             mutable.update { it.copy(messages = it.messages + messages,
                 sessionStarts = if (it.messages.isEmpty() || it.resumedFromHistory) (it.sessionStarts + messages.first().id).distinct() else it.sessionStarts,
                 resumedFromHistory = false) }
@@ -303,6 +304,16 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (activeRequestId == requestId)
                     mutable.update { it.copy(responsePhase = "context") }
+                val episode=if(BuildConfig.NATIVE_CORE_ENABLED&&effective==null&&documentText.isBlank())NativeEpisodicMemory.request(question)else null
+                val recalled=if(episode!=null&&savedContext.memoryEnabled&&contextReadable)withContext(Dispatchers.Default){NativeEpisodicMemory.retrieve(state.value.archive,state.value.sessionStarts,(previous.map{it.id}+user.id+assistant.id).toSet(),episode.topic)}else emptyList()
+                val localEpisode=if(episode==null)null else if(!savedContext.memoryEnabled||!contextReadable)"Memori tidak tersedia." else if(episode.topic.isBlank())"Format: ingat sesi lama: topik (setempat), atau rujuk sesi lama: soalan (Gemini sahaja)." else if(!episode.cloud||recalled.isEmpty())NativeEpisodicMemory.render(recalled) else null
+                val localBridge=if(BuildConfig.NATIVE_CORE_ENABLED&&effective==null&&documentText.isBlank()&&episode==null)withContext(Dispatchers.IO){runCatching{NativeEcosystemBridge.answer(getApplication<Application>(),question)}.getOrElse{"Snapshot setempat tidak tersedia."}}else null
+                val direct=localEpisode?:localBridge
+                if(direct!=null){
+                    val model=if(localEpisode!=null)"native-episodic-v1" else "native-ecosystem-v1"
+                    mutable.update{v->v.copy(messages=v.messages.map{if(it.id==assistant.id)it.copy(text=direct,incomplete=false,provider="aksara_local",model=model)else it},lastProvider="aksara_local",lastModel=model,completedRequests=v.completedRequests+1,responsePhase="finalizing")}
+                    return@launch
+                }
                 // Local, explicitly requested learning. Do not learn from untrusted documents,
                 // assistant-generated text or a partial response; persist before acknowledging.
                 if(question.trim().startsWith("pindah kemahiran:",true)&&effective==null&&documentText.isBlank()){
@@ -447,6 +458,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     learningLedger=savedContext.learning,semanticTopics=semanticTopics
                 )
                 if(BuildConfig.NATIVE_CORE_ENABLED){
+                    if(episode?.cloud==true&&recalled.isNotEmpty())payload.put("episodicContext",NativeEpisodicMemory.context(recalled))
                     payload.put("contextFallback",getApplication<Application>().getSharedPreferences("aksara_native_routing",android.content.Context.MODE_PRIVATE).getBoolean("context_fallback",true))
                     completed.lastOrNull{it.role=="assistant"&&!it.incomplete}?.provider?.let{payload.put("preferredProvider",it)}
                     val plan=NativeRequestPolicy.prepare(payload).getJSONObject("nativePlan")
@@ -506,7 +518,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     pending.flush()
 
-                    if(event is ChatEvent.Done)finishedEvent=event
+                    if(event is ChatEvent.Done){finishedEvent=event;if(BuildConfig.NATIVE_CORE_ENABLED)NativeEcosystemBridge.chatCompleted()}
                     if(event is ChatEvent.Done && event.thoughtLedger.isNotEmpty()) {
                         savedContext = savedContext.copy(thoughtLedger = ContextPolicy.mergeThoughtLedger(savedContext.thoughtLedger,event.thoughtLedger))
                     }
@@ -538,7 +550,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 }
                 val finished=finishedEvent
-                if(finished!=null && savedContext.memoryEnabled && contextReadable && effective==null && documentText.isBlank() && news==null && activeRequestId==requestId){
+                if(finished!=null && episode==null && savedContext.memoryEnabled && contextReadable && effective==null && documentText.isBlank() && news==null && activeRequestId==requestId){
                     // Review is separate from the answer: no replacement of a successful reply.
                     val audit=AksaraReflection.audit(question,finished)
                     var updated=AksaraReflection.record(savedContext,audit)
@@ -781,6 +793,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         contextStore.save(SavedConversationContext(memoryEnabled=false))
                         pendingStore.save(emptyList())
                         NativeQualityFeedback(getApplication<Application>()).clear()
+                        NativeEcosystemBridge.clear()
                         savedContext=SavedConversationContext(memoryEnabled=false)
                         activeAttachment=null
                         mutable.update { current ->

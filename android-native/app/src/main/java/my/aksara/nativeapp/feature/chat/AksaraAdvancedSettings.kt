@@ -43,7 +43,7 @@ internal object AksaraTechRegistry {
     val moduleIcons=mapOf("intelligence-v8" to "brain","context" to "book","router" to "network","thinking" to "moon","recovery" to "activity","chat" to "chat","voice" to "voice","studio" to "image","research" to "research","memory" to "shield","compose" to "grid","network" to "external","metrics" to "clock")
     // Each reference is relative to android-native/app/src/main/java/my/aksara/nativeapp.
     val modules = listOf(
-        AksaraTechModule("intelligence-v8", SYSTEM, if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED)"Aksara Native Intelligence V5" else "Aksara Intelligence V8", "Native cognitive policy · context dan runtime",
+        AksaraTechModule("intelligence-v8", SYSTEM, if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED)"Aksara Native Intelligence V5.7" else "Aksara Intelligence V8", "Native cognitive policy · context dan runtime",
             "Fakta projek yang sama digunakan pada soalan modul native dan backend. Jawapan fakta mudah boleh menggunakan APK tanpa model awan.",
             listOf("User intent", "Known project facts", "Local answer or backend", "Provider metadata"),
             listOf("core/network/NativeCognitivePlan.kt", "core/network/NativeRequestPolicy.kt", "feature/chat/ChatViewModel.kt"),
@@ -52,7 +52,7 @@ internal object AksaraTechRegistry {
             "Penyediaan konteks menggabungkan sejarah dan maklumat relevan sebelum request.",
             listOf("Input pengguna", "Session & context", "Backend request", "Respons"),
             listOf("feature/chat/ContextPolicy.kt", "feature/chat/SessionTimeline.kt", "feature/chat/ChatViewModel.kt"),
-            "Pemilihan topik bukan vector embedding. Tiada memori berterusan tanpa persetujuan."),
+            "Pemilihan topik bukan vector embedding. Arkib tersulit sedia ada menyokong ingatan episodik atas permintaan; cloud hanya melalui rujukan eksplisit."),
         AksaraTechModule("router", SYSTEM, "Multi-AI Orchestration", "Provider routing & provenance",
             if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED) "Android menggunakan Native Gateway berasingan; keputusan konteks dan pemilihan provider bermula di Native Core." else "Android menggunakan Web Gateway lama; Native Core belum diaktifkan.",
             listOf("Chat request", "Backend orchestration", "Provider result", "Metadata display"),
@@ -92,7 +92,7 @@ internal object AksaraTechRegistry {
             "Sesi, draf tersulit dan pilihan memori dikawal dalam aplikasi.",
             listOf("User consent", "Local storage", "Restore", "Optional export"),
             listOf("feature/chat/AksaraSettings.kt", "feature/chat/ChatViewModel.kt", "core/storage/"),
-            "Eksport JSON ialah teks biasa. Memori tidak patut diaktifkan tanpa persetujuan."),
+            "Eksport JSON ialah teks biasa. Memori ON secara lalai untuk pemasangan baharu; pilihan OFF dihormati."),
         AksaraTechModule("compose", DIAGNOSTICS, "Android UI Runtime", "Kotlin, Compose, Haze",
             "Komponen menggunakan token Liquid Glass, typography dan animasi bersama.",
             listOf("Compose state", "Glass tokens", "Haze rendering", "Navigation"),
@@ -195,6 +195,13 @@ internal object AksaraTechRegistry {
                         AksaraText("Undian pemilik, bukan skor ketepatan. Maksimum 200 rekod metadata setempat; tiada teks dan tiada perubahan routing automatik.",size=10f,line=15f,color=AksaraColors.muted)
                         var confirmQualityClear by remember{mutableStateOf(false)}
                         AksaraButton(if(confirmQualityClear)"Sahkan padam penilaian" else "Padam penilaian",{if(confirmQualityClear){feedback.clear();ratings=emptyList();confirmQualityClear=false}else confirmQualityClear=true},Modifier.fillMaxWidth(),height=34.dp,enabled=ratings.isNotEmpty())
+                    }
+                    if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED){
+                        AdvancedHeading("Native Ecosystem · V5.7")
+                        val activity by NativeEcosystemBridge.events.collectAsState()
+                        AdvancedFact("Chat / Voice / Research", "${activity.chat} / ${activity.voice} / ${activity.research}")
+                        AksaraText("ingat sesi lama: topik · rujuk sesi lama: soalan · status peranti · status workspace · status linux · diagnostik linux: kernel",size=10f,line=15f,color=AksaraColors.muted)
+                        AksaraText("Ingatan setempat tidak dihantar ke cloud kecuali rujukan eksplisit (Gemini sahaja). Arahan diagnostik memerlukan salin dan tindakan manual.",size=10f,line=15f,color=AksaraColors.muted)
                     }
                     AdvancedHeading("Current Runtime Snapshot")
                     if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED){

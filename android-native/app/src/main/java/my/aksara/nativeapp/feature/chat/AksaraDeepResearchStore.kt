@@ -40,6 +40,13 @@ internal class ResearchCheckpoint(context:Context){
         .put("provider",done.provider).put("model",done.model).put("researchStatus",done.researchStatus)
         .put("toolsUsed",JSONArray(done.toolsUsed)).put("evidenceProfile",JSONObject().put("level",done.evidenceLevel))
         .put("sources",JSONArray().apply{done.sources.take(40).forEach{(title,url)->put(JSONObject().put("title",title).put("url",url))}})
+        .put("evidenceGraph",graph(done))
+    private fun graph(done:ChatEvent.Done):JSONObject{
+        val refs=done.evidenceLinks.map{it.sourceUrl to it.sourceTitle}.distinctBy{it.first}.take(6)
+        val ids=refs.mapIndexed{i,ref->ref.first to "s"+(i+1)}.toMap()
+        return JSONObject().put("sources",JSONArray().apply{refs.forEach{(url,title)->put(JSONObject().put("id",ids[url]).put("url",url).put("title",title))}})
+            .put("claims",JSONArray().apply{done.evidenceLinks.groupBy{it.claimId}.entries.take(12).forEach{(id,links)->put(JSONObject().put("id",id).put("text",links.first().claim).put("edges",JSONArray().apply{links.filter{it.sourceUrl in ids}.take(6).forEach{link->put(JSONObject().put("source",ids[link.sourceUrl]).put("relation",link.relation))}}))}})
+    }
     private fun decode(value:JSONObject)=Ndjson.parse(value.toString()) as ChatEvent.Done
     @Synchronized fun save(snapshot:Snapshot){
         val json=JSONObject().put("topic",snapshot.topic.take(1800))
