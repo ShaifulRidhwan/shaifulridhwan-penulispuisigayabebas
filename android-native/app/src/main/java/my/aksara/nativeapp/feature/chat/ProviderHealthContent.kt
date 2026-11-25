@@ -47,7 +47,7 @@ import java.util.Date
                     })
             }
             Spacer(Modifier.height(8.dp))
-            AksaraText("Disemak: $checked · Ready bukan bukti inferens berjaya. Refresh menguji prompt sintetik (cache 90 saat).",
+            AksaraText("Disemak: $checked · Ready bukan bukti inferens berjaya. Refresh membaca status sebenar tanpa prompt sintetik.",
                 size=10f,line=14f,color=AksaraColors.muted)
         }
         Spacer(Modifier.height(10.dp))

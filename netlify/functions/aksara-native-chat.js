@@ -5,7 +5,7 @@
 const {boundedText,requestControl,readSSE}=require("./lib/aksara-transport");
 const Security=require("./aksara-security-shield");
 const Upload=require("./lib/aksara-large-upload");
-const Pool=require("./lib/gemini-text-pool").createPool();
+const Pool=require("./lib/gemini-native-pool").createPool();
 const Router=require("./aksara-native-provider-router");
 const Cloudflare=require("./aksara-cloudflare-rest");
 const Cap=require("./aksara-capabilities");
@@ -158,9 +158,9 @@ async function gemini(r,system,question,tools,{signal,onDelta,deadline,firstBudg
    data={candidates:[candidate]};
   }else{data=await response.json();candidate=data?.candidates?.[0]||{};reply=visible(candidate);}
   if(!reply.trim())throw fail(502,"Jawapan Gemini kosong.");
-  if(slot)Pool.success(slot.slot,{model,latencyMs:Date.now()-started});
+  if(slot&&r.purpose!=="health")Pool.success(slot.slot,{model,latencyMs:Date.now()-started});
   return {reply:reply.trim(),provider:"gemini",model,data,candidate};
- }catch(e){if(slot&&!signal?.aborted)Pool.failure(slot.slot,e,{model,latencyMs:Date.now()-started});throw e;}finally{control.close();}
+ }catch(e){if(slot&&!signal?.aborted&&r.purpose!=="health")Pool.failure(slot.slot,e,{model,latencyMs:Date.now()-started});throw e;}finally{control.close();}
 }
 async function semanticRank(p,signal,fetchFn=fetch){
  const q=typeof p.semanticQuery==="string"?p.semanticQuery.trim():"";
@@ -231,10 +231,10 @@ function statusSnapshot(ai,freeModels=null,probes=[]){
   const allSlotsBad=id==="gemini"&&pool.length>0&&pool.every(p=>p.status==="offline"||p.status==="degraded");
   const status=!enabled?"off":cooldown?"offline":allSlotsBad?"degraded":old&&now-old.at<90000&&old.at>=observed.at?"online":"ready";
   const probe=probes.find(p=>p.id===id);
-  if(probe&&enabled&&!cooldown&&(!old||old.at<=(probe.checkedAt||0)))return {...probe,...(id==="gemini"?{pool}:{})};
+  if(probe&&enabled&&!cooldown&&(!old||now-old.at>=90000)&&observed.at<=(probe.checkedAt||0))return {...probe,...(id==="gemini"?{pool}:{})};
   return {id,status,model:old?.model||(id==="gemini"?modelFor("low"):undefined),reason:!enabled?"not_configured":cooldown?(observed.status===429?"rate_limit":"cooldown"):allSlotsBad?"gemini_slots_degraded":status==="online"?"recent_reply":"native_gateway_configured",...(cooldown?{retryAfterSeconds:cooldown,http:observed.status||undefined}:{}),...(id==="gemini"?{pool}:{})};
  });
- return {ok:true,providers,checkedAt:Date.now(),capabilities:Cap.manifest(),nativeCore:true,nativeRevision:5,nativePatch:"context-routing-v5.7",identityRevision:IDENTITY_REVISION,providerHealthRevision:2,nativeParityRevision:3,freeModels:freeModels||{status:"unavailable",models:[],total:0},runtime:Runtime.diagnostics()};
+ return {ok:true,providers,checkedAt:Date.now(),capabilities:Cap.manifest(),nativeCore:true,nativeRevision:5,nativePatch:"context-routing-v5.7-health-v3",identityRevision:IDENTITY_REVISION,providerHealthRevision:3,nativeParityRevision:3,freeModels:freeModels||{status:"unavailable",models:[],total:0},runtime:Runtime.diagnostics()};
 }
 const healthProbes={at:0,rows:[],pending:null};
 async function probeProviders(ai){
@@ -250,20 +250,19 @@ async function probeProviders(ai){
    try{
     const question="Balas dengan perkataan OK sahaja.";
     const system="Ujian sambungan sintetik. Balas OK sahaja.";
-    const result=id==="gemini"?await gemini({effort:"low",purpose:"chat",outputBudget:512,history:[],media:[],files:[]},system,question,[],{signal:control.signal,deadline:start+10500,firstBudget:10000}):
+    const result=id==="gemini"?await gemini({effort:"low",purpose:"health",outputBudget:64,history:[],media:[],files:[]},system,question,[],{signal:control.signal,deadline:start+10500,firstBudget:10000}):
       await Router.complete({system,history:[],question,maxTokens:512,only:[id],nativeTransport:true,cloudflareAI:ai,deadline:start+10500,timeoutMs:10000,signal:control.signal,reasoningLevel:"low"});
     if(result?.reply&&/\bOK\b/i.test(result.reply)){
-     Runtime.observe(id,true,Date.now()-start);
-     recent.set(id,{at:Date.now(),model:result.model});
+     // Synthetic checks never override real chat health or consume chat throttle.
      return {id,status:"online",model:result.model,reason:"synthetic_inference_verified",http:200,latencyMs:Date.now()-start};
     }
     const failure=result?.attempts?.find(a=>a.provider===id);
     const http=Number(failure?.status)||0;
-    if(http)Runtime.observe(id,false,Date.now()-start,http);
+
     return {id,status:http?"offline":"ready",reason:http?"probe_rejected":"probe_inconclusive",...(http?{http}:{}),latencyMs:Date.now()-start};
    }catch(error){
     const http=Number(error.status)||0;
-    if(http)Runtime.observe(id,false,Date.now()-start,http,Date.now(),error.retryAfterSeconds);
+
     return {id,status:http?"offline":"ready",reason:http?"probe_rejected":"probe_timeout_or_transport",...(http?{http}:{}),latencyMs:Date.now()-start};
    }finally{control.close();}
   }));
@@ -282,7 +281,7 @@ async function handler(event){
  if(r.purpose==="health"){
   const catalog=Router.configured(ai).some(x=>x.id==="openrouter")?Router.freeCatalog():Promise.resolve(null);
   const ip=String(event.headers?.["x-nf-client-connection-ip"]||"unknown").split(",")[0];
-  const probe=p.probe===true&&flags.aiEnabled&&!throttle(ip)&&process.env.AKSARA_V5_GLOBAL_GUARD!=="true";
+  const probe=p.probe===true&&flags.aiEnabled&&process.env.AKSARA_NATIVE_ALLOW_SYNTHETIC_PROBE==="true"&&process.env.AKSARA_V5_GLOBAL_GUARD!=="true";
   const [freeModels,rows]=await Promise.all([catalog,probe?probeProviders(ai):Promise.resolve([])]);
   return response(200,{...statusSnapshot(ai,freeModels,rows),probeStatus:p.probe!==true?"not_requested":!probe?"restricted_or_rate_limited":rows.length?"completed":"no_eligible_provider"});
  }

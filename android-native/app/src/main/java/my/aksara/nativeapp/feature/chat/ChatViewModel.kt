@@ -171,7 +171,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         return viewModelScope.launch {
         try {
             val started=android.os.SystemClock.elapsedRealtime()
-            val response = api.post(BackendRoutes.CHAT, JSONObject().put("providerStatus", true).apply{if(probe&&BuildConfig.NATIVE_CORE_ENABLED)put("probe",true)})
+            val response = api.post(BackendRoutes.CHAT, JSONObject().put("providerStatus", true).apply{// Refresh reads observed health without spending inference quota.
+                put("probe",false)})
             val healthMs=android.os.SystemClock.elapsedRealtime()-started
             val capabilities = P3Intelligence.inventory(response)
             val modelRegistry = P3Intelligence.models(response)
