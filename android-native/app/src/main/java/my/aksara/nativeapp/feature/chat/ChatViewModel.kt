@@ -7,6 +7,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import my.aksara.nativeapp.BuildConfig
 import my.aksara.nativeapp.core.network.*
@@ -96,7 +97,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 mutable.update { it.copy(error = "Sesi tersimpan belum dapat dibaca. Fail asal dikekalkan.", loaded = true) }
             }
         }
-        viewModelScope.launch { DeviceLinkForeground.active.collect { active -> if(!active){remoteEpoch++;remoteJob?.cancel();remoteJob=null;deviceLink.pause()} } }
+        viewModelScope.launch { DeviceLinkForeground.active.collect { active -> if(!active){remoteEpoch++;remoteJob?.cancel();remoteJob=null;linkJob?.cancel();deviceLink.pause()} } }
         refreshProviders()
     }
     fun setMode(mode: String) { if(mode in listOf("cahaya","gelap")) mutable.update { it.copy(mode = mode) } }
@@ -250,7 +251,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun send(question: String, documentText: String = "", documentName: String = "", media: JSONArray? = null,
              uploadedFiles: JSONArray? = null, attachmentNames: List<String> = emptyList()): Boolean {
-        if (question.isBlank() || state.value.busy || !state.value.loaded) return false
+        if (question.isBlank() || state.value.busy || !state.value.loaded || linkJob?.isActive==true) return false
         if(handleLinkCommand(question))return true
         val previous = state.value.messages
         val newAttachment = attachmentNames.isNotEmpty() ||
@@ -857,7 +858,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun eraseLocalData():Boolean = withContext(Dispatchers.Main.immediate) {
         if(!state.value.loaded || state.value.busy || !storageReadable ||
             !contextReadable || !pendingReadable)return@withContext false
-        remoteEpoch++;remoteJob?.cancel();deviceLink.clearLocal()
+        remoteEpoch++;remoteJob?.cancel();linkJob?.cancel();deviceLink.clearLocal()
         try {
             archiveMutex.withLock {
                 contextMutex.withLock {

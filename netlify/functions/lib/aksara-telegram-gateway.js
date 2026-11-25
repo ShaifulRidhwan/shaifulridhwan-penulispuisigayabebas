@@ -80,7 +80,9 @@ function makeHandler({env=process.env,storeFactory,infer,agentCommand,linkComman
    if(text.startsWith("/")&&agentCommand){const answer=await agentCommand(text);if(answer!==null)return send(chat,answer);}
    if(text.startsWith("/"))return send(chat,"Arahan tidak disokong. Guna /help.");
    const history=next.memory&&cfg.key?unseal(next.history,cfg.key,cfg.owner):[];
-   const result=await infer({question:text,history,memoryNotes:sharedNotes?await sharedNotes():""});
+   let memoryNotes="";
+   if(sharedNotes){try{memoryNotes=await sharedNotes();}catch(_){return send(chat,"Nota bersama tidak dapat diperiksa. Cuba semula.");}}
+   const result=await infer({question:text,history,memoryNotes});
    if(!result||typeof result.reply!=="string"||!result.reply.trim())return send(chat,"Native Gateway belum berjaya menjawab. Cuba semula.");
    const answer=result.reply.trim().slice(0,MAX_TEXT-200);
    let warning="";

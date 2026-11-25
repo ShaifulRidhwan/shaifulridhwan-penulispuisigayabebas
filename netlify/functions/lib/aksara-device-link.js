@@ -61,7 +61,7 @@ function makeLink({store,env=process.env,now=Date.now}){
     return value("/shared on | off | list | clear");
    }
    if(cmd==="/remember"){if(!s.shared)return value("Aktifkan /shared on dahulu.");const n=note(s,arg);return n?value("Nota bersama disimpan.",n):value("Format /remember nama teks (500 aksara, maksimum 16 nota; tiada rahsia).");}
-   if(cmd==="/forget")return value("Nota bersama dipadam.",forget(s,arg));
+   if(cmd==="/forget"){if(!keys.test(arg)||!Object.hasOwn(s.notes,arg))return value("Nota tidak ditemui.");return value("Nota bersama dipadam.",forget(s,arg));}
    if(cmd==="/remotecancel")return value("Tugasan remote dibatalkan; tindakan yang sudah bermula mungkin tidak dapat ditarik balik.",{...s,job:null});
    if(cmd==="/remoteresult"){
     const j=s.job;if(!jobOK(j,t))return value("Tiada hasil aktif.");
@@ -98,7 +98,7 @@ function makeLink({store,env=process.env,now=Date.now}){
    }
    const j=s.job;
    if(!s.device.remote||!jobOK(j,t)||j.id!==body.id)return fail(409,"Task expired or cancelled");
-   if(body.op==="claim"&&j.phase==="queued"&&(!j.approval||body.approved===true))return ok({claimed:true},{...s,job:{...j,phase:"running"}});
+   if(body.op==="claim"&&t-s.device.seen<25000&&j.phase==="queued"&&(!j.approval||body.approved===true))return ok({claimed:true},{...s,job:{...j,phase:"running"}});
    if(body.op==="result"&&j.phase==="running"&&typeof body.result==="string"&&body.result.length<=3000&&["ok","partial","unavailable"].includes(body.resultStatus))return ok({}, {...s,job:{...j,phase:"done",status:body.resultStatus,result:body.result}});
    return fail(409,"Invalid transition");
   });

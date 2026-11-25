@@ -89,6 +89,16 @@ internal class DeviceLinkSession {
         val requires=name in setOf("weather","forecast","prayer","explorer","research","generate","probe")
         check(!requires||approved)
         check(arg.length<=240)
+        check(when(name){
+            "monitor","registry","commit","studio","weather","prayer"->arg.isBlank()
+            "linux"->arg.isBlank()||arg.matches(Regex("(?:all:[1-9][0-9]?|[a-z0-9+,-]{1,80})"))
+            "crypto"->arg.isBlank()||arg.matches(Regex("(BTC|ETH|SOL)(,(BTC|ETH|SOL)){0,2}"))
+            "forecast"->arg in setOf("","hari","esok","petang","malam","minggu")
+            "explorer"->arg in setOf("","py","csv")
+            "research","generate"->arg.isNotBlank()
+            "probe"->NativeLinuxProbe.supported(arg)
+            else->false
+        })
         if(name=="probe")check(NativeLinuxProbe.supported(arg))
         check(request("claim",id=id,approved=approved).optBoolean("claimed"))
         pending=null
