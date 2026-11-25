@@ -133,3 +133,23 @@ test("V4 public queue signature scope and weighted admission",async()=>{
 test("public session preferences and local data tools",async()=>{
  const p=require("../netlify/functions/lib/aksara-telegram-public-profile"),x=require("../netlify/functions/lib/aksara-telegram-public-extras"),store=budgetStore();assert.match(await p.command({text:"/session coding",store,id:"user"}),/coding/);assert.equal((await p.read(store,"user")).value.session,"coding");assert.equal((await p.read(store,"other")).value.session,"default");assert.match(x.local("/data a,b\n1,2\n3,4"),/purata 2/);assert.equal(x.natural("ringkaskan ayat ini"),"/summarize ayat ini");
 });
+
+test("public agent jobs are isolated, signed dispatch runs once, and results reach correct chat",async()=>{
+ const j=require("../netlify/functions/lib/aksara-telegram-public-jobs"),store=budgetStore(),bs=budgetStore(),sent=[];
+ const e={...env,AKSARA_AGENT_STATE_KEY:"cd".repeat(32),AKSARA_TELEGRAM_PUBLIC_ENABLED:"true",AKSARA_TELEGRAM_PUBLIC_AGENT_ENABLED:"true"};
+ const kicked=[];const r=j.makeJobs({env:e,jobStore:()=>store,budgetStore:()=>bs,cfg:{daily:100,perUser:30,perMinute:2,globalMinute:30,concurrent:4},now:()=>1000000,kick:async(chat,job)=>{kicked.push({chat,job});return true;},infer:async x=>({reply:x.question.includes("alpha")?"alpha analysis":"beta analysis",provider:"groq",model:"test"}),research:async()=>({sources:[]}),bot:{send:async(chat,text)=>sent.push({chat,text})}});
+ const cmd=(raw,text,k)=>r.command({raw,id:j.pid(raw,e),text,update:{id:k,date:1000}});
+ assert.match(await cmd("456","/agent alpha",1),/diterima/);assert.match(await cmd("789","/agent beta",2),/diterima/);
+ assert.equal(await r.execute({chat:"789",job:kicked[0].job}),"ignored");
+ assert.equal(await r.execute(kicked[0]),"done");assert.equal(await r.execute(kicked[0]),"ignored");
+ assert.equal(await r.execute(kicked[1]),"done");
+ assert.match(await cmd("456","/job",3),/alpha analysis/);assert.doesNotMatch(await cmd("456","/job",4),/beta analysis/);
+ assert.ok(sent.some(x=>x.chat==="456"&&x.text.includes("alpha analysis")));assert.ok(sent.some(x=>x.chat==="789"&&x.text.includes("beta analysis")));
+});
+test("public account blocks and quota overrides persist across pause and enforce admission",async()=>{
+ const b=require("../netlify/functions/lib/aksara-telegram-public-budget"),store=budgetStore(),cfg={daily:100,perUser:10,perMinute:2,concurrent:4,globalMinute:30};
+ await b.userControl(store,"a","limit",1);await b.userControl(store,"b","block");await b.setPaused(store,true);await b.setPaused(store,false);
+ assert.equal((await b.reserve(store,{id:"b",update:{id:1,date:1},now:1000,cfg})).reason,"blocked");
+ const c=await b.reserve(store,{id:"a",update:{id:2,date:1},now:1000,cfg});assert.ok(c.ok);assert.equal(c.remaining,0);
+ assert.equal((await b.reserve(store,{id:"a",update:{id:3,date:1},now:1000,cfg})).reason,"user");await b.userControl(store,"a","block");assert.equal(await b.valid(store,c,1000),false);
+});

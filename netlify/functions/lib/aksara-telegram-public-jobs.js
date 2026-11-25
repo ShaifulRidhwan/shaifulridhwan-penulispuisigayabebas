@@ -34,7 +34,7 @@ function makeJobs({env=process.env,jobStore,budgetStore,cfg,infer,research,bot,s
   const store=await jobStore(),bs=await budgetStore(),r=runtime({store,env,chat:raw,id,infer,research,now});
   let row=await read(store,id),q=row?.data;
   const active=q&&["queued","running"].includes(q.state)&&q.expires>now();
-  if(verb==="/job"||verb==="/trace")return q?.kind==="image"?"Studio · "+q.state.toUpperCase()+"\n"+(q.note||"Imej dihantar apabila siap."):await r.command(verb);
+  if(verb==="/job"||verb==="/trace")return q?.kind==="image"?"Studio · "+q.state.toUpperCase()+"\n"+(q.note||"Imej dihantar apabila siap."):(await r.command(verb))+(q?.note?"\nDispatch: "+q.note:"");
   if(verb==="/skills"||verb==="/skillapprove"||verb==="/skillforget")return enabled(env,"agent")?r.command(text):"Agent awam belum diaktifkan.";
   if(verb==="/cancel"||verb==="/forgetjob"){
    if(q&&active){if(!(await write(store,id,row,{...q,state:"cancelled",payload:null,note:"Dibatalkan oleh pengguna."}))?.modified)return "Tugasan sedang berubah. Cuba semula.";if(q.state==="queued")await Budget.finish(bs,q.claim,{now:now()});}
@@ -48,10 +48,11 @@ function makeJobs({env=process.env,jobStore,budgetStore,cfg,infer,research,bot,s
    return await kick(raw,q.job,env)?"Dispatch diterima. /job untuk status.":"Dispatch belum disahkan. Cuba /run.";
   }
   if(!enabled(env,kind))return "Fungsi ini belum diaktifkan untuk pengguna awam.";
+  if(!bot)return "Penghantaran bot belum dikonfigurasi.";
   if(active)return "Satu tugasan aktif setiap pengguna. /job atau /cancel.";
   if(verb!=="/resume"&&verb!=="/skillrun"&&(!arg||arg.length>(verb==="/deepresearch"?180:verb==="/image"?1200:1800)||Policy.PRIVATE.test(arg)))return "Masukkan objektif awam yang sesuai selepas "+verb+". Jangan hantar maklumat sulit.";
   const claim=await Budget.reserve(bs,{id,update,now:now(),cfg,units:kind==="image"?4:12,leaseMs:TTL});
-  if(!claim.ok)return claim.reason==="duplicate"?null:"Tugasan belum diterima: kuota, kapasiti atau penyelenggaraan. /quota untuk semak.";
+  if(!claim.ok)return claim.reason==="duplicate"?null:claim.reason==="blocked"?"Akses A.I. awam akaun ini disekat.":"Tugasan belum diterima: kuota, kapasiti atau penyelenggaraan. /quota untuk semak.";
   let attached=false;
   try{
    let job,payload=null;

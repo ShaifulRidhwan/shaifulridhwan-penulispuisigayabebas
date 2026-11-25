@@ -14,7 +14,7 @@ export default async function(request){
  const store=name=>getStore({name,consistency:"strong"});
  const studio=studioCore.createHandler({reserve:(e,c,k)=>studioQuota.reserve(e,c,k,{store:store("studio-antara-quota-v2")})});
  const runner=jobs.makeJobs({jobStore:()=>store("aksara-public-jobs-v4"),budgetStore:()=>store("aksara-telegram-public-v1"),cfg:gateway.config(),infer:native.infer,research:native.research,bot,studio:async({prompt,ip})=>{
-  const result=await studio({httpMethod:"POST",headers:{"x-nf-client-connection-ip":ip},body:JSON.stringify({prompt,model:"schnell",style:"none",ratio:"1:1",quality:"fast"})});
+  const result=await studio({httpMethod:"POST",headers:{"x-nf-client-connection-ip":ip,"content-type":"application/json",host:"native-gateway--shaifulridhwan-penulispuisigayabebas.netlify.app",origin:"https://native-gateway--shaifulridhwan-penulispuisigayabebas.netlify.app"},body:JSON.stringify({prompt,model:"schnell",style:"none",ratio:"1:1",quality:"fast"})});
   if(result.statusCode!==200)throw Error("Studio failed");
   return JSON.parse(result.body);
  }});
