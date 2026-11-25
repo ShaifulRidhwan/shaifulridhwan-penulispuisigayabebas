@@ -1,4 +1,4 @@
-name: AKSARA Native V6 Full Alpine Owner APK
+name: AKSARA Native V6.5 Full Alpine Owner APK
 on:
   push:
     branches: ['feature/aksara-native-v6']
@@ -275,7 +275,7 @@ jobs:
           set -euo pipefail
           mkdir -p delivery
           tag="$(printf '%s' "$AKSARA_PREVIEW_HEAD_SHA" | cut -c1-8)"
-          apk="AKSARA-NATIVE-V6-FULL-LINUX-$tag.apk"
+          apk="AKSARA-NATIVE-V6.5-FULL-LINUX-$tag.apk"
           cp android-native/app/build/outputs/apk/debug/app-debug.apk "delivery/$apk"
           # Owner-tested PR326 full Alpine APK measured 766233021 bytes (~731 MiB).
           # V5.7 bundled Latin OCR adds native libraries and model assets (observed APK 907545646 bytes).
@@ -318,7 +318,7 @@ jobs:
           grep -F "package: name='my.aksara.nativeapp.preview.p336.c$tag'" delivery/BADGING.txt
           grep -F "targetSdkVersion:'28'" delivery/BADGING.txt
           sha256sum "delivery/$apk" > delivery/SHA256SUMS.txt
-          tar -czf "delivery/AKSARA-NATIVE-V6-$tag-proot-source.tar.gz" \
+          tar -czf "delivery/AKSARA-NATIVE-V6.5-$tag-proot-source.tar.gz" \
             -C "$RUNNER_TEMP/aksara-proot-static" --exclude=.git .
       - name: Upload Native V6 full Linux owner APK and corresponding GPL source
         if: steps.gateway.outcome == 'success'
@@ -335,9 +335,9 @@ jobs:
         run: |
           set -euo pipefail
           tag="$(printf '%s' "$AKSARA_PREVIEW_HEAD_SHA" | cut -c1-8)"
-          release="aksara-native-v6-full-linux-$tag"
+          release="aksara-native-v6.5-full-linux-$tag"
           echo "### Full Alpine Linux owner QA artifact verified" >> "$GITHUB_STEP_SUMMARY"
-          echo "APK: AKSARA-NATIVE-V6-FULL-LINUX-$tag.apk" >> "$GITHUB_STEP_SUMMARY"
+          echo "APK: AKSARA-NATIVE-V6.5-FULL-LINUX-$tag.apk" >> "$GITHUB_STEP_SUMMARY"
           echo "Head SHA: $AKSARA_PREVIEW_HEAD_SHA" >> "$GITHUB_STEP_SUMMARY"
           echo "Downloadable Actions artifact: aksara-native-v6-full-linux-owner" >> "$GITHUB_STEP_SUMMARY"
           if gh release view "$release" >/dev/null 2>&1; then
@@ -347,7 +347,7 @@ jobs:
             }
           else
             output=$(gh release create "$release" delivery/*.apk delivery/*-proot-source.tar.gz delivery/SHA256SUMS.txt \
-              --title "AKSARA Native V6 Full Alpine Linux owner QA $tag" \
+              --title "AKSARA Native V6.5 Full Alpine Linux owner QA $tag" \
               --notes "Verified Full Alpine/PRoot APK for Native V6. Not the 240MB native preview. Native V6 bridge; owner QA required. Owner on-device QA and explicit merge approval still required. This is a targetSdk28 preview sideload APK." \
               --prerelease --target "$AKSARA_PREVIEW_HEAD_SHA" 2>&1) || {
               echo "::warning::Verified APK artifact uploaded; GitHub Release creation unavailable: $output"

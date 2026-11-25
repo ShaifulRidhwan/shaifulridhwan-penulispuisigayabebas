@@ -51,14 +51,14 @@ internal class TodayMarketQuotes(context:Context) {
     private val prefs=context.applicationContext.getSharedPreferences("aksara_today_markets",Context.MODE_PRIVATE)
     private val client=OkHttpClient.Builder().connectTimeout(8,TimeUnit.SECONDS)
         .readTimeout(12,TimeUnit.SECONDS).callTimeout(18,TimeUnit.SECONDS).build()
-    suspend fun quotes():TodayMarketResult=withContext(Dispatchers.IO) {
+    suspend fun quotes(force:Boolean=false):TodayMarketResult=withContext(Dispatchers.IO) {
         val now=System.currentTimeMillis()
         val old=prefs.getString("json",null)
         val fetched=prefs.getLong("at",0L)
         fun saved():TodayMarketResult?=old?.let {
             runCatching { TodayMarketResult(TodayMarketIds.parse(it),true,fetched) }.getOrNull()
         }
-        if(now-fetched<15*60_000L)saved()?.let { return@withContext it }
+        if(!force&&now>=fetched&&now-fetched<15*60_000L)saved()?.let { return@withContext it }
         val ids=TodayMarketIds.mapped.values.joinToString(",")
         val url="https://api.coingecko.com/api/v3/simple/price?ids="+ids+
             "&vs_currencies=usd&include_24hr_change=true&include_last_updated_at=true"
@@ -73,6 +73,6 @@ internal class TodayMarketQuotes(context:Context) {
                 prefs.edit().putString("json",raw).putLong("at",now).apply()
                 TodayMarketResult(parsed,false,now)
             }
-        }.getOrElse {saved() ?: TodayMarketResult(emptyMap(),false,0L)}
+        }.getOrElse {if(it is kotlinx.coroutines.CancellationException)throw it;saved() ?: TodayMarketResult(emptyMap(),false,0L)}
     }
 }

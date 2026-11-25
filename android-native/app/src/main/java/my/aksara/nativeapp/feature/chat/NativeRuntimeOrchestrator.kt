@@ -32,7 +32,7 @@ internal object NativeRuntimeBus {
 }
 
 internal object NativeRuntimePlanner {
-    data class Plan(val requests:List<NativeToolRouter.Request>,val readiness:Boolean=false)
+    data class Plan(val requests:List<NativeToolRouter.Request>,val readiness:Boolean=false,val sequential:Boolean=false)
     private fun norm(q:String)=q.trim().lowercase(Locale.ROOT).trimEnd('?','!','.')
     private val blocked=Regex("\\b(padam|hapus|ubah|overwrite|install|pasang|jalankan skrip|sudo|root|hack|serang|puisi|caption|cerita|terjemah)\\b")
     private val follow=Regex("^(?:semak(?:kan)?|check|cek|refresh|ulang semakan|cuba lagi)(?: (?:lagi|semula|sekali lagi|balik|yang tadi|tu|itu))?$")
@@ -75,6 +75,14 @@ internal object NativeRuntimePlanner {
             return NativeToolRouter.Request(NativeToolRouter.Tool.LINUX,pkg)
         }
         return null
+    }
+    /** Adapt only scheduling; past success cannot create permissions or change factual results. */
+    fun adapt(plan:Plan,s:SavedConversationContext):Plan{
+        if(!s.memoryEnabled||plan.requests.size<2)return plan
+        val recent=s.learning.events.takeLast(24).filter{it.startsWith("native-tool: ")}
+        val relevant=recent.filter{event->plan.requests.any{event.substringBefore(" · ").split("+").any{id->id.removePrefix("native-tool: ")==it.tool.id}}}
+        val unstable=relevant.takeLast(6).count{it.contains("native_unavailable")||it.contains("native_partial")||it.contains("native_stale")}
+        return plan.copy(sequential=unstable>=2)
     }
     fun learn(s:SavedConversationContext,requests:List<NativeToolRouter.Request>,result:ChatEvent.Done,elapsed:Long):SavedConversationContext{
         if(!s.memoryEnabled)return s

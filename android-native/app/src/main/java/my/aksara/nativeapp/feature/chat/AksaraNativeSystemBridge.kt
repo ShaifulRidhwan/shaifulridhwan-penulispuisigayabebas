@@ -30,6 +30,7 @@ internal object NativeToolRouter {
         val q=norm(text)
         if(q.length>500 || text.contains('\n'))return null
         if(q in setOf("status ekosistem","status native bridge","senarai keupayaan native"))return Request(Tool.REGISTRY)
+        if(q in setOf("senarai semua pakej linux","senarai semua pakej alpine"))return Request(Tool.LINUX,"all")
         if(q in setOf("status studio","sejarah studio","senarai imej studio","imej terakhir studio"))return Request(Tool.STUDIO)
         if(q.startsWith("jana imej:")&&text.substringAfter(':').trim().isNotBlank())return Request(Tool.STUDIO_GENERATE,text.substringAfter(':').trim())
         if(q.startsWith("uji binari ")){
@@ -77,6 +78,7 @@ internal object NativeToolRouter {
 internal class AksaraNativeSystemBridge(private val context:Context,private val api:ChatApi) {
     private val today=TodayRepository(context)
     private val detail=TodayDetailRepository(context)
+    private val alternateMarket=TodayMarketQuotes(context)
     private val zone=ZoneId.of("Asia/Kuala_Lumpur")
     private fun number(x:Double,digits:Int=2)=String.format(Locale.US,"%,."+digits+"f",x)
     private fun stamp(ms:Long?)=ms?.let{Instant.ofEpochMilli(it).atZone(zone).format(DateTimeFormatter.ofPattern("dd MMM uuuu HH:mm:ss 'MYT'",Locale.US))} ?: "tidak tersedia"
@@ -92,22 +94,31 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
         evidenceLevel=if(available)"native_observation" else "no_external_evidence")
     private fun unavailable(r:NativeToolRouter.Request,why:String)=answer(r,"Aksara tidak dapat mengesahkan data "+r.tool.id+": "+why+". Tiada angka atau status direka.",false)
     suspend fun executePlan(plan:NativeRuntimePlanner.Plan):ChatEvent.Done=coroutineScope {
-        val results=plan.requests.map{r->async{execute(r)}}.awaitAll()
+        val results=if(plan.sequential||!NativeResourceGovernor.allowExtraWork(context))plan.requests.map{execute(it)}
+            else plan.requests.map{r->async{execute(r)}}.awaitAll()
         if(results.size==1)return@coroutineScope results.first()
-        val ok=results.count{it.researchStatus!="native_unavailable"}
-        val summary=if(plan.readiness)"## Penilaian kesiapsiagaan\nSemak RAM, storan, thermal dan compiler di bawah. Keperluan sebenar bergantung kepada saiz projek; tiada jaminan kompilasi." else "## Semakan rentas modul"
+        val ok=results.count{it.researchStatus=="native_observation"}
+        val any=results.any{it.researchStatus!="native_unavailable"}
+        val summary=if(plan.readiness)withContext(Dispatchers.IO){
+            val resources=NativeResourceGovernor.allowExtraWork(context)
+            val installed=AksaraLinuxRuntime.installed(context)
+            val gcc=File(AksaraLinuxRuntime.rootfs(context),"usr/bin/gcc").exists()
+            val cpp=File(AksaraLinuxRuntime.rootfs(context),"usr/bin/g++").exists()
+            val assessment=when{!installed||!gcc||!cpp->"Belum sedia: Alpine/GCC/G++ belum disahkan.";!resources->"Tangguh kompilasi berat: sumber peranti di bawah ambang kerja tambahan.";else->"Sedia untuk ujian kompilasi kecil; saiz projek besar masih perlu diukur."}
+            "## Penilaian kesiapsiagaan\n"+assessment+"\nIni saringan sumber, bukan benchmark."
+        }else "## Semakan rentas modul"
         ChatEvent.Done(summary+"\n\n"+results.joinToString("\n\n---\n\n"){it.reply},"aksara_local",results.flatMap{it.sources}.distinctBy{it.second},
-            model="native-system-bridge-v6",researchStatus=if(ok==results.size)"native_observation" else if(ok==0)"native_unavailable" else "native_partial",
-            toolsUsed=results.flatMap{it.toolsUsed}.distinct(),evidenceLevel=if(ok>0)"native_observation" else "no_external_evidence")
+            model="native-system-bridge-v6",researchStatus=if(ok==results.size)"native_observation" else if(!any)"native_unavailable" else "native_partial",
+            toolsUsed=results.flatMap{it.toolsUsed}.distinct(),evidenceLevel=if(any)"native_observation" else "no_external_evidence")
     }
     suspend fun execute(r:NativeToolRouter.Request):ChatEvent.Done{
         val started=android.os.SystemClock.elapsedRealtime()
         val result=executeOne(r)
-        NativeRuntimeBus.publish(r.tool.id,if(result.researchStatus=="native_unavailable")"unavailable" else if(result.researchStatus=="research_partial")"partial" else "ok",android.os.SystemClock.elapsedRealtime()-started,true)
+        NativeRuntimeBus.publish(r.tool.id,if(result.researchStatus=="native_unavailable")"unavailable" else if(result.researchStatus in setOf("research_partial","native_partial","native_stale"))"partial" else "ok",android.os.SystemClock.elapsedRealtime()-started,true)
         return result
     }
     private suspend fun executeOne(r:NativeToolRouter.Request):ChatEvent.Done=try{
-        withTimeoutOrNull(if(r.tool in setOf(NativeToolRouter.Tool.RESEARCH,NativeToolRouter.Tool.STUDIO_GENERATE))110_000L else 25_000L){
+        withTimeoutOrNull(when(r.tool){NativeToolRouter.Tool.RESEARCH,NativeToolRouter.Tool.STUDIO_GENERATE->110_000L;NativeToolRouter.Tool.CRYPTO->45_000L;else->25_000L}){
             when(r.tool){
                 NativeToolRouter.Tool.CRYPTO->crypto(r)
                 NativeToolRouter.Tool.WEATHER,NativeToolRouter.Tool.FORECAST,NativeToolRouter.Tool.PRAYER->location(r)
@@ -123,26 +134,44 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
             }
         }?:unavailable(r,"had masa semakan dicapai")
     }catch(e:CancellationException){throw e}catch(_:Exception){unavailable(r,"sumber atau modul tidak tersedia")}
+    private data class Quote(val symbol:String,val price:Double,val change:Double?,val at:Instant?,val source:String,val cached:Boolean)
     private suspend fun crypto(r:NativeToolRouter.Request):ChatEvent.Done{
         val feed=today.crypto(r.refresh)
-        val requested=r.argument.split(",")
-        val rows=feed.value.orEmpty().filter{it.symbol in requested&&it.usd.isFinite()&&it.usd>0&&it.change24h.isFinite()}
-        if(rows.isEmpty())return unavailable(r,"CoinPaprika tidak membekalkan harga aset diminta")
+        val requested=r.argument.split(",").distinct()
         val now=Instant.now()
-        val missing=requested.filterNot{s->rows.any{it.symbol==s}}
-        val text=buildString {
+        fun fresh(q:Quote)=q.at?.let{Duration.between(it,now).seconds in -60L..900L}==true
+        val primary=feed.value.orEmpty().filter{it.symbol in requested&&it.usd.isFinite()&&it.usd>0}.map{
+            Quote(it.symbol,it.usd,it.change24h.takeIf(Double::isFinite),runCatching{Instant.parse(it.updatedAt)}.getOrNull(),"CoinPaprika",feed.fromCache)
+        }.associateBy{it.symbol}.toMutableMap()
+        val needs=requested.filter{symbol->primary[symbol]?.let(::fresh)!=true||feed.freshness==TodayFreshness.STALE}
+        var attempted=false
+        if(needs.isNotEmpty()){
+            attempted=true
+            val other=alternateMarket.quotes(r.refresh)
+            needs.forEach{symbol->
+                val row=other.quotes[symbol]?:return@forEach
+                val candidate=Quote(symbol,row.usd,row.change24h,row.updatedAt?.let(Instant::ofEpochSecond),"CoinGecko",other.cached)
+                val old=primary[symbol]
+                if(old==null||(candidate.at!=null&&(old.at==null||candidate.at.isAfter(old.at))))primary[symbol]=candidate
+            }
+        }
+        val rows=requested.mapNotNull{primary[it]}
+        if(rows.isEmpty())return unavailable(r,"CoinPaprika dan CoinGecko tidak membekalkan harga aset diminta").copy(toolsUsed=listOf(r.tool.id,"market.coingecko"))
+        val missing=requested.filterNot{primary.containsKey(it)}
+        val text=buildString{
             append("**Pasaran kripto · Aksara Today**\n\n")
-            rows.forEach{coin->
-                val sourceTime=runCatching{Instant.parse(coin.updatedAt)}.getOrNull()
-                val age=sourceTime?.let{Duration.between(it,now).seconds}
-                val quality=if(age==null||age< -60||age>900||feed.freshness==TodayFreshness.STALE)" · masa sumber lapuk/tidak disahkan" else ""
-                append("**"+coin.symbol+"/USD:** US$"+number(coin.usd)+" · 24j "+(if(coin.change24h>=0)"+" else "")+number(coin.change24h)+"%\n")
-                append("Masa sumber: "+stamp(sourceTime?.toEpochMilli())+quality+"\n\n")
+            rows.forEach{q->
+                append("**"+q.symbol+"/USD:** US$"+number(q.price))
+                q.change?.let{append(" · 24j "+(if(it>=0)"+" else "")+number(it)+"%")}
+                append("\n"+q.source+" · "+stamp(q.at?.toEpochMilli())+(if(q.cached)" · cache" else "")+(if(!fresh(q))" · LAPUK / masa sumber tidak disahkan" else "")+"\n\n")
             }
             if(missing.isNotEmpty())append("Tiada sebut harga: "+missing.joinToString()+"\n")
-            append("Status: "+freshness(feed)+".\nSumber: [CoinPaprika](https://api.coinpaprika.com/v1/tickers). Ini bukan harga pelaksanaan bursa.")
+            append("Sumber: [CoinPaprika](https://api.coinpaprika.com/v1/tickers)")
+            if(attempted)append(" · [CoinGecko](https://www.coingecko.com/)")
+            append("\nIni bukan harga pelaksanaan bursa.")
         }
-        return answer(r,text)
+        val status=if(missing.isNotEmpty())"native_partial" else if(rows.any{!fresh(it)})"native_stale" else "native_observation"
+        return answer(r,text).copy(researchStatus=status,toolsUsed=if(attempted)listOf(r.tool.id,"market.coingecko") else listOf(r.tool.id))
     }
     private suspend fun location(r:NativeToolRouter.Request):ChatEvent.Done{
         if(!hasTodayLocationPermission(context))return unavailable(r,"kebenaran lokasi belum diberikan; gunakan tetapan lokasi Aksara Today")
@@ -195,7 +224,7 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
             line.isBlank()->name=""
         }}}
         val alias=mapOf("python" to "python3","node" to "nodejs","rustc" to "rust")
-        val names=if(r.argument.isBlank())listOf("gcc","g++","clang","python3","ffmpeg","tmux","git","nodejs","rust","go")else r.argument.split(",").take(10).map{alias[it]?:it}
+        val names=if(r.argument=="all")packages.keys.sorted().take(100) else if(r.argument.isBlank())listOf("gcc","g++","clang","python3","ffmpeg","tmux","git","nodejs","rust","go")else r.argument.split(",").take(10).map{alias[it]?:it}
         answer(r,"**Aksara Linux · inventori setempat**\n\n"+names.joinToString("\n"){it+": "+(packages[it]?: "tiada rekod pakej sepadan")}+"\n\nAlpine "+AksaraLinuxRuntime.alpineVersion+" · "+packages.size+" rekod pakej. Sesi PTY: "+my.aksara.nativeapp.core.linux.LinuxMonitorSnapshot.sessions.value.size+". Status daripada pangkalan data APK Alpine; bukan ujian menjalankan binari.")
     }
     private suspend fun files(r:NativeToolRouter.Request)=withContext(Dispatchers.IO){

@@ -308,7 +308,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     mutable.update { it.copy(responsePhase = "context") }
                 // Native observations precede provider inference; an unavailable tool cannot be replaced with guessed facts.
                 val nativeRequest=if(BuildConfig.NATIVE_CORE_ENABLED&&effective==null&&documentText.isBlank())
-                    NativeRuntimePlanner.plan(question,previous) else null
+                    NativeRuntimePlanner.plan(question,previous)?.let{NativeRuntimePlanner.adapt(it,savedContext)} else null
                 if(nativeRequest!=null){
                     mutable.update{it.copy(responsePhase="native_tool")}
                     val started=android.os.SystemClock.elapsedRealtime()

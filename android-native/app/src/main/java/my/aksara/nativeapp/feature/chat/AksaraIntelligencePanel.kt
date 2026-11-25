@@ -62,7 +62,7 @@ internal object IntelligenceCatalogue{
             val bridge by NativeRuntimeBus.state.collectAsState()
             bridge.metrics.toList().take(14).forEach{(id,m)->IntelligenceFact(id,m.success.toString()+"/"+m.calls+" · "+m.lastMs+" ms")}
             bridge.latest.toList().takeLast(12).forEach{(id,event)->IntelligenceFact(id,event.status)}
-            IntelligenceNote("Event bus setempat; alat berdaftar bukan jaminan tersedia. Diagnostik Linux hanya arahan versi yang dibenarkan.")
+            IntelligenceNote("Event bus setempat; alat berdaftar bukan jaminan tersedia. Diagnostik Linux hanya arahan versi yang dibenarkan. Strategi berbilang alat menjadi berjujukan apabila rekod memori menunjukkan kegagalan berulang.")
             IntelligenceFact("Respons selesai",state.completedRequests.toString())
             IntelligenceFact("Kegagalan",state.failedRequests.toString())
             IntelligenceNote("Profil berdasarkan strategi sebenar dan sampel, bukan skor IQ atau jaminan ketepatan.")
