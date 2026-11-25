@@ -152,7 +152,7 @@ internal fun AksaraExplorer() {
     var busy by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var exportFile by remember { mutableStateOf<Pair<List<String>,String>?>(null) }
-    fun perform(work:()->String) {
+    fun perform(work:suspend ()->String) {
         if(busy)return
         busy=true
         scope.launch {
@@ -285,6 +285,11 @@ internal fun AksaraExplorer() {
                 finally{busy=false}
             }},Modifier.weight(1f),height=35.dp,enabled=!busy)
             AksaraButton("SHA-256",{val folder=parts;val n=selected;perform{WorkspaceOperations.inspect(WorkspaceOperations.regular(root,folder,n))}},Modifier.weight(1f),height=35.dp,enabled=!busy)
+        }
+        if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED&&my.aksara.nativeapp.core.platform.NativeLocalOcr.supports(selected)){
+            AksaraButton("OCR setempat (Latin)",{val folder=parts;val n=selected;perform{
+                my.aksara.nativeapp.core.platform.NativeLocalOcr.read(context,WorkspaceOperations.regular(root,folder,n))
+            }},Modifier.fillMaxWidth(),height=35.dp,enabled=!busy)
         }
         AksaraButton("Analisis teks setempat",{val folder=parts;val n=selected;perform{WorkspaceOperations.textProfile(WorkspaceOperations.regular(root,folder,n))}},Modifier.fillMaxWidth(),height=35.dp,enabled=!busy)
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){

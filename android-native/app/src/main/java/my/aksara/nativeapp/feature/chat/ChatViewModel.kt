@@ -340,8 +340,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     return@launch
                 }
                 if(question.trim().equals("ulang pengalaman terakhir",true)&&effective==null&&documentText.isBlank()){
-                    val priorAnswer=previous.lastOrNull{it.role=="assistant"&&!it.incomplete&&it.text.isNotBlank()}
-                    val priorQuestion=priorAnswer?.let{answer->previous.takeWhile{it.id!=answer.id}.lastOrNull{it.role=="user"}}
+                    val replayHistory=if(BuildConfig.NATIVE_CORE_ENABLED)NativeEpisodicMemory.cloudHistory(previous)else previous
+                    val priorAnswer=replayHistory.lastOrNull{it.role=="assistant"&&!it.incomplete&&it.text.isNotBlank()}
+                    val priorQuestion=priorAnswer?.let{answer->replayHistory.takeWhile{it.id!=answer.id}.lastOrNull{it.role=="user"}}
                     val result=when{
                         !savedContext.memoryEnabled->"Memori OFF."
                         !BuildConfig.NATIVE_CORE_ENABLED->"Native Gateway belum aktif."
@@ -793,7 +794,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         contextStore.save(SavedConversationContext(memoryEnabled=false))
                         pendingStore.save(emptyList())
                         NativeQualityFeedback(getApplication<Application>()).clear()
-                        NativeEcosystemBridge.clear()
+                        NativeEcosystemBridge.reset()
                         savedContext=SavedConversationContext(memoryEnabled=false)
                         activeAttachment=null
                         mutable.update { current ->

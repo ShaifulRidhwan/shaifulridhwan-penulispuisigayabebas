@@ -19,17 +19,18 @@ internal object NativeEcosystemBridge {
     private val choices=mapOf("kernel" to "uname -a","disk" to "df -h","python" to "python3 --version","gcc" to "gcc --version","packages" to "apk info")
     private val proposal=MutableStateFlow<Proposal?>(null)
     val pending=proposal.asStateFlow()
-    fun prepare(id:String,now:Long=android.os.SystemClock.elapsedRealtime()):Proposal?{
+    @Synchronized fun prepare(id:String,now:Long=android.os.SystemClock.elapsedRealtime()):Proposal?{
         val command=choices[id]?:return null
         return Proposal(id,command,now+120000).also{proposal.value=it}
     }
-    fun take(id:String,now:Long=android.os.SystemClock.elapsedRealtime()):String?{
+    @Synchronized fun take(id:String,now:Long=android.os.SystemClock.elapsedRealtime()):String?{
         val value=proposal.value?:return null
         if(value.id!=id)return null
         proposal.value=null
         return value.command.takeIf{now<=value.expires}
     }
-    fun clear(){proposal.value=null}
+    @Synchronized fun clear(){proposal.value=null}
+    fun reset(){clear();activity.value=Activity()}
     fun answer(context:Context,question:String):String?{
         val q=question.trim().lowercase(java.util.Locale.ROOT)
         if(q.startsWith("diagnostik linux:")){

@@ -126,7 +126,7 @@ internal fun AksaraDeepResearch() {
                 saveProgress()
                 val pending=DeepResearchEngine.angles.filter{angle->findings.none{it.angle==angle&&it.answer.sources.isNotEmpty()&&it.answer.evidenceLevel !in setOf("no_external_evidence","links_only")}}
                 if(retry)findings=findings.filterNot{it.angle in pending}
-                for(batch in pending.chunked(2)){
+                for(batch in pending.chunked(if(NativeResourceGovernor.allowExtraWork(context))2 else 1)){
                     supervisorScope {
                         batch.map { angle -> async {
                             try {
