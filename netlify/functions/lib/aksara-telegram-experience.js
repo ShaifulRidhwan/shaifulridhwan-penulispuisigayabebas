@@ -12,8 +12,8 @@ function natural(text){
  if(generate)return "/remote generate "+generate[1];
  return text;
 }
-function tidy(text){return String(text).replace(/^#{1,6}\s+/gm,"").replace(/\*\*([^*\n]+)\*\*/g,"$1").replace(/\r\n/g,"\n").trim();}
-const COMMANDS=[["start","Pengenalan Aksara"],["status","Status gateway"],["providerstatus","Status provider"],["routing","Polisi fallback"],["memory","Memori Telegram"],["agent","Tugasan agent"],["research","Penyelidikan awam"],["job","Status tugasan"],["step","Jalankan satu checkpoint"],["cancel","Batalkan tugasan"],["pair","Pair Android"],["devicestatus","Status Android"],["remote","Arahan Native Bridge"],["remoteresult","Hasil remote"],["shared","Nota bersama"],["help","Semua arahan"]].map(([command,description])=>({command,description}));
+const tidy=require("./aksara-telegram-format").format;
+const COMMANDS=[["start","Pengenalan Aksara"],["status","Status gateway"],["providerstatus","Status provider"],["routing","Polisi fallback"],["memory","Memori Telegram"],["agent","Tugasan agent"],["research","Penyelidikan awam"],["job","Status tugasan"],["run","Sambung auto agent"],["step","Jalankan satu checkpoint"],["trace","Jejak pelaksanaan"],["cancel","Batalkan tugasan"],["pair","Pair Android"],["devicestatus","Status Android"],["remote","Arahan Native Bridge"],["remoteresult","Hasil remote"],["shared","Nota bersama"],["help","Semua arahan"]].map(([command,description])=>({command,description}));
 function botApi(env=process.env,fetcher=fetch){
  const token=env.AKSARA_TELEGRAM_BOT_TOKEN||"";
  if(!/^[0-9]+:[A-Za-z0-9_-]{20,}$/.test(token))return null;

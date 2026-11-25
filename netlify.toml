@@ -144,3 +144,6 @@
   external_node_modules = ["@netlify/blobs"]
 [functions."aksara-whatsapp"]
   external_node_modules = ["@netlify/blobs"]
+
+[functions."aksara-agent-run-background"]
+  external_node_modules = ["@netlify/blobs"]

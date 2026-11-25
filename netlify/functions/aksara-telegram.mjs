@@ -5,6 +5,7 @@ import agent from "./lib/aksara-agent-runtime.js";
 import link from "./lib/aksara-device-link.js";
 import delivery from "./lib/aksara-agent-notify.js";
 import experience from "./lib/aksara-telegram-experience.js";
+import auto from "./lib/aksara-agent-auto.js";
 import transport from "./lib/aksara-function-request.js";
 export default async function(request,context){
  const event=await transport.requestEvent(request,32768);
@@ -19,7 +20,18 @@ export default async function(request,context){
   providerStatus:()=>native.health({signal:request.signal,ip:context.ip||"telegram"}),
   linkCommand:text=>link.makeLink({store:store("aksara-device-link-v1")}).telegram(text),
   sharedNotes:()=>link.config(process.env).enabled?link.makeLink({store:store("aksara-device-link-v1")}).sharedNotes():"",
-  agentCommand:text=>runtime().command(text)
+  agentCommand:async text=>{
+   const r=runtime();
+   const verb=text.trim().split(/\s+/)[0];
+   const manual=verb==="/run";
+   const answer=manual?"Sambung auto-run.":await r.command(text);
+   const accepted=manual||typeof answer==="string"&&(/^(Tugasan dimasukkan ke queue|Objektif kemahiran dihantar|Checkpoint disambung)/.test(answer));
+   if(!accepted)return answer;
+   const s=await r.inspect();
+   if(!s||!auto.ACTIVE.has(s.phase))return manual?"Tiada tugasan aktif. /job untuk status.":answer;
+   const kicked=await auto.launch(s.id);
+   return answer+"\n"+(kicked?"Auto-run diterima · Agent "+s.id.slice(0,8)+"\n/job untuk status · /cancel untuk henti. Hasil dihantar jika notifikasi ON.":"Auto-run belum disahkan. /run untuk cuba semula atau /step sebagai pemulihan.");
+  }
  })(event);
  return transport.responseOf(result);
 }

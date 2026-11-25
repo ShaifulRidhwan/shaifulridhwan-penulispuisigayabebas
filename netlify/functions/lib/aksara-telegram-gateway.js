@@ -2,6 +2,7 @@
 const { timingSafeEqual, randomBytes, createCipheriv, createDecipheriv } = require("node:crypto");
 const {safeError}=require("./aksara-blob-store");
 const UX=require("./aksara-telegram-experience");
+const Formatter=require("./aksara-telegram-format");
 const MAX_TEXT=3500, MAX_HISTORY=8, MAX_AGE=300;
 const reply=(statusCode,body)=>({statusCode,headers:{"content-type":"application/json","cache-control":"no-store"},body:JSON.stringify(body)});
 const ack=()=>reply(200,{ok:true});
@@ -51,10 +52,17 @@ function makeHandler({env=process.env,storeFactory,infer,agentCommand,linkComman
   const text=attachment?original:UX.natural(original),chat=m.chat.id,update={id:u.update_id,date:m.date};
   if(!text||text.length>MAX_TEXT)return ack();
   const stateKey="owner/"+cfg.owner;
+  async function formatted(value){
+   const text=Formatter.format(value),parts=Formatter.split(text);
+   if(parts.length===1)return send(chat,parts[0]);
+   if(!bot)return send(chat,parts[0]+"\n[Output panjang; penghantaran berbilang belum tersedia]");
+   try{for(let k=0;k<parts.length-1;k++)await bot.send(chat,"["+(k+1)+"/"+parts.length+"]\n"+parts[k]);return send(chat,"["+parts.length+"/"+parts.length+"]\n"+parts.at(-1));}
+   catch(_){return send(chat,"Penghantaran sebahagian tidak dapat disahkan. Gunakan /job untuk hasil agent atau ulang soalan chat.");}
+  }
   let phase="STORE_OPEN";
   try{
    // Read-only help is safe after owner authentication, even when persistence is down.
-   if(!attachment&&(text==="/start"||text==="/help"))return send(chat,"Aksara A.I. · Telegram Gateway\nWebhook dan identiti pemilik disahkan.\n/status · /providerstatus · /routing · /menu · /public soalan · /memory on · /memory off · /reset\n/agent objektif · /research kata kunci awam · /job · /step · /cancel · /resume · /schedule · /unschedule · /notify · /forgetjob · /agentstatus\n/skillapprove nama · /skills · /skillrun nama · /skillrollback nama · /skillforget nama\n/pair · /devicestatus · /remote · /remoteresult · /remotecancel · /unlink\n/shared on · /remember · /forget · /shared list\n/status menguji storan. Telegram bukan chat hujung-ke-hujung.");
+   if(!attachment&&(text==="/start"||text==="/help"))return send(chat,"Aksara A.I. · Telegram Gateway\nWebhook dan identiti pemilik disahkan.\n/status · /providerstatus · /routing · /menu · /public soalan · /memory on · /memory off · /reset\n/agent objektif · /research kata kunci awam · /job · /run · /step · /trace · /cancel · /resume · /schedule · /unschedule · /notify · /forgetjob · /agentstatus\n/skillapprove nama · /skills · /skillrun nama · /skillrollback nama · /skillforget nama\n/pair · /devicestatus · /remote · /remoteresult · /remotecancel · /unlink\n/shared on · /remember · /forget · /shared list\n/status menguji storan. Telegram bukan chat hujung-ke-hujung.");
    phase="STORE_OPEN";
    const store=await storeFactory();
    let entry,next,claimed=false;
@@ -80,7 +88,7 @@ function makeHandler({env=process.env,storeFactory,infer,agentCommand,linkComman
    if(!attachment&&text==="/routing")return send(chat,"Routing: "+next.routing+"\n/routing auto: Multi A.I. untuk soalan umum; sejarah boleh ditinggalkan jika Gemini gagal.\n/routing context: izin sejarah biasa dihantar ke provider lain. Nota bersama, media dan konteks sensitif kekal Gemini.\n/routing private: Gemini sahaja.");
    if(!attachment&&/^\/routing (auto|context|private)$/.test(text)){const routing=text.split(" ")[1];if(!await save(next.memory,next.history,{routing}))return send(chat,"Routing belum disimpan.");return send(chat,"Routing: "+routing.toUpperCase()+(routing==="context"?" · sejarah biasa boleh dihantar ke Groq, OpenRouter atau Workers AI.":""));}
    if(!attachment&&text==="/menu"&&bot){await bot.menu(chat);return send(chat,"Menu arahan Telegram dikemas kini.");}
-   if(!attachment&&text==="/step"&&stepAgent){phase="AGENT_STEP";if(bot)try{await bot.typing(chat);}catch(_){}return send(chat,await stepAgent());}
+   if(!attachment&&text==="/step"&&stepAgent){phase="AGENT_STEP";if(bot)try{await bot.typing(chat);}catch(_){}return formatted(await stepAgent());}
    if(!attachment&&text==="/memory")return send(chat,"Memory: "+(next.memory&&cfg.key?"ON":"OFF")+"\n/memory on atau /memory off");
    if(!attachment&&text==="/providerstatus"&&providerStatus){phase="PROVIDER_STATUS";return send(chat,await providerStatus());}
    if(!attachment&&(text==="/memory off"||text==="/reset")){
@@ -92,8 +100,8 @@ function makeHandler({env=process.env,storeFactory,infer,agentCommand,linkComman
     if(!await save(true,next.history))return send(chat,"Memori belum dapat diaktifkan.");
     return send(chat,"Memori Telegram diaktifkan. Sehingga 8 mesej disimpan secara disulitkan, berasingan daripada Android.");
    }
-   if(!attachment&&text.startsWith("/")&&linkCommand){const answer=await linkCommand(text);if(answer!==null)return send(chat,answer);}
-   if(!attachment&&text.startsWith("/")&&agentCommand){const answer=await agentCommand(text);if(answer!==null)return send(chat,answer);}
+   if(!attachment&&text.startsWith("/")&&linkCommand){const answer=await linkCommand(text);if(answer!==null)return formatted(answer);}
+   if(!attachment&&text.startsWith("/")&&agentCommand){const answer=await agentCommand(text);if(answer!==null)return formatted(answer);}
    const publicMode=!attachment&&text.startsWith("/public ");
    if(!attachment&&text==="/public")return send(chat,"Format: /public soalan awam. Tiada memori, sejarah atau nota dihantar; provider boleh bertukar.");
    if(!attachment&&text.startsWith("/")&&!publicMode)return send(chat,"Arahan tidak disokong. Guna /help.");
@@ -107,7 +115,7 @@ function makeHandler({env=process.env,storeFactory,infer,agentCommand,linkComman
    phase="INFERENCE";
    const result=await infer({question,history,memoryNotes,publicMode,routing:next.routing,media});
    if(!result||typeof result.reply!=="string"||!result.reply.trim())return send(chat,"Native Gateway belum berjaya menjawab. Cuba semula.");
-   const fullAnswer=UX.tidy(result.reply).slice(0,4500);
+   const fullAnswer=String(result.reply).slice(0,12000);
    const answer=fullAnswer.slice(0,MAX_TEXT-300);
    let warning="";
    if(!publicMode&&!attachment&&next.memory&&cfg.key){
@@ -118,12 +126,9 @@ function makeHandler({env=process.env,storeFactory,infer,agentCommand,linkComman
    }
    const provider=typeof result.provider==="string"?result.provider.slice(0,40):"unknown";
    const model=typeof result.model==="string"?result.model.slice(0,80):"unknown";
-   const footer="\n\n✦ "+provider+" · "+model+(publicMode?"\nMode awam: tiada memori disimpan.":attachment?"\nLampiran tidak disimpan dalam memori.":"\nMemory "+(next.memory&&cfg.key?"ON":"OFF"))+(result.contextOmitted?"\nFallback tanpa sejarah; jawapan mungkin tidak merujuk mesej terdahulu.":"")+warning;
+   const footer="\n\n✦ "+provider+" · "+model+(publicMode?"\nMode awam: tiada memori disimpan.":attachment?"\nLampiran tidak disimpan dalam memori.":"\nMemory "+(next.memory&&cfg.key?"ON":"OFF"))+(result.contextOmitted?"\nFallback tanpa sejarah; jawapan mungkin tidak merujuk mesej terdahulu.":"")+(result.truncated?"\n[Had keluaran model dicapai]":"")+warning;
    if(!publicMode&&(!next.memory||attachment))try{await save(next.memory,next.history,{lastProvider:provider,lastModel:model});}catch(_){}
-   if(fullAnswer.length>answer.length&&bot){
-    try{await bot.send(chat,answer);return send(chat,fullAnswer.slice(answer.length)+footer);}catch(_){return send(chat,answer+footer+"\n[Jawapan dipendekkan]");}
-   }
-   return send(chat,answer+footer);
+   return formatted(fullAnswer+footer);
   }catch(err){
    const safe=safeError(err);
    const category=["QUOTA_GUARD","MAINTENANCE","REQUEST_INVALID","RATE_LIMIT","PROVIDER_FAILURE","PROVIDER_UNAVAILABLE","NATIVE_UNAVAILABLE","EMPTY_REPLY","PUBLIC_QUERY_REJECTED"].includes(err?.category)?err.category:"";
