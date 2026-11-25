@@ -16,3 +16,17 @@ test("public research requires explicit query and uses source receipt before pla
  const store=storage(),queries=[];const a=makeRuntime({store,env,now:()=>1000000,infer:async()=>({reply:"analysis"}),research:async x=>{queries.push(x.query);return {sources:[{title:"Example source",url:"https://example.org/"}],status:"search-snippets",reply:"summary"};}});assert.match(await a.command("/research token rahsia"),/kata kunci awam/);assert.match(await a.command("/research quantum computing"),/queue/);assert.equal(await a.tick(),"plan");assert.deepEqual(queries,["quantum computing"]);await a.tick();await a.tick();await a.tick();assert.match(await a.command("/job"),/https:\/\/example.org/);
 });
 test("skill approval is explicit, bounded and rollback works",async()=>{const f=fixture();assert.match(await f.runtime.command("/skillapprove test"),/Selesaikan/);await f.runtime.command("/agent goal one");await f.runtime.tick();await f.runtime.tick();await f.runtime.tick();assert.match(await f.runtime.command("/skillapprove test"),/disimpan/);assert.match(await f.runtime.command("/skills"),/v1/);await f.runtime.command("/agent goal two");await f.runtime.tick();await f.runtime.tick();await f.runtime.tick();await f.runtime.command("/skillapprove test");assert.match(await f.runtime.command("/skills"),/v2/);await f.runtime.command("/skillrollback test");assert.match(await f.runtime.command("/skills"),/v1/);await f.runtime.command("/skillrun test");assert.match(await f.runtime.command("/job"),/PLAN/);await f.runtime.command("/skillforget test");assert.match(await f.runtime.command("/skills"),/Tiada/);});
+
+test("auto runner completes all phases and never executes a different job",async()=>{
+ const {run}=require("../netlify/functions/lib/aksara-agent-auto");
+ const f=fixture();await f.runtime.command("/agent x");const id=(await f.runtime.inspect()).id;
+ assert.equal(await run(f.runtime,"other"),"cancelled_or_superseded");assert.equal(f.calls.length,0);
+ await run(f.runtime,id,{sleep:async()=>{}});assert.equal((await f.runtime.inspect()).phase,"done");assert.equal(f.calls.length,4);assert.match(await f.runtime.command("/trace"),/gemini \/ test/);
+});
+test("signed auto request expires, rejects tampering",()=>{
+ const {sign,verify}=require("../netlify/functions/lib/aksara-agent-auto");
+ const body=JSON.stringify({id:"01234567-1234-1234-1234-123456789012",at:1000});const sig=sign(body,env);
+ assert.equal(verify(body,sig,env,1000),"01234567-1234-1234-1234-123456789012");
+ assert.equal(verify(body,sig,env,301001),null);assert.equal(verify(body+" ",sig,env,1000),null);
+});
+test("targeted tick cannot start a new scheduled job",async()=>{const f=fixture();await f.runtime.command("/schedule 60 x");f.advance(3600000);assert.equal(await f.runtime.tick("old"),"cancelled_or_superseded");assert.equal(f.calls.length,0);});

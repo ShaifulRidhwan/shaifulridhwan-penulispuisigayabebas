@@ -23,10 +23,10 @@ function route({question,history=[],memoryNotes="",publicMode=false,routing="aut
  const stateless=publicMode||(!sensitive&&routing!=="private"&&!history.length);
  return {sensitive,contextFallback,stateless,providers:stateless||contextFallback?providers:["gemini"]};
 }
-async function infer({question,history=[],memoryNotes="",signal,ip="aksara-agent-owner",effort="low",publicMode=false,routing="private",media=[]}){
+async function infer({question,history=[],memoryNotes="",signal,ip="aksara-agent-owner",effort="low",publicMode=false,routing="private",media=[],outputBudget=1200}){
  if(publicMode&&PRIVATE.test(question))throw Object.assign(Error("Public query rejected"),{status:400,category:"PUBLIC_QUERY_REJECTED"});
  const policy=route({question,history,memoryNotes,publicMode,routing,media});
- const body={nativeProtocol:1,question,history:publicMode?[]:history,memoryNotes:publicMode?"":memoryNotes.slice(0,8000),media:publicMode?[]:media,contextFallback:policy.contextFallback,nativePlan:{purpose:"chat",task:"general",effort,providers:policy.providers,private:!policy.stateless,contextFallback:policy.contextFallback,search:false,url:false,verify:false,outputBudget:1200}};
+ const body={nativeProtocol:1,question,history:publicMode?[]:history,memoryNotes:publicMode?"":memoryNotes.slice(0,8000),media:publicMode?[]:media,contextFallback:policy.contextFallback,nativePlan:{purpose:"chat",task:"general",effort,providers:policy.providers,private:!policy.stateless,contextFallback:policy.contextFallback,search:false,url:false,verify:false,outputBudget:Math.max(600,Math.min(2500,Number(outputBudget)||1200))}};
  let data,contextOmitted=false;
  try{data=await call(body,signal,ip);}catch(err){
   // In auto mode only, retry with current nonsensitive question, never previous messages/notes/media.
@@ -35,7 +35,7 @@ async function infer({question,history=[],memoryNotes="",signal,ip="aksara-agent
   data=await call({...body,history:[],memoryNotes:"",contextFallback:false,nativePlan:{...body.nativePlan,private:false,providers,contextFallback:false}},signal,ip);
  }
  if(typeof data.reply!=="string"||!data.reply.trim())throw Object.assign(Error("Empty inference"),{status:502,category:"EMPTY_REPLY"});
- return {reply:data.reply.slice(0,4500),provider:String(data.provider||"unknown").slice(0,40),model:String(data.model||"unknown").slice(0,100),contextOmitted};
+ return {reply:data.reply.slice(0,12000),truncated:data.reply.length>12000,provider:String(data.provider||"unknown").slice(0,40),model:String(data.model||"unknown").slice(0,100),contextOmitted};
 }
 async function research({query,signal}){
  const body={nativeProtocol:1,question:"cari sumber awam: "+query,history:[],nativePlan:{purpose:"chat",task:"research",effort:"low",providers,private:false,search:true,publicQuery:query,url:false,verify:false,outputBudget:1200}};

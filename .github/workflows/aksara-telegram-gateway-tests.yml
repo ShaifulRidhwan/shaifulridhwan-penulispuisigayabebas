@@ -4,6 +4,7 @@ on:
     paths:
       - 'netlify/functions/aksara-telegram.mjs'
       - 'netlify/functions/lib/aksara-telegram-gateway.js'
+      - 'netlify/functions/lib/aksara-telegram-format.js'
       - 'netlify/functions/lib/aksara-function-request.js'
       - 'tests/aksara-telegram-gateway.test.cjs'
       - 'tests/aksara-agent-runtime.test.cjs'
@@ -25,5 +26,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --check netlify/functions/aksara-telegram.mjs && node --check netlify/functions/aksara-device-link.mjs && node --check netlify/functions/aksara-whatsapp.mjs
+      - run: node --check netlify/functions/aksara-telegram.mjs && node --check netlify/functions/aksara-device-link.mjs && node --check netlify/functions/aksara-whatsapp.mjs && node --check netlify/functions/aksara-agent-run-background.mjs
       - run: node --test tests/aksara-telegram-gateway.test.cjs tests/aksara-agent-runtime.test.cjs tests/aksara-device-link.test.cjs

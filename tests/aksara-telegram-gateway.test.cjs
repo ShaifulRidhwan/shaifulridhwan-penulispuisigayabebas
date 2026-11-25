@@ -54,3 +54,14 @@ test("inference failure preserves safe upstream status only",async()=>{const f=f
 test("routing consent persists without erasing history",async()=>{const f=fixture();await f.handler(f.event(1,"/memory on"));await f.handler(f.event(2,"hello"));const h=f.state().history;await f.handler(f.event(3,"/routing context"));assert.deepEqual(f.state().history,h);await f.handler(f.event(4,"another"));assert.equal(f.calls.at(-1).routing,"context");await f.handler(f.event(5,"/routing private"));assert.equal(f.state().routing,"private");});
 test("natural router matches only narrow explicit commands",()=>{const {natural}=require("../netlify/functions/lib/aksara-telegram-experience");assert.equal(natural("Berapa RAM telefon aku tinggal?"),"/remote monitor");assert.equal(natural("Semak GCC dan Python aku"),"/remote linux gcc,python");assert.equal(natural("Bagaimana nak padam fail?"),"Bagaimana nak padam fail?");assert.equal(natural("Janakan gambar bulan"),"/remote generate bulan");});
 test("media is owner-only, never persisted as chat history",async()=>{const f=fixture(),calls=[];const store={getWithMetadata:async()=>null,setJSON:async()=>({modified:true})};const handler=makeHandler({env,now:()=>1000000,storeFactory:()=>store,bot:{typing:async()=>{},media:async()=>{calls.push("download");return [{mimeType:"image/jpeg",data:"abcd"}]}},infer:async x=>{calls.push(x);return {reply:"ok",provider:"gemini",model:"test"}}});const e=f.event();const u=JSON.parse(e.body);delete u.message.text;u.message.photo=[{file_id:"test"}];e.body=JSON.stringify(u);await handler({...e,headers:{}});assert.equal(calls.length,0);await handler(e);assert.equal(calls[0],"download");assert.equal(calls[1].media[0].mimeType,"image/jpeg");});
+
+test("Telegram formatter turns tables into blocks and preserves code",()=>{
+ const {format,split}=require("../netlify/functions/lib/aksara-telegram-format");
+ const input="| Aspek | Python | Go |\n|---|---|---|\n| **Memori** | GC<br>automatik | GC |\n";
+ const s=format(input);assert.match(s,/◆ Memori/);assert.match(s,/Python: GC\n  automatik/);assert.doesNotMatch(s,/<br>|\*\*|\|---/);
+ const code="\x60\x60\x60js\nconst x = a ** b;\n\x60\x60\x60";assert.equal(format(code),code);
+ const long=("x".repeat(3380)+"😀\n").repeat(4);const parts=split(long);assert.equal(parts.join(""),long);assert.ok(parts.every(p=>p.length<=3400));
+});
+test("agent output is split without silent clipping",async()=>{
+ const {sendAll}=require("../netlify/functions/lib/aksara-telegram-format");const sent=[];const x="A".repeat(10000);await sendAll(async(_,s)=>sent.push(s),123,x);assert.ok(sent.length>1);assert.equal(sent.map(s=>s.replace(/^\[\d+\/\d+\]\n/,"")).join(""),x);
+});
