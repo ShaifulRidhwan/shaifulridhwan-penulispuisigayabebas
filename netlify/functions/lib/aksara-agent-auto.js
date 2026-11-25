@@ -30,7 +30,7 @@ async function run(runtime,id,{progress=async()=>{},sleep=ms=>new Promise(r=>set
   if(!current||current.id!==id||current.phase==="cancelled")return "cancelled_or_superseded";
   if(["done","failed"].includes(current.phase))return runtime.tick(id);
   if(current.phase!==state.phase&&current.phase!==previous){previous=current.phase;try{await progress(current.phase,id);}catch(_){}}
-  else if(current.phase===state.phase)await sleep(16000);
+  else if(current.phase===state.phase){const wait=Math.max(16000,(current.retryAfter||0)*1000);if(clock()-start+wait>=360000)return "checkpoint_paused";await sleep(wait);}
  }
  return "checkpoint_paused";
 }
