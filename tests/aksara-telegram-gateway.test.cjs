@@ -15,3 +15,16 @@ test("opt-in encryption, history continuity, erase",async()=>{const f=fixture();
 test("unknown commands cannot execute or invoke provider",async()=>{const f=fixture();const r=await f.handler(f.event(1,"/shell ls"));assert.match(JSON.parse(r.body).text,/tidak disokong/);assert.equal(f.calls.length,0);});
 test("ciphertext is authenticated and owner scoped",()=>{const key=Buffer.from(env.AKSARA_TELEGRAM_MEMORY_KEY,"hex");const h=[{role:"user",content:"hai"}];const s=seal(h,key,"123");assert.deepEqual(unseal(s,key,"123"),h);assert.throws(()=>unseal(s,key,"456"));});
 test("memory requires a configured key",async()=>{const f=fixture({AKSARA_TELEGRAM_MEMORY_KEY:""});const r=await f.handler(f.event(1,"/memory on"));assert.match(JSON.parse(r.body).text,/belum dikonfigurasi/);assert.equal(f.state().memory,false);});
+
+test("modern injected context does not call legacy connectLambda",()=>{
+ const {openStore}=require("../netlify/functions/lib/aksara-blob-store");let count=0;
+ const sdk={connectLambda(){count++;},getStore(o){return o;}};
+ assert.equal(openStore(sdk,{},"test").name,"test");assert.equal(count,0);
+ openStore(sdk,{blobs:"legacy"},"test");assert.equal(count,1);
+});
+test("authenticated help works without storage; status diagnoses unavailable storage",async()=>{
+ const handler=makeHandler({env,now:()=>1000000,storeFactory:()=>{throw Error("private information");},infer:()=>{throw Error("unexpected");}});
+ const f=fixture();let r=await handler(f.event(1,"/start"));assert.match(JSON.parse(r.body).text,/identiti pemilik disahkan/);
+ r=await handler(f.event(2,"/status"));assert.match(JSON.parse(r.body).text,/STORE_OPEN/);assert.doesNotMatch(r.body,/private information/);
+ assert.equal((await handler(f.event(3,"/start",456))).statusCode,200);assert.equal(JSON.parse((await handler(f.event(3,"/start",456))).body).method,undefined);
+});
