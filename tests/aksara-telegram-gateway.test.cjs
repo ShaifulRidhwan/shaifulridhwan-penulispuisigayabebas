@@ -46,3 +46,7 @@ test("gateway endpoints use modern Fetch functions and never connect legacy Lamb
   assert.match(code,/export default async function/);assert.match(code,/consistency:"strong"/);assert.doesNotMatch(code,/connectLambda|openStore/);
  }
 });
+
+test("memory status command works without inference",async()=>{const f=fixture();assert.match(JSON.parse((await f.handler(f.event(1,"/memory"))).body).text,/OFF/);await f.handler(f.event(2,"/memory on"));assert.match(JSON.parse((await f.handler(f.event(3,"/memory"))).body).text,/ON/);assert.equal(f.calls.length,0);});
+test("explicit public request has no history, notes or memory write",async()=>{const f=fixture();await f.handler(f.event(1,"/memory on"));await f.handler(f.event(2,"private note"));const before=f.state().history;await f.handler(f.event(3,"/public what is Linux?"));assert.deepEqual(f.calls[1].history,[]);assert.equal(f.calls[1].publicMode,true);assert.equal(f.calls[1].memoryNotes,"");assert.deepEqual(f.state().history,before);});
+test("inference failure preserves safe upstream status only",async()=>{const f=fixture();const store={getWithMetadata:async()=>null,setJSON:async()=>({modified:true})};const handler=makeHandler({env,now:()=>1000000,storeFactory:()=>store,infer:async()=>{throw Object.assign(Error("secret text"),{status:503,category:"PROVIDER_FAILURE",attempts:[{provider:"gemini",status:403}]});}});const r=await handler(f.event());assert.match(r.body,/gemini HTTP 403/);assert.doesNotMatch(r.body,/secret text/);});
