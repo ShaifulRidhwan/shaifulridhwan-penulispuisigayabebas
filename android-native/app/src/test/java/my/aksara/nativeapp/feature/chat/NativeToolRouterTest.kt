@@ -1,0 +1,46 @@
+package my.aksara.nativeapp.feature.chat
+
+import my.aksara.nativeapp.core.storage.Message
+import org.junit.Assert.*
+import org.junit.Test
+
+class NativeToolRouterTest {
+    private fun user(text:String)=Message("u","user",text)
+    @Test fun bitcoinTodayUsesNativeMarketAndRefreshInheritsSubject(){
+        val first=NativeToolRouter.explicit("bitcoin hari ni")!!
+        assertEquals(NativeToolRouter.Tool.CRYPTO,first.tool)
+        assertEquals("BTC",first.argument)
+        val again=NativeToolRouter.resolve("semakkan",listOf(user("bitcoin hari ni")))!!
+        assertEquals(first.copy(refresh=true),again)
+        assertEquals(again,NativeToolRouter.resolve("semak lagi",listOf(user("bitcoin hari ni"),user("semakkan"))))
+    }
+    @Test fun routesActualCapabilities(){
+        val queries=mapOf(
+            "cuaca petang nanti" to NativeToolRouter.Tool.FORECAST,
+            "cuaca sekarang" to NativeToolRouter.Tool.WEATHER,
+            "berapa minit lagi Maghrib?" to NativeToolRouter.Tool.PRAYER,
+            "commit terbaru kita apa?" to NativeToolRouter.Tool.COMMIT,
+            "RAM aku tinggal berapa?" to NativeToolRouter.Tool.MONITOR,
+            "GCC dah dipasang ke?" to NativeToolRouter.Tool.LINUX,
+            "senaraikan fail Python aku" to NativeToolRouter.Tool.EXPLORER,
+            "buat kajian mendalam tentang semikonduktor" to NativeToolRouter.Tool.RESEARCH
+        )
+        queries.forEach{(q,tool)->assertEquals(q,tool,NativeToolRouter.explicit(q)?.tool)}
+        assertEquals("BTC,ETH",NativeToolRouter.explicit("harga BTC dan ETH")?.argument)
+    }
+    @Test fun noOverreachOrStaleSubject(){
+        for(q in listOf("buat puisi tentang bitcoin","kenapa bitcoin jatuh","tulis skrip python","padam fail aku","beli bitcoin","apa itu gcc","semakkan")){
+            assertNull(q,NativeToolRouter.explicit(q))
+        }
+        assertNull(NativeToolRouter.resolve("semakkan",listOf(user("bitcoin hari ni"),user("buat puisi"))))
+    }
+    @Test fun nativeObservationExcludedFromProviderHistory(){
+        val rows=listOf(
+            user("RAM aku tinggal berapa?"),
+            Message("a","assistant","private memory usage",model="native-system-bridge-v6",toolsUsed=listOf("system.monitor")),
+            Message("u2","user","apa itu entropi"),
+            Message("a2","assistant","jawapan biasa")
+        )
+        assertEquals(listOf("u2","a2"),NativeEpisodicMemory.cloudHistory(rows).map{it.id})
+    }
+}
