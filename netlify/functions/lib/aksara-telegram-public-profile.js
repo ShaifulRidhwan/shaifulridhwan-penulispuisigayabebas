@@ -7,7 +7,7 @@ async function change(store,id,fn){for(let k=0;k<5;k++){const {row,value}=await 
 const memoryId=(id,session)=>session==="default"?id:id+"/"+session;
 async function command({text,store,id,update,now,bot,chat,env}){
  const [verb,...args]=text.split(/\s+/),arg=args.join(" ");
- if(!["/sessions","/session","/settings","/language","/style","/length","/feedback","/export","/forgetall"].includes(verb))return null;
+ if(!["/sessions","/session","/settings","/language","/style","/length","/feedback","/export","/forgetall","/sessiondelete"].includes(verb))return null;
  const {value:v}=await read(store,id);
  if(verb==="/sessions")return "Sesi: "+v.sessions.join(", ")+"\nAktif: "+v.session+"\n/session nama (maksimum 4). Setiap sesi perlu /memory on sendiri.";
  if(verb==="/settings")return "Bahasa: "+v.language+"\nGaya: "+v.style+"\nPanjang: "+v.length+"\n/language auto|ms|en\n/style normal|formal|casual\n/length short|normal|long";
@@ -16,8 +16,14 @@ async function command({text,store,id,update,now,bot,chat,env}){
   const ok=await change(store,id,x=>x.sessions.includes(arg)||x.sessions.length<4?{...x,session:arg,sessions:[...new Set([...x.sessions,arg])]}:null);
   return ok?"Sesi aktif: "+arg+". /memory untuk status.":"Had empat sesi atau storan sibuk.";
  }
+ if(verb==="/sessiondelete"){
+  if(arg==="default"||!v.sessions.includes(arg))return "Pilih sesi bukan default yang wujud.";
+  if(!await Memory.toggle(store,memoryId(id,arg),update,false,now))return "Memori sesi belum dapat dikosongkan.";
+  const ok=await change(store,id,x=>({...x,session:x.session===arg?"default":x.session,sessions:x.sessions.filter(s=>s!==arg)}));return ok?"Sesi "+arg+" dikosongkan.":"Senarai sesi belum dikemas kini.";
+ }
  if(verb==="/forgetall"){
-  for(const name of v.sessions)await Memory.toggle(store,memoryId(id,name),update,false,now);
+  let all=true;for(const name of v.sessions){const mid=memoryId(id,name),s=await Memory.read(store,mid,now);if(s.row&&!await Memory.toggle(store,mid,update,false,now))all=false;}
+  if(!all)return "Sebahagian rekod sesi belum dapat dikosongkan. Cuba semula.";
   const ok=await change(store,id,()=>structuredClone(DEFAULT));return ok?"Rekod sesi aktif dikosongkan.":"Tetapan belum disahkan.";
  }
  if(verb==="/export"){

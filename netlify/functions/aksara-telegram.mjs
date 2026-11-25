@@ -27,7 +27,7 @@ export default async function(request,context){
   sharedNotes:()=>link.config(process.env).enabled?link.makeLink({store:store("aksara-device-link-v1")}).sharedNotes():"",
   agentCommand:async text=>{
    if(text==="/publicmenu"){if(!bot)return "Bot API belum dikonfigurasi.";await bot.publicMenu();return "Menu awam diterbitkan untuk chat peribadi; /menu untuk menu pemilik.";}
-   if(["/publicstats","/publicpause","/publicresume"].includes(text))return publicGateway.admin(text,store("aksara-telegram-public-v1"));
+   if(/^\/(?:publicstats|publicpause|publicresume|publicusers|publicblock|publicunblock|publiclimit)(?:\s|$)/.test(text))return publicGateway.admin(text,store("aksara-telegram-public-v1"));
    const r=runtime();
    const verb=text.trim().split(/\s+/)[0];
    const manual=verb==="/run";

@@ -38,9 +38,10 @@ function makePublic({env=process.env,storeFactory,memoryFactory,infer,research,b
   const local=Extras.local(text);if(local!==null)return local;
   if(memoryFactory)try{const answer=await Profile.command({text,store:await memoryFactory(),id,update,now:now(),bot,chat:message.chat.id,env});if(answer!==null)return answer;}catch(_){return "Tetapan atau eksport belum tersedia.";}
   if(text==="/examples")return Tools.EXAMPLES;
+  if(text==="/myid")return "Telegram ID kau: "+raw+"\nKongsi hanya dengan pentadbir jika diperlukan.";
   if(text==="/about")return "AKSARA A.I. · Public Beta\nDibangunkan oleh Shaiful Ridhwan · The Coder Poet.\nMulti A.I. dengan fallback provider. Fungsi awam terasing daripada peranti dan agent pemilik.";
   if(text==="/media")return cfg.media?"Lampiran awam: ON. Gambar, suara atau PDF sehingga 1 MB. Diproses melalui Gemini, tidak disimpan dalam memori. Jangan hantar kandungan sulit.":"Lampiran awam: OFF.";
-  if(text==="/quota"){try{return "Baki kuota: "+await Budget.remaining(await storeFactory(),id,cfg,now())+"/"+cfg.perUser+" hari UTC.";}catch(_){return "Kuota belum dapat diperiksa.";}}
+  if(text==="/quota"){try{return "Baki kuota: "+await Budget.remaining(await storeFactory(),id,cfg,now())+" unit hari UTC.";}catch(_){return "Kuota belum dapat diperiksa.";}}
   if(["/memory","/memory on","/memory off","/reset"].includes(text)){
    if(!key||!memoryFactory)return "Memori pengguna belum dikonfigurasi.";
    try{const store=await memoryFactory();if(text==="/memory"){const s=await Memory.read(store,memId,now());return "Memory: "+(s.active?"ON":"OFF")+"\n/memory on membenarkan konteks biasa dihantar ke provider alternatif. /memory off atau /reset mengosongkan rekod aktif.";}
@@ -69,6 +70,7 @@ function makePublic({env=process.env,storeFactory,memoryFactory,infer,research,b
    store=await storeFactory();claim=await reserve(store,{id,update,now:now(),cfg});
    if(!claim.ok){
     if(claim.reason==="duplicate")return null;
+    if(claim.reason==="blocked")return "Akses A.I. awam akaun ini disekat.";
     if(claim.reason==="paused")return "Public Beta sedang dalam penyelenggaraan.";
     if(claim.reason==="circuit")return "Provider sedang tidak stabil. Cuba lagi dalam satu minit.";
     if(claim.reason==="user")return "Kuota harian kau habis. Cuba selepas hari UTC bertukar.";
@@ -111,6 +113,9 @@ function makePublic({env=process.env,storeFactory,memoryFactory,infer,research,b
 }
 async function admin(text,store,env=process.env){
  if(text==="/publicstats")return Budget.stats(store,config(env));
+ if(text==="/publicusers")return Budget.usersSummary(store);
+ const m=text.match(/^\/(publicblock|publicunblock|publiclimit) ([1-9][0-9]{0,15})(?: (\d{1,4}))?$/);
+ if(m){if(m[2]===env.AKSARA_TELEGRAM_OWNER_ID)return "Akaun pemilik tidak boleh diubah.";const action={publicblock:"block",publicunblock:"unblock",publiclimit:"limit"}[m[1]],n=Number(m[3]);if(action==="limit"&&(!Number.isInteger(n)||n<1||n>1000)||action!=="limit"&&m[3])return "Format /publiclimit ID 1-1000 atau /publicblock ID /publicunblock ID.";return await Budget.userControl(store,pseudonym(m[2],config(env).secret),action,n)?"Kawalan pengguna disimpan.":"Kawalan belum disimpan atau had senarai dicapai.";}
  if(text==="/publicpause"||text==="/publicresume")return await Budget.setPaused(store,text==="/publicpause")?(text==="/publicpause"?"Public Beta PAUSED. Permintaan sedang berjalan mungkin selesai.":"Public Beta RESUMED (tertakluk kepada environment flag)."):"Tetapan belum disimpan. Cuba semula.";
  return null;
 }
