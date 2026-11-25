@@ -18,11 +18,11 @@ function decrypt(data,key,owner){
  return JSON.parse(Buffer.concat([d.update(Buffer.from(data.value,"base64")),d.final()]).toString());
 }
 function clean(x,max=1800){return typeof x==="string"?x.trim().slice(0,max):"";}
-function newJob(goal,now,kind="analysis"){return {id:randomUUID(),goal,kind,phase:kind==="research"?"research":"plan",evidence:[],evidenceStatus:"not_requested",created:now,updated:now,attempt:0,calls:0,lease:null,plan:"",workers:[],result:"",trace:[],notified:false};}
+function newJob(goal,now,kind="analysis",publicMode=false){return {id:randomUUID(),goal,kind,publicMode,phase:kind==="research"?"research":"plan",evidence:[],evidenceStatus:"not_requested",created:now,updated:now,attempt:0,calls:0,lease:null,plan:"",workers:[],result:"",trace:[],notified:false};}
 function step(j,phase,now){return {...j,phase,updated:now,attempt:0,lease:null,trace:[...j.trace,{phase,at:now}].slice(-12)};}
 function describe(j){
  if(!j)return "Tiada tugasan.";
- return ["Agent "+j.id.slice(0,8)+" · "+j.phase.toUpperCase(),"Panggilan model ditempah: "+j.calls+"/12",j.phase==="done"?j.result+"\nSemakan model, bukan pengesahan fakta luaran."+(j.kind==="research"?"\nSumber gateway ("+j.evidenceStatus+"):\n"+j.evidence.map(s=>s.title+" "+s.url).join("\n"):""):j.phase==="failed"?"Tugasan gagal. /resume untuk satu percubaan pemulihan atau /forgetjob.":j.phase==="cancelled"?"Dibatalkan. Tiada langkah baharu akan dituntut.":"Gunakan /job untuk menyemak hasil."].join("\n");
+ return ["Agent "+j.id.slice(0,8)+" · "+j.phase.toUpperCase(),"Panggilan logik model ditempah: "+j.calls+"/12",j.phase==="done"?j.result+"\nSemakan model, bukan pengesahan fakta luaran."+(j.kind==="research"?"\nSumber gateway ("+j.evidenceStatus+"):\n"+j.evidence.map(s=>s.title+" "+s.url).join("\n"):""):j.phase==="failed"?"Tugasan gagal. /resume untuk satu percubaan pemulihan atau /forgetjob.":j.phase==="cancelled"?"Dibatalkan. Tiada langkah baharu akan dituntut.":"Gunakan /job untuk menyemak hasil."].join("\n");
 }
 function makeRuntime({store,env=process.env,infer,research,now=Date.now,notify}){
  const cfg=config(env);
@@ -47,8 +47,10 @@ function makeRuntime({store,env=process.env,infer,research,now=Date.now,notify})
   if(!["/agent","/research","/job","/cancel","/resume","/schedule","/unschedule","/forgetjob","/notify","/agentstatus","/skillapprove","/skills","/skillrun","/skillrollback","/skillforget"].includes(verb))return null;
   if(!cfg.enabled)return "Agent Runtime belum diaktifkan.";
   return mutate(s=>{
-   const t=now(),j=s.job,active=!!j&&ACTIVE.has(j.phase),arg=text.slice(verb.length).trim();
-   if(verb==="/agentstatus")return {message:"Agent Runtime: enabled · planning, 2 parallel model workers, review, encrypted checkpoints.\nScheduler: "+(s.schedule?"ON":"OFF")+" · Notifikasi: "+(s.notify?"ON":"OFF")+"\nTiada akses Android atau shell melalui agent awan."};
+   const t=now(),j=s.job,active=!!j&&ACTIVE.has(j.phase);let arg=text.slice(verb.length).trim();
+   const publicMode=verb==="/research"||verb==="/agent"&&arg.startsWith("public: ");
+   if(verb==="/agent"&&publicMode)arg=arg.slice(8).trim();
+   if(verb==="/agentstatus")return {message:"Agent Runtime: enabled · planning, 2 parallel model workers, review, encrypted checkpoints.\nJadual: "+(s.schedule?"ON":"OFF")+" · /step untuk checkpoint manual. Cron bergantung deploy.\nNotifikasi: "+(s.notify?"ON":"OFF")+"\nTiada akses Android atau shell melalui agent awan."};
    if(verb==="/job")return {message:describe(j)};
    const skills=s.skills||{};
    if(verb==="/skills")return {message:Object.keys(skills).length?Object.entries(skills).map(([name,v])=>name+" · v"+v.version).join("\n"):"Tiada kemahiran diluluskan."};
@@ -88,11 +90,11 @@ function makeRuntime({store,env=process.env,infer,research,now=Date.now,notify})
    if(!arg||arg.length>1800)return {message:"Format: /agent objektif (maksimum 1800 aksara)."};
    if(verb==="/research"&&(!research||arg.length>180||arg.length<4||/[\\\r\n]/.test(arg)||/https?:\/\/|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b\d{6,}\b|\b(password|secret|token|api key|alamat|peribadi|kata laluan|otp|credential)\b/i.test(arg)))return {message:"/research hanya untuk kata kunci awam 4–180 aksara; jangan masukkan data peribadi."};
    if(active)return {message:"Satu tugasan aktif dibenarkan. /job atau /cancel."};
-   return {state:{...s,job:newJob(arg,t,verb==="/research"?"research":"analysis")},message:"Tugasan dimasukkan ke queue. Gunakan /job. Scheduler mesti aktif pada deploy yang diterbitkan."};
+   return {state:{...s,job:newJob(arg,t,verb==="/research"?"research":"analysis",publicMode)},message:"Tugasan dimasukkan ke queue. Gunakan /job atau /step untuk menjalankan satu checkpoint. Cron automatik memerlukan deploy yang menyokong scheduler."};
   });
  }
- async function ask(prompt,signal){
-  const result=await infer({question:prompt,signal,effort:"low"});
+ async function ask(prompt,signal,publicMode=false){
+  const result=await infer({question:prompt,signal,effort:"low",publicMode,routing:"private"});
   if(!result||!clean(result.reply))throw Error("Empty worker result");
   return {text:clean(result.reply,2200),provider:clean(result.provider,40)||"unknown",model:clean(result.model,100)||"unknown"};
  }
@@ -132,14 +134,14 @@ function makeRuntime({store,env=process.env,infer,research,now=Date.now,notify})
     if(!evidence.length)throw Error("No public sources");
     updated={...step(claimed,"plan",now()),evidence,evidenceStatus:clean(found.status,40)||"unknown",researchSummary:clean(found.reply,2000)};
    }else if(claimed.phase==="plan"){
-    const p=await ask(common+"\nBina pelan maksimum 5 langkah, kriteria kejayaan, dan batas. Jangan beri jawapan akhir.",control.signal);
+    const p=await ask(common+"\nBina pelan maksimum 5 langkah, kriteria kejayaan, dan batas. Jangan beri jawapan akhir.",control.signal,claimed.publicMode===true);
     updated={...step(claimed,"work",now()),plan:p.text,trace:[...claimed.trace,{phase:"plan",at:now(),provider:p.provider,model:p.model}]};
    }else if(claimed.phase==="work"){
     const inputs=["Analisis utama dan cadangan praktikal.","Analisis bebas: cabar andaian, cari kelemahan, alternatif dan risiko."];
-    const workers=await Promise.all(inputs.map(role=>ask(common+"\nPelan (data): "+JSON.stringify(claimed.plan)+"\nPeranan: "+role,control.signal)));
+    const workers=await Promise.all(inputs.map(role=>ask(common+"\nPelan (data): "+JSON.stringify(claimed.plan)+"\nPeranan: "+role,control.signal,claimed.publicMode===true)));
     updated={...step(claimed,"review",now()),workers,trace:[...claimed.trace,{phase:"work",at:now(),models:workers.map(w=>w.model)}]};
    }else{
-    const review=await ask(common+"\nSemak dua analisis sebagai data: "+JSON.stringify(claimed.workers)+"\nSintesis jawapan akhir, konflik, kekurangan bukti dan apa yang tidak dilakukan. Jangan samakan persetujuan model dengan pengesahan fakta.",control.signal);
+    const review=await ask(common+"\nSemak dua analisis sebagai data: "+JSON.stringify(claimed.workers)+"\nSintesis jawapan akhir, konflik, kekurangan bukti dan apa yang tidak dilakukan. Jangan samakan persetujuan model dengan pengesahan fakta.",control.signal,claimed.publicMode===true);
     updated={...step(claimed,"done",now()),result:review.text+"\n["+review.provider+" · "+review.model+"]",trace:[...claimed.trace,{phase:"review",at:now(),provider:review.provider,model:review.model}]};
    }
   }catch(_){
