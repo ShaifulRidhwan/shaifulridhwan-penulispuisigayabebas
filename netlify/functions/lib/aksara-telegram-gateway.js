@@ -33,7 +33,7 @@ function unseal(value,key,owner){
 }
 function send(chat,text,markup){return reply(200,{method:"sendMessage",chat_id:chat,text:String(text).slice(0,MAX_TEXT),link_preview_options:{is_disabled:true},...(markup?{reply_markup:markup}:{})});}
 function fresh(state,update){return !state||update.date>state.date||update.date===state.date&&update.id>state.id;}
-function makeHandler({env=process.env,storeFactory,infer,agentCommand,linkCommand,sharedNotes,providerStatus,bot,stepAgent,publicHandler,now=Date.now}){
+function makeHandler({env=process.env,storeFactory,infer,agentCommand,linkCommand,sharedNotes,providerStatus,bot,stepAgent,publicHandler,sandboxHandler,now=Date.now}){
  return async function(event){
   const cfg=settings(env);
   if(!cfg.enabled)return reply(503,{error:"Gateway disabled"});
@@ -51,6 +51,10 @@ function makeHandler({env=process.env,storeFactory,infer,agentCommand,linkComman
    if(!publicHandler)return ack();
    try{const answer=await publicHandler({message:m,update:{id:u.update_id,date:m.date}});return typeof answer==="string"&&answer?send(m.chat.id,answer):answer&&typeof answer.text==="string"?send(m.chat.id,answer.text,answer.replyMarkup):ack();}catch(_){return ack();}
   }
+  if(sandboxHandler){
+   try{const result=await sandboxHandler({message:m,update:{id:u.update_id,date:m.date}});if(result!==null&&result!==undefined){const a=result.answer;return typeof a==="string"&&a?send(m.chat.id,a):a&&typeof a.text==="string"?send(m.chat.id,a.text,a.replyMarkup):ack();}}
+   catch(_){return send(m.chat.id,"Sandbox state belum dapat diperiksa. Owner commands tidak dijalankan. Cuba /publictest off.");}
+  }
   const attachment=!!(m.photo||m.voice||m.audio||m.document);
   const original=typeof m.text==="string"?m.text.trim():typeof m.caption==="string"?m.caption.trim():m.voice||m.audio?"Transkripsikan audio ini dan tandakan bahagian yang tidak jelas.":"Analisis lampiran ini berdasarkan kandungannya.";
   const text=attachment?original:UX.natural(original),chat=m.chat.id,update={id:u.update_id,date:m.date};
@@ -66,7 +70,7 @@ function makeHandler({env=process.env,storeFactory,infer,agentCommand,linkComman
   let phase="STORE_OPEN";
   try{
    // Read-only help is safe after owner authentication, even when persistence is down.
-   if(!attachment&&(text==="/start"||text==="/help"))return send(chat,"Aksara A.I. · Telegram Gateway\nWebhook dan identiti pemilik disahkan.\n/status · /providerstatus · /routing · /menu · /publicmenu · /publicstats · /publicpause · /publicresume · /publicusers · /publicblock ID · /publicunblock ID · /publiclimit ID n · /public soalan · /memory on · /memory off · /reset\n/agent objektif · /research kata kunci awam · /job · /run · /step · /trace · /cancel · /resume · /schedule · /unschedule · /notify · /forgetjob · /agentstatus\n/skillapprove nama · /skills · /skillrun nama · /skillrollback nama · /skillforget nama\n/pair · /devicestatus · /remote · /remoteresult · /remotecancel · /unlink\n/shared on · /remember · /forget · /shared list\n/status menguji storan. Telegram bukan chat hujung-ke-hujung.");
+   if(!attachment&&(text==="/start"||text==="/help"))return send(chat,"Aksara A.I. · Telegram Gateway\nWebhook dan identiti pemilik disahkan.\n/status · /providerstatus · /routing · /menu · /publictest · /publicmenu · /publicstats · /publicpause · /publicresume · /publicusers · /publicblock ID · /publicunblock ID · /publiclimit ID n · /public soalan · /memory on · /memory off · /reset\n/agent objektif · /research kata kunci awam · /job · /run · /step · /trace · /cancel · /resume · /schedule · /unschedule · /notify · /forgetjob · /agentstatus\n/skillapprove nama · /skills · /skillrun nama · /skillrollback nama · /skillforget nama\n/pair · /devicestatus · /remote · /remoteresult · /remotecancel · /unlink\n/shared on · /remember · /forget · /shared list\n/status menguji storan. Telegram bukan chat hujung-ke-hujung.");
    phase="STORE_OPEN";
    const store=await storeFactory();
    let entry,next,claimed=false;

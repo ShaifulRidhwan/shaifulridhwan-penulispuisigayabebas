@@ -153,3 +153,38 @@ test("public account blocks and quota overrides persist across pause and enforce
  const c=await b.reserve(store,{id:"a",update:{id:2,date:1},now:1000,cfg});assert.ok(c.ok);assert.equal(c.remaining,0);
  assert.equal((await b.reserve(store,{id:"a",update:{id:3,date:1},now:1000,cfg})).reason,"user");await b.userControl(store,"a","block");assert.equal(await b.valid(store,c,1000),false);
 });
+
+test("owner sandbox routes only authenticated owner into real public handler with isolated personas",async()=>{
+ const S=require("../netlify/functions/lib/aksara-telegram-public-sandbox"),stores=new Map(),calls=[],ownerCalls=[],menus=[];
+ const store=name=>{if(!stores.has(name))stores.set(name,budgetStore());return stores.get(name);};
+ const e={...env,AKSARA_AGENT_STATE_KEY:"cd".repeat(32),AKSARA_TELEGRAM_PUBLIC_ENABLED:"true",AKSARA_TELEGRAM_PUBLIC_AGENT_ENABLED:"true"};
+ const bot={publicMenu:async c=>menus.push(["public",String(c)]),menu:async c=>menus.push(["owner",String(c)]),typing:async()=>{},send:async()=>{}};
+ const sb=S.makeSandbox({env:e,store,bot,now:()=>1000000,infer:async x=>{calls.push(x);return {reply:"sandbox answer",provider:"groq",model:"test"};},research:async()=>({sources:[]})});
+ const handler=makeHandler({env:e,now:()=>1000000,sandboxHandler:sb,storeFactory:()=>store("real-owner"),infer:async x=>{ownerCalls.push(x);return {reply:"owner answer",provider:"gemini",model:"test"};},linkCommand:async()=>{throw Error("Owner device path reached");}});
+ const make=fixture(),read=async(id,text,sender=123)=>JSON.parse((await handler(make.event(id,text,sender))).body);
+ assert.equal((await read(1,"/publictest on",456)).method,undefined);
+ const on=await read(2,"/publictest on");assert.match(on.text,/SANDBOX · USER 1/);assert.ok(on.reply_markup.keyboard);
+ assert.match((await read(3,"/memory on")).text,/Memory ON/);assert.match((await read(4,"alpha context")).text,/sandbox answer/);
+ assert.match((await read(5,"/publictest user 2")).text,/USER 2/);assert.match((await read(6,"beta context")).text,/sandbox answer/);assert.deepEqual(calls[1].history,[]);
+ assert.match((await read(7,"/publictest user 1")).text,/USER 1/);await read(8,"recall");assert.equal(calls[2].history[0].content,"alpha context");
+ assert.match((await read(9,"/pair")).text,/tidak tersedia/);assert.match((await read(10,"/publictest audit")).text,/\/publicstats: BLOCKED/);
+ assert.equal(ownerCalls.length,0);assert.equal(stores.has("real-owner"),false);
+ const off=await read(11,"/publictest off");assert.match(off.text,/OWNER MODE/);assert.ok(off.reply_markup.remove_keyboard);assert.equal((await read(9,"/pair")).method,undefined);
+ assert.match((await read(12,"normal chat")).text,/owner answer/);assert.equal(ownerCalls.length,1);assert.ok(menus.every(x=>x[1]==="123"));
+ assert.match((await read(13,"/publictest reset")).text,/namespace direset/);
+ await read(14,"/publictest on");assert.match((await read(15,"/memory")).text,/Memory: OFF/);
+});
+test("sandbox signed jobs deliver only to owner and reset retires prior dispatch",async()=>{
+ const S=require("../netlify/functions/lib/aksara-telegram-public-sandbox"),J=require("../netlify/functions/lib/aksara-telegram-public-jobs"),stores=new Map(),sent=[],dispatch=[];
+ const store=name=>{if(!stores.has(name))stores.set(name,budgetStore());return stores.get(name);};
+ const e={...env,AKSARA_AGENT_STATE_KEY:"cd".repeat(32),AKSARA_TELEGRAM_PUBLIC_ENABLED:"true",AKSARA_TELEGRAM_PUBLIC_AGENT_ENABLED:"true"};
+ const bot={publicMenu:async()=>{},send:async(chat,text)=>sent.push({chat,text}),typing:async()=>{}};
+ const infer=async()=>({reply:"sandbox analysis",provider:"groq",model:"test"}),research=async()=>({sources:[]}),now=()=>1000000;
+ const sb=S.makeSandbox({env:e,store,bot,infer,research,now,fetcher:async(url,o)=>{dispatch.push(J.verify(o.body,o.headers["x-aksara-public-signature"],e,now()));return {status:202};}});
+ const call=(id,text)=>sb({message:{from:{id:123,is_bot:false},chat:{id:123,type:"private"},text},update:{id,date:1000}});
+ await call(1,"/publictest on");assert.match((await call(2,"/agent compare Linux")).answer,/Background dispatch diterima/);
+ const ctx=await S.resolveBackground({payload:dispatch[0],env:e,store,bot,infer,research,now});assert.ok(ctx);assert.equal(await ctx.jobs.execute(dispatch[0]),"done");assert.ok(sent.length&&sent.every(x=>x.chat==="123"&&x.text.includes("PUBLIC SANDBOX · USER 1")));
+ assert.equal(stores.has("aksara-public-jobs-v4"),false);assert.equal(stores.has("aksara-telegram-public-v1"),false);
+ await call(3,"/publictest reset");assert.equal(await S.resolveBackground({payload:dispatch[0],env:e,store,bot,infer,research,now}),null);
+ assert.equal(await S.resolveBackground({payload:{...dispatch[0],chat:"456"},env:e,store,bot,infer,research,now}),null);
+});
