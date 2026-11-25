@@ -84,7 +84,7 @@ internal fun AksaraSettings(
                     Column(Modifier.weight(1f)){
                         AksaraText(if(privacyPage)"Privasi & Data" else if(advancedPage)"Advanced Settings" else if(intelligencePage)"Aksara Intelligence" else expanded.ifBlank{"Settings"},size=16f,weight=700,
                             family=AksaraTypography.heading)
-                        if(expanded.isBlank()&&!advancedPage&&!privacyPage&&!intelligencePage) AksaraText("Di Sebalik Aksara",size=10f,color=AksaraColors.muted)
+                        if(expanded.isBlank()&&!advancedPage&&!privacyPage&&!intelligencePage) AksaraText("Di Sebalik Aksara · "+if(state.busy)"Aktiviti sedang berjalan" else "Pemerhatian sistem",size=10f,color=AksaraColors.muted)
                     }
                     AksaraButton("×",onClose,Modifier.width(44.dp),height=44.dp,size=20f,radius=13.dp)
                 }
@@ -111,6 +111,7 @@ internal fun AksaraSettings(
                     } else {
                         when(expanded) {
                                 "Kecerdasan & Model" -> {
+                                    AksaraModuleObservatory("router",state)
                                     SettingsLabel("Mod Thinking")
                                     Row(horizontalArrangement=Arrangement.spacedBy(7.dp)) {
                                         AksaraButton("Cahaya",{onMode("cahaya")},
@@ -138,6 +139,7 @@ internal fun AksaraSettings(
                                     state.providers.forEach { (id,status) -> SettingsFact(id,status) }
                                 }
                                 "Chat & Lampiran" -> {
+                                    AksaraModuleObservatory("chat",state)
                                     SettingsFact("Sesi tersulit",state.sessionStarts.size.toString())
                                     Spacer(Modifier.height(7.dp))
                                     Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){

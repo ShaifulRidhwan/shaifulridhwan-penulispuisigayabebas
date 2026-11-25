@@ -68,8 +68,8 @@ import my.aksara.nativeapp.feature.tools.*
             onEraseLocal,onVoice={onNavigate("voice-permission")},onAsk=onAsk)
         return
     }
-    if(kind in setOf("explorer","monitor","research","media")){
-        AksaraUtilityPage(kind,state,onBack={onNavigate("portal")},onClose=onClose)
+    if(kind in setOf("explorer","monitor","research","media","linux-observe","studio-observe")){
+        AksaraUtilityPage(kind,state,onBack={onNavigate("portal")},onClose=onClose,onNavigate=onNavigate)
         return
     }
     val margins=aksaraDeviceMargins()
@@ -226,16 +226,16 @@ import my.aksara.nativeapp.feature.tools.*
                         "engines" -> AdvancedEnginesContent()
                         "portal" -> {
                             Spacer(Modifier.height(9.dp))
-                            AksaraHubUtilities(onNavigate,Modifier.weight(1f))
+                            AksaraHubUtilities(state,onNavigate,Modifier.weight(1f))
                             Spacer(Modifier.height(10.dp))
                             Column(Modifier.weight(0.82f),verticalArrangement=Arrangement.spacedBy(6.dp)){
                                 AksaraText("KREATIVITI & SASTERA",size=10f,weight=650,color=AksaraColors.gold,tracking=1f)
                                 listOf(
                                     Triple("Laman Utama","Laman web rasmi Shaiful Ridhwan","external-home"),
                                     Triple("Novel • Perpustakaan","Prosa, klasik dan sastera falsafah","literary-notice"),
-                                    Triple("Studio • Jana Imej","FLUX · Cloudflare Workers AI","studio")
+                                    Triple("Studio • Jana Imej","FLUX · Cloudflare Workers AI","studio-observe")
                                 ).forEach { (name,desc,route) ->
-                                    val icon=when(route) {"external-home"->"home";"studio"->"image";else->"novel"}
+                                    val icon=when(route) {"external-home"->"home";"studio-observe"->"image";else->"novel"}
                                     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)){
                                         FeatureRow(name,if(maxHeight>=48.dp)desc else "",icon,height=maxHeight) {onNavigate(route)}
                                     }

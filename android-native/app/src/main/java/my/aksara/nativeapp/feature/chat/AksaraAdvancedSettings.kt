@@ -114,9 +114,6 @@ internal object AksaraTechRegistry {
 @Composable internal fun AksaraAdvancedSettings(state: ChatState, onBack: () -> Unit, onRefresh: () -> Unit, onDetail:(Boolean)->Unit={}) {
     var group by rememberSaveable { mutableStateOf("") }
     var moduleId by rememberSaveable { mutableStateOf("") }
-    var showPerformance by rememberSaveable { mutableStateOf(false) }
-    var technicalDetails by rememberSaveable(moduleId) { mutableStateOf(true) }
-    var diagnosticDetails by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val exportReport=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/plain")){ uri ->
         if(uri!=null)runCatching{context.contentResolver.openOutputStream(uri,"wt")?.use{it.write(NativeRequestTrace.report(state).toByteArray(Charsets.UTF_8))}}
@@ -142,8 +139,7 @@ internal object AksaraTechRegistry {
                 AksaraText(selected.title, size=16f, weight=700, family=AksaraTypography.heading)
                 AksaraText(selected.subtitle, size=10.5f, color=AksaraColors.gold)
                 AksaraText(selected.description, size=11f, line=17f)
-                AksaraButton(if(technicalDetails)"Tutup butiran" else "Butiran teknikal",{technicalDetails=!technicalDetails},Modifier.fillMaxWidth(),height=36.dp,size=11f)
-                if(technicalDetails){
+                AksaraModuleObservatory(selected.id,state)
                 AdvancedHeading("Architecture Flow")
                 selected.flow.forEachIndexed { i, step ->
                     AksaraGlassSurface(Modifier.fillMaxWidth(), radius=12.dp,
@@ -158,7 +154,6 @@ internal object AksaraTechRegistry {
                 AksaraText("Source identified · Runtime not guaranteed",
                     size=10.5f,color=AksaraColors.gold)
                 AksaraText(selected.caveat,size=10.5f,line=16f,color=AksaraColors.muted)
-                }
             }
             group.isNotBlank() -> {
                 AksaraText(group,size=16f,weight=700,family=AksaraTypography.heading)
@@ -181,7 +176,7 @@ internal object AksaraTechRegistry {
                         val activity by NativeEcosystemBridge.events.collectAsState()
                         AdvancedFact("Chat / Voice / Research", "${activity.chat} / ${activity.voice} / ${activity.research}")
                         AksaraText("ingat sesi lama: topik · rujuk sesi lama: soalan · status peranti · status workspace · status linux · diagnostik linux: kernel",size=10f,line=15f,color=AksaraColors.muted)
-                        AksaraText("Ingatan setempat tidak dihantar ke cloud kecuali rujukan eksplisit (Gemini sahaja). Arahan diagnostik memerlukan salin dan tindakan manual.",size=10f,line=15f,color=AksaraColors.muted)
+                        AksaraText("Ingatan setempat tidak dihantar ke cloud kecuali rujukan eksplisit (Gemini sahaja). Diagnostik native boleh diminta dalam Bilik Antara; halaman ini hanya memerhati.",size=10f,line=15f,color=AksaraColors.muted)
                     }
                     AdvancedHeading("Current Runtime Snapshot")
                     if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED){
@@ -212,11 +207,7 @@ internal object AksaraTechRegistry {
                     state.providers.forEach { (provider,status) -> AdvancedFact(provider,status) }
                     AksaraText("Snapshot terakhir, bukan pemeriksaan live untuk setiap model.",
                         size=10f,line=15f,color=AksaraColors.muted)
-                    AksaraButton(if(showPerformance)"Tutup Prestasi A.I." else "Prestasi A.I.",
-                        {showPerformance=!showPerformance},Modifier.fillMaxWidth(),height=37.dp,size=11f)
-                    if(showPerformance) MetricsContent(state,onRefresh)
-                    AksaraButton(if(diagnosticDetails)"Tutup diagnostik" else "Butiran diagnostik",{diagnosticDetails=!diagnosticDetails},Modifier.fillMaxWidth(),height=36.dp,size=11f)
-                    if(diagnosticDetails){
+                    AksaraModuleObservatory("device-link",state)
                     AksaraIntelligenceDiagnostics(state)
                     AdvancedHeading("Research & Evidence")
                     AdvancedFact("Alat terakhir",state.lastToolsUsed.joinToString().ifBlank{"Tidak dilaporkan"})
@@ -234,9 +225,7 @@ internal object AksaraTechRegistry {
                     },Modifier.fillMaxWidth(),height=36.dp,size=10.5f)
                     AksaraText("Log ringkas hanya bilangan dan status, bukan teks prompt. Ujian model sebenar, bateri, haba dan Bluetooth fizikal perlu QA pada peranti.",
                         size=10f,line=15f,color=AksaraColors.muted)
-                    }
-                    AksaraButton("Refresh Provider Health",onRefresh,Modifier.fillMaxWidth(),
-                        height=35.dp,size=10.5f)
+                    AksaraText("Snapshot provider dikemas kini melalui aliran aplikasi sedia ada; tiada probe tambahan apabila halaman dibuka.",size=10f,line=15f,color=AksaraColors.muted)
                 }
             }
             else -> {

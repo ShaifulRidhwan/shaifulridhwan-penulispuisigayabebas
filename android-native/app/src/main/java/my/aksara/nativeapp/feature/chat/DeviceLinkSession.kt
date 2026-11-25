@@ -22,6 +22,11 @@ internal class DeviceLinkSession {
     var shared=false; private set
     var pending:JSONObject?=null; private set
     fun linked()=token.isNotBlank()
+    private fun observe(){
+        NativeRuntimeBus.publish("device.link",if(linked())"credential_present" else "unlinked")
+        NativeRuntimeBus.publish("device.remote",if(remote)"enabled" else "disabled")
+        NativeRuntimeBus.publish("device.shared",if(shared)"enabled" else "disabled")
+    }
     suspend fun request(op:String,arg:String="",id:String="",approved:Boolean=false,result:String="",status:String=""):JSONObject =
         withContext(Dispatchers.IO){
             val payload=JSONObject().put("op",op)
@@ -53,20 +58,20 @@ internal class DeviceLinkSession {
         require(code.matches(Regex("[a-f0-9]{64}")))
         val next=request("pair",code).optString("token")
         require(next.matches(Regex("[a-f0-9]{64}")))
-        token=next;remote=false;shared=false;pending=null
+        token=next;remote=false;shared=false;pending=null;observe()
     }
-    suspend fun enableRemote(){check(linked()&&DeviceLinkForeground.active.value);request("remote_on");remote=true}
-    fun pause(){remote=false;pending=null}
+    suspend fun enableRemote(){check(linked()&&DeviceLinkForeground.active.value);request("remote_on");remote=true;observe()}
+    fun pause(){remote=false;pending=null;observe()}
     suspend fun disableRemote(){pause();if(linked())request("remote_off")}
-    fun clearLocal(){pause();shared=false;token=""}
+    fun clearLocal(){pause();shared=false;token="";observe()}
     suspend fun unlink(){if(linked())request("unlink");clearLocal()}
-    suspend fun enableShared(){check(linked());request("shared_on");shared=true}
-    suspend fun disableShared(){shared=false;if(linked())request("shared_off")}
-    fun stopShared(){shared=false}
+    suspend fun enableShared(){check(linked());request("shared_on");shared=true;observe()}
+    suspend fun disableShared(){shared=false;observe();if(linked())request("shared_off")}
+    fun stopShared(){shared=false;observe()}
     suspend fun notes():String{
         if(!shared||!linked())return ""
         val r=request("shared")
-        if(!r.optBoolean("enabled")){shared=false;return ""}
+        if(!r.optBoolean("enabled")){shared=false;observe();return ""}
         return r.optString("notes").take(8000)
     }
     suspend fun poll():JSONObject?{

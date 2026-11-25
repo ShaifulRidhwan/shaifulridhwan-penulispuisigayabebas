@@ -120,6 +120,8 @@ internal fun AksaraDeepResearch() {
         activeTopic=input
         failures=emptyList()
         job=scope.launch {
+            val started=android.os.SystemClock.elapsedRealtime()
+            NativeRuntimeBus.publish("research.workspace","running")
             try {
                 status="Mengumpul sumber · maksimum dua permintaan serentak"
                 if(notify)runCatching{ResearchNotifications.status(context,"Kajian sedang berjalan",true)}
@@ -151,8 +153,10 @@ internal fun AksaraDeepResearch() {
                     catch(e:Exception){failures=failures+"Sintesis: permintaan gagal"}
                 }
                 status=if(findings.size==DeepResearchEngine.angles.size&&summary!=null&&failures.isEmpty())"Laporan tersedia · semak bukti" else "Laporan separa · boleh cuba semula"
+                NativeRuntimeBus.publish("research.workspace",if(findings.size==DeepResearchEngine.angles.size&&summary!=null&&failures.isEmpty())"ok" else if(findings.isEmpty())"unavailable" else "partial",android.os.SystemClock.elapsedRealtime()-started,true)
                 if(BuildConfig.NATIVE_CORE_ENABLED&&findings.isNotEmpty()&&summary!=null)NativeEcosystemBridge.researchCompleted()
-            }catch(e:CancellationException){status="Dihentikan · hasil yang diterima dikekalkan";throw e}
+            }catch(e:CancellationException){status="Dihentikan · hasil yang diterima dikekalkan";NativeRuntimeBus.publish("research.workspace","cancelled");throw e}
+            catch(_:Exception){status="Kajian gagal · hasil tersedia dikekalkan";NativeRuntimeBus.publish("research.workspace","unavailable",android.os.SystemClock.elapsedRealtime()-started,true)}
             finally{
                 withContext(NonCancellable){saveProgress()}
                 if(notify)runCatching{ResearchNotifications.status(context,status,false)}

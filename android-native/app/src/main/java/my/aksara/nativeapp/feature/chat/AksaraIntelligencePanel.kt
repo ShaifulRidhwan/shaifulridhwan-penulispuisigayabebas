@@ -85,6 +85,7 @@ internal object IntelligenceCatalogue{
         "Continuous Learning"->{
             IntelligenceFact("Memori",if(state.memoryEnabled)"ON" else "OFF")
             if(state.memoryEnabled){
+                IntelligenceFact("Draf menunggu kelulusan",m.drafts.toString())
                 IntelligenceFact("Refleksi",m.reviews.toString())
                 IntelligenceFact("Evolusi / rollback",m.evolutions.toString()+" / "+m.rollbacks)
                 m.events.takeLast(8).forEach{IntelligenceNote(it)}
@@ -104,9 +105,7 @@ internal object IntelligenceCatalogue{
             IntelligenceNote(NativeIdentity.answer("Siapa kau?").orEmpty())
             IntelligenceFact("Provider respons terakhir",state.lastProvider.ifBlank{"Belum dilaporkan"})
             IntelligenceFact("Model sebenar",state.lastModel.ifBlank{"Belum dilaporkan"})
-            var tested by remember{mutableStateOf(false)}
-            AksaraButton("Uji kontrak identiti setempat",{tested=true},Modifier.fillMaxWidth(),height=35.dp)
-            if(tested)listOf("Siapa kau?","Sape ko?","Siapa aku?","Model apa kau guna sekarang?").forEach{q->
+            listOf("Siapa kau?","Sape ko?","Siapa aku?","Model apa kau guna sekarang?").forEach{q->
                 val expected=q in listOf("Siapa kau?","Sape ko?")
                 IntelligenceFact(q,if((NativeIdentity.answer(q)!=null)==expected)"LULUS" else "GAGAL")
             }
@@ -120,8 +119,7 @@ internal object IntelligenceCatalogue{
             IntelligenceNote("Padanan petikan dan konflik calon bukan pengesahan fakta bebas.")
         }
         "Intelligence Benchmark"->{
-            var checks by remember{mutableStateOf<List<Pair<String,Boolean>>>(emptyList())}
-            AksaraButton("Jalankan ujian setempat",{checks=NativeEvolution.benchmark()},Modifier.fillMaxWidth(),height=36.dp)
+            val checks=remember{NativeEvolution.benchmark()}
             checks.forEach{(k,v)->IntelligenceFact(k,if(v)"LULUS" else "GAGAL")}
             if(checks.isNotEmpty())IntelligenceFact("Kontrak",checks.count{it.second}.toString()+"/"+checks.size)
             IntelligenceNote("Taip benchmark model dalam chat untuk ujian cloud eksplisit. Ujian cloud sedia ada menggunakan Gemini; ujian setempat ialah kontrak logik, bukan ujian IQ atau semua provider.")
