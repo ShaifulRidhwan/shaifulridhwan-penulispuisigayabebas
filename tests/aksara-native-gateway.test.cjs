@@ -28,7 +28,7 @@ test("gateway health does not use Web handler",async()=>{
  const data=JSON.parse(result.body);
  assert.equal(data.nativeProtocol,1);
  assert.equal(data.nativeCore,true);
- assert.equal(data.nativePatch,"context-routing-v5.4");
+ assert.equal(data.nativePatch,"context-routing-v5.7");
  assert.equal(data.providers.length,4);
  assert.equal(data.providerHealthRevision,2);
  assert.ok(Array.isArray(data.freeModels.models));
@@ -125,4 +125,25 @@ test("native analysis computes bounded text properties and evidence links, not t
  const ledger=A.decisionLedger([{role:"user",content:"memori default OFF"},{role:"user",content:"memori default ON"}]);assert.equal(ledger.length,1);assert.match(ledger[0].excerpt,/ON/);
  const g=A.graph("Kotlin coroutine concurrency manages multiple tasks.",[{url:"https://example.org",title:"Source",extract:"Kotlin coroutine concurrency manages multiple tasks"}]);assert.equal(g.linkedClaims,1);assert.match(g.scope,/not_entailment/);
  assert.deepEqual(A.prompt(["x","x"," y "]).stats,{inputSections:3,outputSections:2,duplicates:1,characters:3});
+});
+
+test("V5.7 episodic references cannot leave protected Gemini route",()=>{
+ const plan={purpose:"chat",task:"general",effort:"low",providers:["gemini","groq"],contextFallback:true,search:true,verify:true};
+ const r=G.validate(req({question:"rujuk sesi lama: Kotlin",episodicContext:"private archive",history:[{role:"user",content:"Kotlin"}],contextFallback:true,nativePlan:plan}));
+ assert.deepEqual(r.providers,["gemini"]);assert.equal(r.search,false);assert.equal(r.verify,false);
+ assert.match(G.contextFor(r,{}).question,/NATIVE_EPISODIC/);
+ assert.throws(()=>G.validate(req({episodicContext:"private archive"})));
+});
+test("table profile preserves quoted CSV and missing cells",()=>{
+ const A=require("../netlify/functions/aksara-native-analysis-v5");
+ const x=A.table('name,score\n"a,b",2\nc,\nd,4');
+ assert.equal(x.rows,3);assert.equal(x.columns,2);assert.equal(x.stats[1].missing,1);assert.equal(x.stats[1].mean,3);
+ assert.equal(A.table("plain text"),null);
+});
+
+test("evidence checks quote presence and flags only potential numerical conflicts",()=>{
+ const A=require("../netlify/functions/aksara-native-analysis-v5");
+ const refs=[{url:"https://example.org/a",title:"A",extract:"The benchmark reports average request latency under controlled laboratory conditions as 20 ms."},{url:"https://example.com/b",title:"B",extract:"The benchmark reports average request latency under controlled laboratory conditions as 30 ms."}];
+ const graph=A.graph('A report says "average request latency under controlled laboratory conditions".',refs);
+ assert.equal(graph.quotesMatched,1);assert.equal(graph.conflictCandidates,1);assert.match(graph.scope,/not_entailment/);
 });
