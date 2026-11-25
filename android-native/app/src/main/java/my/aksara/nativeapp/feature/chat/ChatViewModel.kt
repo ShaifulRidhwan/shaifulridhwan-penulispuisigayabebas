@@ -335,6 +335,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     if(activeRequestId!=requestId)return@launch
                     val reply=result.reply+if(result.sources.isNotEmpty())
                         EvidenceIntegrity.formatSources(result.sources,result.evidenceLevel) else ""
+                    if(nativeRequest.requests.singleOrNull()?.tool==NativeToolRouter.Tool.PROVIDER_HEALTH)NativeRuntimeBus.publish("provider.health",if(result.researchStatus=="native_unavailable")"unavailable" else "ok",android.os.SystemClock.elapsedRealtime()-started,true)
                     if(contextReadable&&savedContext.memoryEnabled){
                         savedContext=NativeRuntimePlanner.learn(savedContext,nativeRequest.requests,result,android.os.SystemClock.elapsedRealtime()-started)
                     }

@@ -30,7 +30,7 @@ test("gateway health does not use Web handler",async()=>{
  assert.equal(data.nativeCore,true);
  assert.equal(data.nativePatch,"context-routing-v5.7");
  assert.equal(data.providers.length,4);
- assert.equal(data.providerHealthRevision,2);
+ assert.equal(data.providerHealthRevision,3);
  assert.ok(Array.isArray(data.freeModels.models));
 });
 
@@ -146,4 +146,25 @@ test("evidence checks quote presence and flags only potential numerical conflict
  const refs=[{url:"https://example.org/a",title:"A",extract:"The benchmark reports average request latency under controlled laboratory conditions as 20 ms."},{url:"https://example.com/b",title:"B",extract:"The benchmark reports average request latency under controlled laboratory conditions as 30 ms."}];
  const graph=A.graph('A report says "average request latency under controlled laboratory conditions".',refs);
  assert.equal(graph.quotesMatched,1);assert.equal(graph.conflictCandidates,1);assert.match(graph.scope,/not_entailment/);
+});
+
+test("native Gemini rate limit expires instead of leaving the slot permanently degraded",()=>{
+ const {createPool}=require("../netlify/functions/lib/gemini-native-pool");
+ const old=Date.now;let now=1000000;Date.now=()=>now;
+ try{
+  const env={GEMINI_API_KEY:"test-only"},p=createPool(),slot=p.pick(env);
+  p.failure(slot.slot,{status:429,retryAfterSeconds:60},{});
+  assert.equal(p.snapshot(env)[0].http,429);
+  assert.equal(p.pick(env),null);
+  now+=91000;
+  assert.equal(p.snapshot(env)[0].status,"ready");
+  assert.equal(p.snapshot(env)[0].http,undefined);
+  assert.equal(p.pick(env).slot,1);
+ }finally{Date.now=old;}
+});
+test("native long quota cooldown cannot disappear at the metrics TTL",()=>{
+ const r=require("../netlify/functions/aksara-native-runtime-v5").createRuntime();
+ r.observe("gemini",false,5,429,1000,3600);
+ assert.deepEqual(r.order(["gemini","groq"],"low",1801001),["groq"]);
+ assert.deepEqual(r.order(["gemini"],"low",3601001),["gemini"]);
 });

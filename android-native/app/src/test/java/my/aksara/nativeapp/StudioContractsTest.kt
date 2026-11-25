@@ -35,4 +35,12 @@ class StudioContractsTest {
         assertTrue(improved.contains("consistent lighting"))
         assertFalse(StudioRules.presets.any { it.first=="antara" })
     }
+    @Test fun creativeCatalogueUsesSupportedCloudSettings(){
+        val templates=my.aksara.nativeapp.feature.studio.StudioTemplates.all
+        assertEquals(16,templates.size)
+        assertEquals(16,templates.map{it.id}.distinct().size)
+        templates.forEach{StudioRules.cloud("klein",it.ratio,"balanced",null);StudioRules.prompt(it.prompt)}
+        assertEquals(15,my.aksara.nativeapp.feature.studio.StudioPromptIdeas.all.size)
+        my.aksara.nativeapp.feature.studio.StudioPromptIdeas.all.forEach{StudioRules.prompt(it.prompt)}
+    }
 }

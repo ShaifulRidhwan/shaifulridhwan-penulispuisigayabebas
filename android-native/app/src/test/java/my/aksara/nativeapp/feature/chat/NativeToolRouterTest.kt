@@ -43,4 +43,9 @@ class NativeToolRouterTest {
         )
         assertEquals(listOf("u2","a2"),NativeEpisodicMemory.cloudHistory(rows).map{it.id})
     }
+    @Test fun pagedInventoryAndProviderDiagnostics(){
+        assertEquals("all:1",NativeToolRouter.explicit("senarai semua pakej Linux")?.argument)
+        assertEquals("all:2",NativeToolRouter.explicit("pakej Linux halaman 2")?.argument)
+        assertEquals(NativeToolRouter.Tool.PROVIDER_HEALTH,NativeRuntimePlanner.plan("diagnostik Multi A.I.")?.requests?.single()?.tool)
+    }
 }

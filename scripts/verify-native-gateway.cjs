@@ -26,7 +26,8 @@ function checkReply(data){
  if(process.env.AKSARA_REQUIRE_NATIVE_REVISION)assert.equal(health.nativeRevision,Number(process.env.AKSARA_REQUIRE_NATIVE_REVISION),"Native revision not yet deployed");
  assert.equal(health.nativePatch,"context-routing-v5.7","Native contextual routing patch not yet deployed");
  assert.equal(health.identityRevision,2);
- assert.equal(health.providerHealthRevision,2);
+ assert.ok([2,3].includes(health.providerHealthRevision),"Unknown provider health contract");
+ if(health.providerHealthRevision<3)console.warn("Native health V3 not deployed yet; APK compatible, Gemini health fix requires gateway deploy.");
  assert.equal(health.nativeParityRevision,3);
  assert.ok(Array.isArray(health.freeModels?.models),"OpenRouter catalogue contract missing");
  assert.ok(Array.isArray(health.providers)&&health.providers.some(p=>["ready","online"].includes(p.status)),"No configured provider");
