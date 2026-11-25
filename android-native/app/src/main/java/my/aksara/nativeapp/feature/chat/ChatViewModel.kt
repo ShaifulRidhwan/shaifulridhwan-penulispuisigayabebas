@@ -39,6 +39,7 @@ internal object ChatResponseLifecycle {
     fun label(phase:String):String = when(phase) {
         "saving" -> "Menyimpan mesej"
         "context" -> "Menyediakan konteks"
+        "native_tool" -> "Menyemak modul native"
         "connecting" -> "Menghubungi backend"
         "streaming" -> "Menjana respons"
         "finalizing" -> "Menyimpan jawapan"
@@ -48,6 +49,7 @@ internal object ChatResponseLifecycle {
 }
 class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private val api = ChatApi(BuildConfig.API_ORIGIN)
+    private val nativeBridge = AksaraNativeSystemBridge(app, api)
     private val store = SessionStore(app)
     private val contextStore = SessionContextStore(app)
     private val pendingStore = PendingDraftStore(app)
@@ -304,6 +306,30 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (activeRequestId == requestId)
                     mutable.update { it.copy(responsePhase = "context") }
+                // Native observations precede provider inference; an unavailable tool cannot be replaced with guessed facts.
+                val nativeRequest=if(BuildConfig.NATIVE_CORE_ENABLED&&effective==null&&documentText.isBlank())
+                    NativeToolRouter.resolve(question,previous) else null
+                if(nativeRequest!=null){
+                    mutable.update{it.copy(responsePhase="native_tool")}
+                    val started=android.os.SystemClock.elapsedRealtime()
+                    val result=nativeBridge.execute(nativeRequest)
+                    ensureActive()
+                    if(activeRequestId!=requestId)return@launch
+                    val reply=result.reply+if(result.sources.isNotEmpty())
+                        EvidenceIntegrity.formatSources(result.sources,result.evidenceLevel) else ""
+                    NativeEcosystemBridge.chatCompleted()
+                    if(nativeRequest.tool==NativeToolRouter.Tool.RESEARCH&&result.researchStatus!="native_unavailable")
+                        NativeEcosystemBridge.researchCompleted()
+                    mutable.update{value->value.copy(
+                        messages=value.messages.map{if(it.id==assistant.id)it.copy(text=reply,incomplete=false,
+                            provider=result.provider,model=result.model,researchStatus=result.researchStatus,
+                            toolsUsed=result.toolsUsed,evidenceLevel=result.evidenceLevel)else it},
+                        lastProvider=result.provider,lastModel=result.model,lastResearchStatus=result.researchStatus,
+                        lastToolsUsed=result.toolsUsed,lastEvidenceLevel=result.evidenceLevel,
+                        lastRequestMs=android.os.SystemClock.elapsedRealtime()-started,
+                        completedRequests=value.completedRequests+1,responsePhase="finalizing")}
+                    return@launch
+                }
                 val episode=if(BuildConfig.NATIVE_CORE_ENABLED&&effective==null&&documentText.isBlank())NativeEpisodicMemory.request(question)else null
                 val recalled=if(episode!=null&&savedContext.memoryEnabled&&contextReadable)withContext(Dispatchers.Default){NativeEpisodicMemory.retrieve(state.value.archive,state.value.sessionStarts,(previous.map{it.id}+user.id+assistant.id).toSet(),episode.topic)}else emptyList()
                 val localEpisode=if(episode==null)null else if(!savedContext.memoryEnabled||!contextReadable)"Memori tidak tersedia." else if(episode.topic.isBlank())"Format: ingat sesi lama: topik (setempat), atau rujuk sesi lama: soalan (Gemini sahaja)." else if(!episode.cloud||recalled.isEmpty())NativeEpisodicMemory.render(recalled) else null
