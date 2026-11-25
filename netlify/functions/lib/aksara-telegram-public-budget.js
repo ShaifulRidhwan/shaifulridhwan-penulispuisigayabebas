@@ -64,4 +64,9 @@ async function stats(store,cfg,now=Date.now()){
  const day=Math.floor(now/DAY),g=globalState((await read(store,GLOBAL))?.data,day,await legacy(store,day),now),c=await control(store);
  return ["AKSARA Public Gateway · Owner Stats","Public: "+(cfg.enabled?(c.paused?"PAUSED":"ON"):"OFF"),"Permintaan UTC: "+g.used+"/"+cfg.daily,"Berjaya: "+g.success+" · gagal: "+g.failed,"Sedang berjalan (lease): "+Object.keys(g.leases).length+"/"+cfg.concurrent,"Had pengguna: "+cfg.perUser+"/hari · "+cfg.perMinute+"/minit","Had global seminit: "+cfg.globalMinute,"Circuit breaker: "+(g.openUntil>now?"OPEN":"CLOSED"),"Provider: "+(Object.entries(g.providers).map(([k,v])=>k+" "+v).join(" · ")||"belum ada"),"Kiraan logik, bukan bil API. Data V1 mungkin hanya termasuk jumlah."].join("\n");
 }
-module.exports={reserve,finish,stats,setPaused,control,shard};
+async function remaining(store,id,cfg,now=Date.now()){
+ const day=Math.floor(now/DAY),row=(await read(store,"public-users-v2-"+shard(id)))?.data;
+ const u=row?.day===day?row.users?.[id]:(await legacy(store,day))?.users?.[id];
+ return Math.max(0,cfg.perUser-(u?.used||0));
+}
+module.exports={reserve,finish,stats,setPaused,control,shard,remaining};
