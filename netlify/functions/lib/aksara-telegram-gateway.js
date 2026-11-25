@@ -103,7 +103,7 @@ function makeHandler({env=process.env,storeFactory,infer,agentCommand,linkComman
    const provider=typeof result.provider==="string"?result.provider.slice(0,40):"unknown";
    const model=typeof result.model==="string"?result.model.slice(0,80):"unknown";
    return send(chat,answer+"\n\n["+provider+" · "+model+"]"+warning);
-  }catch(err){console.warn("AKSARA_TELEGRAM",phase,safeError(err));return send(chat,"Gateway gagal ["+phase+"]. Cuba semula. Tiada token atau butiran peribadi dipaparkan.");}
+  }catch(err){console.warn("AKSARA_TELEGRAM",phase,safeError(err));return send(chat,"Gateway gagal ["+phase+"/"+safeError(err).name+"]. Cuba semula. Tiada token atau butiran peribadi dipaparkan.");}
  };
 }
 module.exports={makeHandler,seal,unseal,settings};
