@@ -251,10 +251,11 @@ jobs:
           apk="AKSARA-NATIVE-V5-FULL-LINUX-$tag.apk"
           cp android-native/app/build/outputs/apk/debug/app-debug.apk "delivery/$apk"
           # Owner-tested PR326 full Alpine APK measured 766233021 bytes (~731 MiB).
-          # Size is a sanity check only; archive + checksum checks below are authoritative.
+          # V5.7 bundled Latin OCR adds native libraries and model assets (observed APK 907545646 bytes).
+          # Keep a bounded size guard; archive, ABI, signature and checksum checks below remain mandatory.
           apk_bytes="$(stat -c %s "delivery/$apk")"
-          if [ "$apk_bytes" -lt 700000000 ] || [ "$apk_bytes" -gt 900000000 ]; then
-            echo "FATAL: expected full Alpine APK (~740 MB class), got $apk_bytes bytes" >&2
+          if [ "$apk_bytes" -lt 700000000 ] || [ "$apk_bytes" -gt 950000000 ]; then
+            echo "FATAL: expected full Alpine + bundled OCR APK (700–950 MB), got $apk_bytes bytes" >&2
             exit 1
           fi
           echo "Canonical TODAY V3 Full Linux APK bytes: $apk_bytes"
