@@ -2,7 +2,7 @@
 // Same trusted, versioned project data as the Android bundle. No client-supplied
 // system instructions, no private memory, no claims of runtime health.
 const registry=require("../../android-native/app/src/main/assets/aksara_local_knowledge_v2.json");
-const ids=new Set(["linux","explorer","monitor","research","media","today","voice","studio","chat","providers","privacy","design","chess"]);
+const ids=new Set(["linux","explorer","monitor","research","media","today","voice","studio","chat","providers","privacy","design","chess","intelligence","native_core","bridge","memory","learning","runtime","hub","release","offline"]);
 const entries=registry.entries.filter(e=>ids.has(e.id));
 function normalize(value){return String(value||"").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();}
 function matching(question){

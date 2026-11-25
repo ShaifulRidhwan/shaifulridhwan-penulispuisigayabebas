@@ -10,7 +10,7 @@ import java.util.Locale
  * The same JSON is loaded by the server. Explicit simple module questions can
  * be answered locally, even when production Netlify is on an older release. */
 internal object AksaraIntelligenceV8 {
-    private val moduleIds=setOf("linux","explorer","monitor","research","media","today","voice","studio","chat","providers","privacy","design","chess")
+    private val moduleIds=setOf("linux","explorer","monitor","research","media","today","voice","studio","chat","providers","privacy","design","chess","intelligence","native_core","bridge","memory","learning","runtime","hub","release","offline")
     private val simple=Regex("^(?:apa (?:itu|fungsi|beza|perbezaan|maksud)|apakah (?:fungsi|perbezaan)|bezakan|bandingkan|terangkan|jelaskan|kenalkan|what is|difference between)\\b",RegexOption.IGNORE_CASE)
     private val exclusion=Regex("\\b(?:terkini|sekarang|status|versi|harga|ujian|benchmark|prestasi|kenapa|mengapa|bagaimana|cara|tutorial|kod|skrip|bina|buat|reka|lakonan|puisi|cerita|terjemah|sumber|web|internet|berapa|adakah|bolehkah|kelemahan|risiko|cadang|optimum|install|pasang)\\b",RegexOption.IGNORE_CASE)
     data class Entry(val id:String,val title:String,val facts:List<String>)

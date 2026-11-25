@@ -31,6 +31,17 @@ MODULES = {
     "native_integrations": "AksaraNativeEntry.kt",
     "media_engine": "core/linux/AksaraMediaEngine.kt",
     "vault_gate": "feature/chat/AksaraVaultGate.kt",
+    "native_intelligence": "feature/chat/AksaraIntelligencePanel.kt",
+    "native_system_bridge": "feature/chat/AksaraNativeSystemBridge.kt",
+    "native_runtime": "feature/chat/NativeRuntimeOrchestrator.kt",
+    "native_memory": "feature/chat/NativeEpisodicMemory.kt",
+    "continuous_learning": "feature/chat/AksaraContinuousLearning.kt",
+    "native_provider_health": "feature/chat/ProviderHealthContent.kt",
+    "native_resource_governor": "feature/chat/NativeResourceGovernor.kt",
+    "native_cognitive_plan": "core/network/NativeCognitivePlan.kt",
+    "native_learning_quality": "feature/chat/NativeLearningQuality.kt",
+    "native_semantic_retrieval": "feature/chat/NativeSemanticRetrieval.kt",
+    "native_inference_scheduler": "core/network/NativeInferenceScheduler.kt",
 }
 def generate():
     corpus = json.loads((ASSETS / "aksara_local_knowledge_v2.json").read_text())

@@ -168,3 +168,19 @@ test("native long quota cooldown cannot disappear at the metrics TTL",()=>{
  assert.deepEqual(r.order(["gemini","groq"],"low",1801001),["groq"]);
  assert.deepEqual(r.order(["gemini"],"low",3601001),["gemini"]);
 });
+
+test("V6.6 bundled registry and curated journey stay grounded",()=>{
+ const registry=require("../android-native/app/src/main/assets/aksara_local_knowledge_v2.json");
+ const journey=require("../android-native/app/src/main/assets/journey.json");
+ assert.equal(registry.policy.memory_default,true);
+ assert.equal(journey.length,40);
+ assert.equal(journey[0].question,"Siapa Aku?");
+ assert.equal(journey[1].question,"The Coder Poet");
+ assert.match(journey[29].answer,/30\/30/);
+ assert.equal(new Set(journey.map(x=>x.question)).size,40);
+ for(const id of ["intelligence","bridge","memory","learning","native_core","release"])assert.ok(registry.entries.some(e=>e.id===id));
+ const r=G.validate(req({question:"Terangkan Native System Bridge Aksara"}));
+ assert.match(G.systemFor(r),/Native System Bridge/);
+ assert.match(G.systemFor(r),/Tiada arbitrary shell/);
+ assert.doesNotMatch(G.systemFor(G.validate(req({question:"Terangkan fotosintesis"}))),/REGISTRI PROJEK NATIVE/);
+});

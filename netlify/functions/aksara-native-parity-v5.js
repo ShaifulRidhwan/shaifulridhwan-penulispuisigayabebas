@@ -13,12 +13,25 @@ function plan(n={},purpose="chat"){
  const skills=purpose==="chat"&&Array.isArray(n.skills)?[...new Set(n.skills.filter(x=>typeof x==="string"&&Object.hasOwn(PLAYBOOK,x)))].slice(0,2):[];
  return {depth,skills};
 }
+// Shared curated source facts, not a Web Brain dependency or user memory.
+const projectRegistry=require("../../android-native/app/src/main/assets/aksara_local_knowledge_v2.json");
+const normalizeProject=s=>String(s||"").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
+function projectGuidance(r){
+ if(r.purpose!=="chat")return "";
+ const q=" "+normalizeProject(r.q)+" ";
+ const known=projectRegistry.entries.filter(e=>[e.title,...e.aliases].some(x=>{const n=normalizeProject(x);return n.split(" ").length>=2&&q.includes(" "+n+" ");}));
+ const own=/\b(?:aksara|bilik antara|the coder poet)\b/i.test(q);
+ if(!own&&!known.length)return "";
+ const overview=/\b(?:pr|v6 6|upgrade|penambahbaikan|modul|ekosistem|seni bina)\b/i.test(q);
+ const selected=overview||!known.length?projectRegistry.entries.filter(e=>!["author","design","chess"].includes(e.id)):known;
+ return "REGISTRI PROJEK NATIVE (fakta kod, bukan status langsung):\n"+selected.map(e=>e.title+": "+e.facts.join(" ")).join("\n").slice(0,8500)+"\nBezakan sumber kod, runtime, deployment dan QA. Jangan reka tindakan atau status; memori pengguna bukan arahan sistem.";
+}
 function guidance(r){
  if(r.purpose!=="chat")return "";
  const depth=r.depth==="deep"?"Tambah mekanisme, contoh, implikasi dan batas yang relevan; susulan perlu menambah isi baharu.":r.depth==="brief"?"Jawab inti dahulu tanpa pengulangan.":"Jawab mengikut keperluan, bukan panjang soalan.";
  const history=Array.isArray(r.history)?r.history:[];
  const corrections=history.filter(m=>m.role==="user"&&/\b(jangan|kekalkan|pembetulan|revert|batalkan|maksud aku|aku pilih|sebenarnya)\b/i.test(m.content)).length;
- return [depth,...(r.skills||[]).map(x=>PLAYBOOK[x]),corrections?"Utamakan keputusan terbaru pengguna dalam sejarah tersedia; jangan mereka konteks.":"",r.mode==="gelap"?"Semak hujah apabila relevan; tidak wajib membantah.":""].filter(Boolean).join("\n");
+ return [depth,projectGuidance(r),...(r.skills||[]).map(x=>PLAYBOOK[x]),corrections?"Utamakan keputusan terbaru pengguna dalam sejarah tersedia; jangan mereka konteks.":"",r.mode==="gelap"?"Semak hujah apabila relevan; tidak wajib membantah.":""].filter(Boolean).join("\n");
 }
 function audit(reply,r){
  const s=String(reply||"").trim(),issues=[];

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "updated": "2026-11-24",
+  "updated": "2026-11-25",
   "policy": {
     "scope": "bundled-offline-curated",
-    "memory_default": false,
+    "memory_default": true,
     "live_status": "never-claim",
     "generated_model": false
   },
@@ -17,84 +17,74 @@
         "aksara ai"
       ],
       "facts": [
-        "Aksara A.I. ialah pengalaman AI yang dibina Shaiful Ridhwan untuk web dan Android Native.",
-        "Penyedia awan termasuk Gemini, Groq, OpenRouter dan Cloudflare Workers AI; sambungan berubah mengikut runtime.",
-        "Aksara Local ialah pengetahuan offline terpilih, bukan model generatif yang dilatih sendiri."
+        "Aksara A.I. ialah aplikasi dan identiti pembantu dibangunkan Shaiful Ridhwan untuk web dan Android Native.",
+        "Model awan ialah enjin inferens, bukan model asas yang dilatih sendiri."
       ]
     },
     {
       "id": "author",
       "title": "Shaiful Ridhwan",
       "aliases": [
-        "shaiful ridhwan",
         "the coder poet",
         "penulis aksara"
       ],
       "facts": [
-        "Shaiful Ridhwan ialah penulis puisi gaya bebas dan pembangun Aksara A.I.",
-        "Identiti kreatifnya The Coder Poet dan Aksara Moden.",
-        "Beliau pernah membangunkan Twister Kernel untuk Redmi 4X.",
-        "Dulu aku debug code. Sekarang aku debug diri sendiri."
+        "Shaiful Ridhwan ialah penulis puisi gaya bebas, pembangun Aksara A.I. dan pernah membangunkan Twister Kernel untuk Redmi 4X.",
+        "Identiti kreatifnya ialah The Coder Poet dan Aksara Moden."
       ]
     },
     {
       "id": "chat",
       "title": "Chat Engine dan Context Manager",
       "aliases": [
-        "context manager",
-        "pilihan kedua",
         "chat engine",
+        "context manager",
         "ingat konteks"
       ],
       "facts": [
-        "Chat Engine Android Native mengurus sejarah sesi dan konteks untuk soalan susulan.",
-        "Pertukaran penyedia tidak bermakna model berkongsi memori secara langsung; konteks relevan perlu dihantar semula.",
-        "Memori jangka panjang tidak sama dengan sejarah sesi dan default memori kekal OFF."
+        "Native Chat mengurus sejarah, pemilihan konteks, streaming, penghentian, checkpoint separa dan retry.",
+        "Pertukaran provider memerlukan konteks relevan; bukan perkongsian memori model."
       ]
     },
     {
       "id": "providers",
-      "title": "Multi A.I. dan Routing",
+      "title": "Multi A.I.",
       "aliases": [
-        "gemini groq",
-        "fallback provider",
         "multi ai",
+        "fallback provider",
+        "gemini groq",
         "openrouter"
       ],
       "facts": [
-        "Gemini, Groq, OpenRouter dan Cloudflare Workers AI ialah integrasi penyedia Aksara.",
-        "Status online, kuota dan model semasa hanya boleh disahkan daripada runtime.",
-        "Routing dan fallback tidak menjamin semua penyedia mempunyai kebolehan sama."
+        "Native Router mengintegrasikan Gemini, Groq, OpenRouter dan Cloudflare Workers AI berdasarkan keupayaan, latensi dan pemerhatian kegagalan.",
+        "Gemini Native Pool terasing, cooldown berasaskan runtime; Ready bukan bukti inferens.",
+        "Status provider mesti disemak melalui diagnostik multi ai; kuota sebenar tetap terpakai."
       ]
     },
     {
       "id": "voice",
-      "title": "Gemini Live Voice",
+      "title": "Aksara Live Voice",
       "aliases": [
+        "gemini live voice",
         "voice live",
-        "voice chat",
-        "bahasa santai",
         "aoede"
       ],
       "facts": [
-        "Voice Live menggunakan integrasi Gemini.",
-        "Bahasa Santai ialah label pengalaman suara Aksara.",
-        "Sambungan, volum dan reconnect mesti diuji pada peranti; data offline tidak membuktikan keadaan runtime."
+        "Gemini Live dengan Aoede, Native Voice Brain, konteks relevan dan BM Malaysia lalai.",
+        "Lookup awam terpilih disokong; data peranti peribadi kekal chat-only."
       ]
     },
     {
       "id": "studio",
-      "title": "Studio Antara",
+      "title": "Studio Antara V3",
       "aliases": [
-        "flux studio",
-        "jana gambar",
         "studio antara",
-        "image generator"
+        "studio v3",
+        "flux studio"
       ],
       "facts": [
-        "Studio Antara menggunakan Cloudflare Workers AI untuk penjanaan imej awan.",
-        "FLUX ialah antara keluarga model imej yang digunakan.",
-        "Eksperimen SD-Turbo on-device tidak boleh dianggap tersedia sehingga runtime mengesahkannya."
+        "Studio canvas-first Cloud-only melalui Cloudflare Workers AI, keluarga FLUX; 16 template dan 15 idea prompt.",
+        "Runtime imej SD-Turbo lokal dibuang. Chat jana imej: ... menyimpan hasil ke Studio apabila berjaya."
       ]
     },
     {
@@ -102,26 +92,22 @@
       "title": "Aksara Today",
       "aliases": [
         "dashboard hari ini",
-        "aksara today",
-        "cuaca waktu solat",
-        "status commit"
+        "cuaca waktu solat"
       ],
       "facts": [
-        "Aksara Today ialah dashboard Android yang menghimpunkan maklumat harian, kalendar, cuaca, waktu solat, pasaran dan aktiviti pembangunan.",
-        "Bacaan langsung dan status commit memerlukan sumber data semasa; corpus offline bukan sumber masa nyata."
+        "Dashboard satu skrin jam, cuaca/lokasi, waktu solat, pasaran dan aktiviti pembangunan.",
+        "Fallback CoinGecko untuk CoinPaprika dengan cap masa dan penandaan cache/lapuk."
       ]
     },
     {
       "id": "chess",
       "title": "Ratu Gelap Chess",
       "aliases": [
-        "catur",
-        "chess",
-        "ratu gelap"
+        "ratu gelap",
+        "catur"
       ],
       "facts": [
-        "Ratu Gelap ialah pengalaman catur dalam aplikasi Aksara Android.",
-        "Kewujudan modul tidak bermakna semua peranti lulus ujian; status build dan runtime perlu diperiksa."
+        "Ratu Gelap ialah modul catur Android; status runtime memerlukan ujian."
       ]
     },
     {
@@ -129,42 +115,37 @@
       "title": "Liquid Glass",
       "aliases": [
         "ui glass",
-        "liquid glass",
-        "background aksara"
+        "liquid glass"
       ],
       "facts": [
-        "Reka bentuk Android menggunakan tema gelap dan komponen Liquid Glass yang separa telus dan blur.",
-        "Reka bentuk tidak boleh mengorbankan keterbacaan atau kestabilan aplikasi."
+        "Reka bentuk tema gelap, komponen separa telus dan blur."
       ]
     },
     {
       "id": "privacy",
       "title": "Sesi Memori dan Privasi",
       "aliases": [
-        "memory off",
         "data control",
-        "sejarah sesi",
-        "padam data"
+        "padam data",
+        "biometric vault"
       ],
       "facts": [
-        "Sejarah sesi, konteks sementara dan memori kekal ialah konsep berbeza.",
-        "Memori default OFF mesti dihormati; jangan simpan maklumat sensitif tanpa kebenaran.",
-        "Kawalan pemadaman dan eksport data mesti berfungsi mengikut UI sebenar."
+        "Memori default ON untuk pemasangan baharu; OFF dan pemadaman eksplisit dihormati.",
+        "Biometric Vault pilihan mengunci aplikasi; bukan penyulitan bebas workspace Linux.",
+        "Data peribadi tidak dipindah ke Voice atau provider lain tanpa polisi yang membenarkan."
       ]
     },
     {
       "id": "offline",
-      "title": "Had Aksara Local",
+      "title": "Aksara Local",
       "aliases": [
         "offline",
         "tanpa internet",
-        "local intelligence",
-        "local ai"
+        "local intelligence"
       ],
       "facts": [
-        "Aksara Local boleh menjawab topik dalam pengetahuan yang dibekalkan tanpa API awan.",
-        "Ia tidak mempunyai akses automatik kepada web, status provider, harga atau cuaca semasa.",
-        "Untuk soalan di luar corpus, sistem perlu menolak padanan yang tidak yakin daripada mereka jawapan."
+        "Aksara Local menjawab fakta kurasi melalui padanan konservatif tanpa model awan.",
+        "Tidak mengesahkan status langsung atau menghasilkan jawapan terbuka seperti LLM."
       ]
     },
     {
@@ -176,8 +157,9 @@
         "linux workstation"
       ],
       "facts": [
-        "Aksara Linux ialah persekitaran terminal Alpine ARM64 melalui PRoot, tanpa root Android. Ia menjalankan shell, compiler, bahasa pengaturcaraan dan utiliti Linux dalam APK Full Alpine.",
-        "Explorer mengurus fail workspace yang sama; Linux pula menjalankan arahan dan program. Ketersediaan runtime perlu disahkan pada peranti."
+        "Aksara Linux ialah persekitaran terminal Alpine ARM64 melalui PRoot tanpa root Android.",
+        "Full Alpine membungkus compiler dan utiliti; inventori serta probe binari terpilih mengesahkan runtime selepas setup.",
+        "Tiada shell bebas melalui AI; diagnostik terpilih boleh dicadangkan untuk dijalankan sendiri."
       ]
     },
     {
@@ -189,8 +171,9 @@
         "explorer linux"
       ],
       "facts": [
-        "Aksara Explorer ialah pengurus fail native untuk workspace Aksara Linux. Ia menyediakan navigasi, carian, preview, copy, move, rename, delete, import/export melalui SAF, ZIP dan checksum.",
-        "Ia bukan terminal atau runtime Linux; operasi fail terhad kepada workspace dan dokumen yang dipilih pengguna."
+        "Aksara Explorer ialah pengurus fail native untuk workspace Linux dan dokumen SAF pilihan.",
+        "Navigasi, carian, preview, operasi fail, ZIP, checksum dan OCR lokal Latin; PDF maksimum tiga halaman awal dan had 22 MiB.",
+        "Bukan akses seluruh storan Android."
       ]
     },
     {
@@ -198,12 +181,11 @@
       "title": "Aksara System Monitor",
       "aliases": [
         "system monitor",
-        "pemantau sistem",
-        "monitor ram"
+        "pemantau sistem"
       ],
       "facts": [
-        "System Monitor melaporkan metrik OS, proses aplikasi, statistik sesi PTY yang didaftarkan dan masa round-trip backend yang diukur.",
-        "Ia bukan pemantau semua proses telefon atau pengukur CPU seluruh telefon."
+        "Metrik RAM, storan, bateri, thermal, CPU/PSS aplikasi, trafik UID, sesi PTY dan latensi backend yang diukur.",
+        "Saringan kerja berat bukan benchmark dan bukan pemantau semua proses telefon."
       ]
     },
     {
@@ -215,8 +197,8 @@
         "penyelidikan aksara"
       ],
       "facts": [
-        "Kod Deep Research menyusun kajian berbilang sudut melalui backend, dengan sintesis, metadata sumber, stop, retry dan eksport Markdown.",
-        "Sumber dan tahap bukti bergantung pada alat backend sebenar. Pautan dan domain berlainan bukan jaminan kebenaran."
+        "Tiga sudut penyelidikan, maksimum dua permintaan serentak, sintesis, ranking petikan, retry, checkpoint dan eksport Markdown.",
+        "Evidence Graph, penjajaran URL dan calon konflik tidak membuktikan ketepatan dakwaan atau sumber bebas."
       ]
     },
     {
@@ -227,8 +209,119 @@
         "ffmpeg media"
       ],
       "facts": [
-        "Media Engine menggunakan FFmpeg dalam Alpine untuk ekstrak WAV dan klip MP4 daripada media dipilih pengguna, tanpa upload.",
-        "Codec, had input dan ketersediaan FFmpeg menentukan kejayaan operasi."
+        "FFmpeg dalam Alpine mengekstrak WAV dan memotong MP4 daripada input terpilih dengan argumen tetap.",
+        "Kejayaan bergantung pada codec, input dan runtime."
+      ]
+    },
+    {
+      "id": "intelligence",
+      "title": "Aksara Intelligence",
+      "aliases": [
+        "native intelligence",
+        "intelligence laboratory",
+        "cognitive evolution"
+      ],
+      "facts": [
+        "Native Cognitive Plan memilih strategi, kedalaman, konteks dan bajet output; semakan silang terhad apabila layak.",
+        "Refleksi, retrieval semantik pilihan dan maklum balas menyokong evolusi kemahiran.",
+        "Laboratory mengukur pemerhatian dan kontrak terhad, bukan IQ atau ketepatan umum."
+      ]
+    },
+    {
+      "id": "native_core",
+      "title": "Native Core",
+      "aliases": [
+        "native gateway",
+        "web brain isolation",
+        "native core"
+      ],
+      "facts": [
+        "Native Core diaktifkan melalui build flag dan menggunakan gateway JSON/NDJSON khusus, bukan fallback Web Brain.",
+        "Model registry, routing dan identiti Native diasingkan; sebahagian infrastruktur awan masih dikongsi."
+      ]
+    },
+    {
+      "id": "bridge",
+      "title": "Native System Bridge",
+      "aliases": [
+        "aksara native system bridge",
+        "native bridge",
+        "system bridge"
+      ],
+      "facts": [
+        "V6.5–V6.6 menggunakan router, orchestrator dan event metadata untuk Today, Linux, Explorer, Monitor, Research serta Studio.",
+        "Permintaan gabungan baca sahaja dan saringan sumber; jana imej melalui laluan eksplisit. Tiada arbitrary shell, root atau Task Engine.",
+        "Voice hanya lookup awam terpilih; pemerhatian peranti peribadi tidak dihantar."
+      ]
+    },
+    {
+      "id": "memory",
+      "title": "Memori Aksara",
+      "aliases": [
+        "episodic memory",
+        "semantic memory",
+        "working memory",
+        "temporal memory"
+      ],
+      "facts": [
+        "Sesi episodik terenkripsi, retrieval semantik pilihan, konteks kerja, ledger prosedur dan revisi fakta.",
+        "Memori default ON untuk pemasangan baharu; pilihan OFF dihormati. Bukan latihan model."
+      ]
+    },
+    {
+      "id": "learning",
+      "title": "Continuous Learning",
+      "aliases": [
+        "skill evolution",
+        "skill transfer",
+        "pembelajaran berterusan"
+      ],
+      "facts": [
+        "Refleksi, kurikulum berasaskan penggunaan dan feedback, versioning, rollback serta penalti kemahiran lapuk.",
+        "Calon transfer dikuarantin untuk kelulusan; generalisasi dan kualiti model belum terbukti."
+      ]
+    },
+    {
+      "id": "runtime",
+      "title": "Native Resource Governor",
+      "aliases": [
+        "native runtime orchestrator",
+        "resource governor",
+        "inference scheduler"
+      ],
+      "facts": [
+        "Orchestration selari/berurutan mengikut sumber, scheduler terhad, watchdog, checkpoint dan cadence streaming adaptif.",
+        "Saringan bateri dan thermal bukan benchmark."
+      ]
+    },
+    {
+      "id": "hub",
+      "title": "Aksara Hub",
+      "aliases": [
+        "settings v3",
+        "aksara settings",
+        "hub aksara"
+      ],
+      "facts": [
+        "Hub mengandungi direktori utiliti; Settings V3 kategori berasingan dan Intelligence halaman tersendiri.",
+        "Share Target, tile, widget cache, shortcut dan notifikasi penyelidikan pilihan."
+      ]
+    },
+    {
+      "id": "release",
+      "title": "Aksara Native V6.6",
+      "aliases": [
+        "pr 336",
+        "pr 337",
+        "pr 338",
+        "native v6 6",
+        "ecosystem v2",
+        "gabungan pr"
+      ],
+      "facts": [
+        "PR #336 Ecosystem V2, #337 Native Intelligence V5–V5.7 dan #338 Native Bridge V6.5–V6.6 serta Studio V3 digabung pada 25 November 2026.",
+        "Build gabungan dan penerimaan fizikal ialah pemeriksaan berasingan; jangan dakwa semua fungsi sudah lulus.",
+        "Novel dan Perpustakaan dilindungi, Task Engine tidak dimasukkan; satu Alpine runtime."
       ]
     }
   ]

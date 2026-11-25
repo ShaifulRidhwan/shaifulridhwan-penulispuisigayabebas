@@ -458,7 +458,13 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         val priorAnswer=previous.lastOrNull()
                         val priorQuestion=previous.lastOrNull{it.role=="user"}?.text.orEmpty()
                         (if(BuildConfig.NATIVE_CORE_ENABLED)NativeIdentity.answer(question) else null)?:AksaraIntelligenceV8.clockAnswer(question)?:AksaraIntelligenceV8.answer(question,facts)?:
-                            if(priorAnswer?.model=="project-registry-v8")AksaraIntelligenceV8.followUp(question,priorQuestion,facts)else null
+                            (if(priorAnswer?.model=="project-registry-v8")AksaraIntelligenceV8.followUp(question,priorQuestion,facts)else null)?:
+                            run {
+                                val curated=JSONArray(getApplication<Application>().assets.open("journey.json").bufferedReader().use{it.readText()})
+                                val normalized=LocalJourneyMatcher.normalize(question)
+                                val matches=(0 until curated.length()).map{curated.getJSONObject(it)}.filter{LocalJourneyMatcher.normalize(it.getString("question"))==normalized}
+                                matches.singleOrNull()?.getString("answer")
+                            }
                     }.getOrNull()
                 }else null
                 if(localAnswer!=null){

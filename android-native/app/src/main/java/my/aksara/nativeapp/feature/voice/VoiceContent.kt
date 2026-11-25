@@ -72,8 +72,8 @@ private fun voiceStyleInstruction(style:String):String=when(style){
         runCatching{
             val raw=context.assets.open("aksara_local_knowledge_v2.json").bufferedReader().use{it.readText()}
             my.aksara.nativeapp.feature.chat.AksaraIntelligenceV8.entries(raw)
-                .filter{it.id in setOf("linux","explorer","monitor","research","media","today")}
-                .joinToString("\n"){it.title+": "+it.facts.joinToString(" ")}
+                .filter{it.id in setOf("linux","explorer","monitor","research","media","today","intelligence","native_core","bridge","memory","learning","runtime","studio","providers","release")}
+                .joinToString("\n"){it.title+": "+it.facts.first()}
         }.getOrDefault("")
     }
     val sessionClock=remember(context){my.aksara.nativeapp.feature.chat.AksaraIntelligenceV8.clock()}

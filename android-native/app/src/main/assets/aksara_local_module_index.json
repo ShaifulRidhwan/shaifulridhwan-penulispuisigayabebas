@@ -21,6 +21,11 @@
       "source_present": true
     },
     {
+      "id": "continuous_learning",
+      "source_path": "android-native/app/src/main/java/my/aksara/nativeapp/feature/chat/AksaraContinuousLearning.kt",
+      "source_present": true
+    },
+    {
       "id": "deep_research",
       "source_path": "android-native/app/src/main/java/my/aksara/nativeapp/feature/chat/AksaraDeepResearch.kt",
       "source_present": true
@@ -56,8 +61,58 @@
       "source_present": true
     },
     {
+      "id": "native_cognitive_plan",
+      "source_path": "android-native/app/src/main/java/my/aksara/nativeapp/core/network/NativeCognitivePlan.kt",
+      "source_present": true
+    },
+    {
+      "id": "native_inference_scheduler",
+      "source_path": "android-native/app/src/main/java/my/aksara/nativeapp/core/network/NativeInferenceScheduler.kt",
+      "source_present": true
+    },
+    {
       "id": "native_integrations",
       "source_path": "android-native/app/src/main/java/my/aksara/nativeapp/AksaraNativeEntry.kt",
+      "source_present": true
+    },
+    {
+      "id": "native_intelligence",
+      "source_path": "android-native/app/src/main/java/my/aksara/nativeapp/feature/chat/AksaraIntelligencePanel.kt",
+      "source_present": true
+    },
+    {
+      "id": "native_learning_quality",
+      "source_path": "android-native/app/src/main/java/my/aksara/nativeapp/feature/chat/NativeLearningQuality.kt",
+      "source_present": true
+    },
+    {
+      "id": "native_memory",
+      "source_path": "android-native/app/src/main/java/my/aksara/nativeapp/feature/chat/NativeEpisodicMemory.kt",
+      "source_present": true
+    },
+    {
+      "id": "native_provider_health",
+      "source_path": "android-native/app/src/main/java/my/aksara/nativeapp/feature/chat/ProviderHealthContent.kt",
+      "source_present": true
+    },
+    {
+      "id": "native_resource_governor",
+      "source_path": "android-native/app/src/main/java/my/aksara/nativeapp/feature/chat/NativeResourceGovernor.kt",
+      "source_present": true
+    },
+    {
+      "id": "native_runtime",
+      "source_path": "android-native/app/src/main/java/my/aksara/nativeapp/feature/chat/NativeRuntimeOrchestrator.kt",
+      "source_present": true
+    },
+    {
+      "id": "native_semantic_retrieval",
+      "source_path": "android-native/app/src/main/java/my/aksara/nativeapp/feature/chat/NativeSemanticRetrieval.kt",
+      "source_present": true
+    },
+    {
+      "id": "native_system_bridge",
+      "source_path": "android-native/app/src/main/java/my/aksara/nativeapp/feature/chat/AksaraNativeSystemBridge.kt",
       "source_present": true
     },
     {
