@@ -33,7 +33,7 @@ internal object IntelligenceCatalogue{
     val m=state.learning
     fun ask(q:String){if(!state.busy&&q.isNotBlank())onAsk(q)}
     if(page.isBlank()){
-        AksaraText("Native Cognitive Architecture · V5.8",size=10.5f,color=AksaraColors.gold)
+        AksaraText("Native Cognitive Architecture · V6.0",size=10.5f,color=AksaraColors.gold)
         IntelligenceCatalogue.entries.forEach{entry->
             AksaraGlassSurface(Modifier.fillMaxWidth(),radius=13.dp,border=AksaraModalStyle.border){
                 Row(Modifier.fillMaxWidth().clickable{page=entry.title}.padding(horizontal=10.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
@@ -56,6 +56,10 @@ internal object IntelligenceCatalogue{
             val trace=state.nativeTrace
             if(trace==null)IntelligenceNote("Belum ada permintaan Native dalam sesi ini.")
             else trace.rows().filter{it.first in setOf("Task","Effort","Domain","Format","Strategi","Kedalaman","Playbook","Outcome","Format audit")}.forEach{(k,v)->IntelligenceFact(k,v)}
+            IntelligenceFact("Native System Bridge",NativeToolRouter.Tool.entries.size.toString()+" alat berdaftar")
+            IntelligenceFact("Alat terakhir",state.lastToolsUsed.joinToString().ifBlank{"Belum digunakan"})
+            IntelligenceFact("Status data",state.lastResearchStatus.ifBlank{"Belum disemak"})
+            IntelligenceNote("Today, Linux, Explorer, Monitor dan Deep Research dipanggil melalui adapter native. Operasi Linux kekal baca sahaja.")
             IntelligenceFact("Respons selesai",state.completedRequests.toString())
             IntelligenceFact("Kegagalan",state.failedRequests.toString())
             IntelligenceNote("Profil berdasarkan strategi sebenar dan sampel, bukan skor IQ atau jaminan ketepatan.")
