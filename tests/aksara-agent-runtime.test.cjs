@@ -42,3 +42,16 @@ test("review failure preserves worker findings explicitly as partial",async()=>{
  const f=fixture(x=>{if(x.question.includes("Semak analisis worker"))throw Error("upstream");return {reply:"observed analysis",provider:"gemini",model:"test"};});await f.runtime.command("/agent x");await f.runtime.tick();await f.runtime.tick();await f.runtime.tick();assert.equal(await f.runtime.tick(),"done");assert.match(await f.runtime.command("/job"),/Hasil separa/);
 });
 test("public objective containing protected pattern is not queued",async()=>{const f=fixture();assert.match(await f.runtime.command("/agent public: token rahsia"),/corak sensitif/);assert.equal(await f.runtime.inspect(),null);});
+
+test("research retrieval is independent of model inference, preserves snippets",async()=>{
+ const {makeRetrieval}=require("../netlify/functions/lib/aksara-agent-retrieval");let calls=0;
+ const retrieve=makeRetrieval({env:{},search:async q=>{calls++;assert.equal(q,"Android ART");return {status:"search-snippets",sources:[{title:"ART",url:"https://source.android.com/docs/core/runtime",extract:"ART runs Android applications",kind:"search-snippet"}]};},encyclopedia:async()=>{throw Error("unexpected");}});
+ const r=await retrieve({query:"Android ART"});assert.equal(calls,1);assert.equal(r.sources[0].extract,"ART runs Android applications");
+});
+test("no search evidence fails explicitly; encyclopedia fallback is labeled and not used for live query",async()=>{
+ const {makeRetrieval}=require("../netlify/functions/lib/aksara-agent-retrieval");let wiki=0;
+ const retrieve=makeRetrieval({env:{},search:async()=>({status:"not-configured-or-ineligible",sources:[]}),encyclopedia:async()=>{wiki++;return [{title:"Android",url:"https://en.wikipedia.org/wiki/Android_(operating_system)",extract:"Android is an operating system",kind:"Wikipedia"}];}});
+ assert.equal((await retrieve({query:"Android ART"})).status,"encyclopedia-fallback");
+ await assert.rejects(retrieve({query:"berita Android terkini"}),e=>e.category==="RESEARCH_NO_SOURCES"&&e.searchStatus==="not-configured-or-ineligible");assert.equal(wiki,1);
+ await assert.rejects(retrieve({query:"token rahsia"}),e=>e.category==="RESEARCH_INELIGIBLE");
+});
