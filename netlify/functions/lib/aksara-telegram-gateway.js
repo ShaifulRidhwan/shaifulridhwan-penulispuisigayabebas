@@ -1,5 +1,6 @@
 "use strict";
 const { timingSafeEqual, randomBytes, createCipheriv, createDecipheriv } = require("node:crypto");
+const {safeError}=require("./aksara-blob-store");
 const MAX_TEXT=3500, MAX_HISTORY=8, MAX_AGE=300;
 const reply=(statusCode,body)=>({statusCode,headers:{"content-type":"application/json","cache-control":"no-store"},body:JSON.stringify(body)});
 const ack=()=>reply(200,{ok:true});
@@ -47,14 +48,20 @@ function makeHandler({env=process.env,storeFactory,infer,agentCommand,linkComman
   const text=m.text.trim(),chat=m.chat.id,update={id:u.update_id,date:m.date};
   if(!text||text.length>MAX_TEXT)return ack();
   const stateKey="owner/"+cfg.owner;
+  let phase="STORE_OPEN";
   try{
+   // Read-only help is safe after owner authentication, even when persistence is down.
+   if(text==="/start"||text==="/help")return send(chat,"Aksara A.I. · Telegram Gateway\nWebhook dan identiti pemilik disahkan.\n/status · /memory on · /memory off · /reset\n/agent objektif · /research kata kunci awam · /job · /cancel · /resume · /schedule · /unschedule · /notify · /forgetjob · /agentstatus\n/skillapprove nama · /skills · /skillrun nama · /skillrollback nama · /skillforget nama\n/pair · /devicestatus · /remote · /remoteresult · /remotecancel · /unlink\n/shared on · /remember · /forget · /shared list\n/status menguji storan. Telegram bukan chat hujung-ke-hujung.");
+   phase="STORE_OPEN";
    const store=await storeFactory();
    let entry,next,claimed=false;
    for(let i=0;i<5;i++){
+    phase="STORE_READ";
     entry=await store.getWithMetadata(stateKey,{type:"json",consistency:"strong"});
     const old=entry?.data;
     if(!fresh(old,update))return ack();
     next={...update,memory:old?.memory===true,history:old?.history||null};
+    phase="STORE_WRITE";
     const write=await store.setJSON(stateKey,next,entry?{onlyIfMatch:entry.etag}:{onlyIfNew:true});
     if(write?.modified){claimed=true;break;}
    }
@@ -65,8 +72,8 @@ function makeHandler({env=process.env,storeFactory,infer,agentCommand,linkComman
     const saved=await store.setJSON(stateKey,{...update,memory,history}, {onlyIfMatch:current.etag});
     return saved?.modified===true;
    }
-   if(text==="/start"||text==="/help")return send(chat,"Aksara A.I. · Telegram Gateway\nChat teks melalui Native Gateway sahaja.\n/status · /memory on · /memory off · /reset\n/agent objektif · /research kata kunci awam · /job · /cancel · /resume · /schedule · /unschedule · /notify · /forgetjob · /agentstatus\n/skillapprove nama · /skills · /skillrun nama · /skillrollback nama · /skillforget nama\n/pair · /devicestatus · /remote · /remoteresult · /remotecancel · /unlink\\n/shared on · /remember · /forget · /shared list\\nTelegram bukan chat hujung-ke-hujung. Tiada shell bebas.");
-   if(text==="/status")return send(chat,"Telegram Gateway: authenticated\nMemory: "+(next.memory&&cfg.key?"ON (Telegram sahaja)":"OFF")+"\nAndroid: gunakan /devicestatus.\nProvider: belum diperiksa.");
+   phase="COMMAND";
+   if(text==="/status")return send(chat,"Telegram Gateway: authenticated · storage OK\nMemory: "+(next.memory&&cfg.key?"ON (Telegram sahaja)":"OFF")+"\nAndroid: gunakan /devicestatus.\nProvider: belum diperiksa.");
    if(text==="/memory off"||text==="/reset"){
     if(!await save(false,null))return send(chat,"Memori belum dapat dipadam. Cuba semula.");
     return send(chat,"Memori Telegram dipadam dan dimatikan. Untuk nota bersama gunakan /shared off. Memori Android tidak berubah.");
@@ -82,6 +89,7 @@ function makeHandler({env=process.env,storeFactory,infer,agentCommand,linkComman
    const history=next.memory&&cfg.key?unseal(next.history,cfg.key,cfg.owner):[];
    let memoryNotes="";
    if(sharedNotes){try{memoryNotes=await sharedNotes();}catch(_){return send(chat,"Nota bersama tidak dapat diperiksa. Cuba semula.");}}
+   phase="INFERENCE";
    const result=await infer({question:text,history,memoryNotes});
    if(!result||typeof result.reply!=="string"||!result.reply.trim())return send(chat,"Native Gateway belum berjaya menjawab. Cuba semula.");
    const answer=result.reply.trim().slice(0,MAX_TEXT-200);
@@ -95,7 +103,7 @@ function makeHandler({env=process.env,storeFactory,infer,agentCommand,linkComman
    const provider=typeof result.provider==="string"?result.provider.slice(0,40):"unknown";
    const model=typeof result.model==="string"?result.model.slice(0,80):"unknown";
    return send(chat,answer+"\n\n["+provider+" · "+model+"]"+warning);
-  }catch(_){return send(chat,"Gateway gagal memproses mesej. Cuba semula; tiada tindakan peranti dilakukan.");}
+  }catch(err){console.warn("AKSARA_TELEGRAM",phase,safeError(err));return send(chat,"Gateway gagal ["+phase+"]. Cuba semula. Tiada token atau butiran peribadi dipaparkan.");}
  };
 }
 module.exports={makeHandler,seal,unseal,settings};
