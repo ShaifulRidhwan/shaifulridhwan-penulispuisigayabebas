@@ -19,7 +19,23 @@ import java.util.Date
     expandedId:String,onExpandedChange:(String)->Unit,onOpenLinux:()->Unit
 ){
     val context=LocalContext.current
-    val agentInstalled=remember(context){runCatching{AksaraLinuxRuntime.installed(context)&&File(AksaraLinuxRuntime.rootfs(context),"usr/local/bin/opencode").isFile}.getOrDefault(false)}
+    val agentNames=listOf("OpenCode","OpenClaw","Hermes Agent")
+    var installedAgents by remember(context){mutableStateOf(emptySet<String>())}
+    LaunchedEffect(context){
+        while(true){
+            installedAgents=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
+                runCatching{
+                    val root=AksaraLinuxRuntime.rootfs(context)
+                    if(!AksaraLinuxRuntime.installed(context))emptySet<String>() else buildSet {
+                        if(File(root,"usr/local/bin/opencode").isFile)add("OpenCode")
+                        if(File(root,"usr/local/bin/openclaw").isFile||File(root,"usr/bin/openclaw").isFile)add("OpenClaw")
+                        if(File(root,"root/.local/bin/hermes").isFile||File(root,"usr/local/bin/hermes").isFile)add("Hermes Agent")
+                    }
+                }.getOrDefault(emptySet())
+            }
+            kotlinx.coroutines.delay(3000)
+        }
+    }
     val snapshot=state.providerHealth
     val backend=state.providers.firstOrNull{it.first=="backend"}?.second
     val status=ProviderConnectionStatus.label(state.providers)
@@ -52,10 +68,10 @@ import java.util.Date
                 Row(Modifier.fillMaxSize().padding(horizontal=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
                     AksaraIcon("terminal",Modifier.size(18.dp),AksaraColors.gold)
                     Column(Modifier.weight(1f)){
-                        AksaraText("Agentic Coding AI",size=11.5f,line=15f,weight=650)
-                        AksaraText("OpenCode · Kali Linux",size=9f,line=12f,color=AksaraColors.muted)
+                        AksaraText("Agentic AI",size=11.5f,line=15f,weight=650)
+                        AksaraText("OpenCode · OpenClaw · Hermes",size=9f,line=12f,color=AksaraColors.muted)
                     }
-                    AksaraText(if(agentInstalled)"Installed" else "Setup",size=9.5f,color=if(agentInstalled)ProviderStatusPalette.online else ProviderStatusPalette.ready,weight=600)
+                    AksaraText("${installedAgents.size}/3 Installed",size=9.5f,color=if(installedAgents.size==3)ProviderStatusPalette.online else ProviderStatusPalette.ready,weight=600)
                     AksaraText("›",size=16f,color=AksaraColors.gold)
                 }
             }
@@ -64,13 +80,18 @@ import java.util.Date
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 AksaraButton("‹",{onExpandedChange("")},Modifier.width(36.dp),height=32.dp,size=17f)
                 AksaraIcon("terminal",Modifier.size(19.dp))
-                AksaraText("Agentic Coding AI",Modifier.weight(1f),size=13f,weight=650)
+                AksaraText("Agentic AI",Modifier.weight(1f),size=13f,weight=650)
             }
             AksaraGlassSurface(Modifier.fillMaxWidth(),radius=12.dp){
                 Column(Modifier.fillMaxWidth().padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                    AksaraText("OpenCode · Linux ARM64",size=12f,weight=650)
-                    AksaraText(if(agentInstalled)"CLI tersedia. Taip opencode dalam terminal." else "Pemasangan Kali baharu membawa OpenCode. Untuk Kali lama, pasang CLI secara manual.",size=10f,line=14f,color=AksaraColors.muted)
-                    AksaraText("Model percuma tertakluk pada OpenCode. Bukan fallback chat. Kod dihantar ke model pilihan apabila digunakan.",size=10f,line=14f,color=AksaraColors.muted)
+                    agentNames.forEach{name->
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                            AksaraText(name,size=11f,line=15f,weight=650)
+                            AksaraText(if(name in installedAgents)"Installed" else "Setup pending",size=10f,color=if(name in installedAgents)ProviderStatusPalette.online else ProviderStatusPalette.ready)
+                        }
+                    }
+                    AksaraText("Auto-start dalam Kali · 3 sesi tmux. Guna aksara-agents attach untuk melihat agent. Provider perlu setup sendiri.",size=10f,line=14f,color=AksaraColors.muted)
+                    AksaraText("Bukan fallback chat. Tiada tugasan atau penghantaran kod automatik.",size=10f,line=14f,color=AksaraColors.muted)
                     AksaraButton("Buka Kali Linux",onOpenLinux,Modifier.fillMaxWidth(),height=32.dp,size=10f)
                 }
             }
