@@ -450,7 +450,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
     }
     BackHandler(overlay != null) {
         if(overlay=="voice") voiceIndicator=VoiceLinkState.IDLE
-        overlay = if(overlay in setOf("explorer","monitor","research","media","game-hub"))"portal" else null
+        overlay = when(overlay){"explorer","monitor","research"->"settings";"media","game-hub"->"portal";else->null}
     }
     CompositionLocalProvider(LocalBackdrop provides backdrop) {
         // Keep the cinematic wallpaper and backdrop at a stable viewport size.
