@@ -311,3 +311,12 @@ test("Gemini primary recovers after repeated transient failures despite Groq aff
  assert.equal(runtime.order(["gemini","groq"],"low",100000,"groq")[0],"groq");
  assert.equal(runtime.order(["gemini","groq"],"low",380001,"groq")[0],"gemini");
 });
+
+test("Gemini quota diagnostics respect RetryInfo without exposing project or quota identifiers",()=>{
+ const data=G.geminiErrorDetails({error:{status:"RESOURCE_EXHAUSTED",message:"private-project",details:[
+  {"@type":"type.googleapis.com/google.rpc.QuotaFailure",violations:[{quotaId:"GenerateRequestsPerDayPerProjectPerModel",quotaDimensions:{project:"private-project"}},{quotaId:"GenerateRequestsPerMinutePerProjectPerModel"}]},
+  {"@type":"type.googleapis.com/google.rpc.RetryInfo",retryDelay:"43.2s"}
+ ]}},"15");
+ assert.deepEqual(data,{reason:"RESOURCE_EXHAUSTED",quotaKinds:["daily","minute"],retryAfterSeconds:44});
+ assert.doesNotMatch(JSON.stringify(data),/private-project|GenerateRequests/);
+});
