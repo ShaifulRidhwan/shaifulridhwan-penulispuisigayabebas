@@ -33,7 +33,7 @@ internal object IntelligenceCatalogue{
     val m=state.learning
     fun ask(q:String){if(!state.busy&&q.isNotBlank())onAsk(q)}
     if(page.isBlank()){
-        AksaraText("Native Cognitive Architecture · V7.0",size=10.5f,color=AksaraColors.gold)
+        AksaraText("Native Cognitive Architecture · System Maturity",size=10.5f,color=AksaraColors.gold)
         IntelligenceCatalogue.entries.forEach{entry->
             AksaraGlassSurface(Modifier.fillMaxWidth(),radius=13.dp,border=AksaraModalStyle.border){
                 Row(Modifier.fillMaxWidth().clickable{page=entry.title}.padding(horizontal=10.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
@@ -95,6 +95,11 @@ internal object IntelligenceCatalogue{
                 val links=remember(state.archive,state.messages){P3Intelligence.topicLinks((state.archive+state.messages).distinctBy{it.id}.takeLast(300))}
                 links.take(12).forEach{IntelligenceFact(it.first+" + "+it.second,it.mentions.toString()+" sebutan")}
                 if(links.isEmpty())IntelligenceNote("Belum ada hubungan topik yang dikesan.")
+                val nodes=remember(state.memoryNotes,m.detail){MaturityKnowledgeGraph.nodes(state.memoryNotes,m.detail)}
+                val edges=remember(nodes){MaturityKnowledgeGraph.edges(nodes)}
+                IntelligenceFact("Node kemahiran / fakta pengguna",nodes.size.toString())
+                edges.forEach{edge->IntelligenceFact(edge.first.topic+" ↔ "+edge.second.topic,edge.first.kind+" / "+edge.second.kind+" · "+edge.overlap+" istilah berkaitan")}
+                if(edges.isEmpty())IntelligenceNote("Belum ada hubungan memori berstruktur.")
                 IntelligenceNote("Hubungan co-occurrence, bukan fakta yang disahkan. Tanya peta pengetahuan atau masa fakta dalam chat.")
             }
         }
@@ -116,7 +121,7 @@ internal object IntelligenceCatalogue{
             IntelligenceNote("Padanan petikan dan konflik calon bukan pengesahan fakta bebas.")
         }
         "Intelligence Benchmark"->{
-            val checks=remember{NativeEvolution.benchmark()}
+            val checks=remember{NativeEvolution.benchmark()+MaturityContracts.evaluate()}
             checks.forEach{(k,v)->IntelligenceFact(k,if(v)"LULUS" else "GAGAL")}
             if(checks.isNotEmpty())IntelligenceFact("Kontrak",checks.count{it.second}.toString()+"/"+checks.size)
             IntelligenceNote("Taip benchmark model dalam chat untuk ujian cloud eksplisit. Ujian cloud sedia ada menggunakan Gemini; ujian setempat ialah kontrak logik, bukan ujian IQ atau semua provider.")
