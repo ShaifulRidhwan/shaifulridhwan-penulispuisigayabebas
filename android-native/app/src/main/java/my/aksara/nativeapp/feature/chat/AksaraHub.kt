@@ -27,7 +27,7 @@ internal val AksaraHubDestinations=listOf(
     HubDestination("Laman Utama","Laman web rasmi Shaiful Ridhwan","home","external-home"),
     HubDestination("Novel • Perpustakaan","Prosa, klasik dan sastera falsafah","novel","literary-notice"),
     HubDestination("Studio • Jana Imej","FLUX · Cloudflare Workers AI","image","studio"),
-    HubDestination("Game","Catur & Cahaya vs Gelap","crossed-swords","game-hub")
+    HubDestination("Game","Stockfish Engine","crossed-swords","game-hub")
 )
 
 /** Use the exact Settings shell and directory cards instead of stretching tiles. */
