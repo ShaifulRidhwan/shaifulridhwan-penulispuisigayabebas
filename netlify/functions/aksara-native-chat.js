@@ -386,5 +386,5 @@ async function handler(event){
  }catch(e){return response(event.signal?.aborted?499:emitted?502:503,{code:emitted?"STREAM_INTERRUPTED":"NATIVE_UNAVAILABLE",error:emitted?"Aliran native terputus. Teks separa dikekalkan.":"Native Gateway belum berjaya menjawab."});}
  finally{control.close();}
 }
-module.exports={handler,validate,systemFor,contextFor,cosine,semanticRank,providerWindow,providerFailure,gemini};
+module.exports={handler,validate,systemFor,contextFor,cosine,semanticRank,providerWindow,providerFailure,gemini,manualProbeAllowed};
 module.exports.config={path:"/.netlify/functions/aksara-native-chat",rateLimit:{windowLimit:30,windowSize:60,aggregateBy:["ip","domain"]}};
