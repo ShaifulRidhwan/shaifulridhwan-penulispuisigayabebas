@@ -381,7 +381,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         savedContext=NativeRuntimePlanner.learn(savedContext,nativeRequest.requests,result,android.os.SystemClock.elapsedRealtime()-started)
                     }
                     NativeEcosystemBridge.chatCompleted()
-                    if(nativeRequest?.requests?.any{it.tool==NativeToolRouter.Tool.RESEARCH}==true&&result.researchStatus!="native_unavailable")
+                    if(nativeRequest?.requests?.any{it.tool==NativeToolRouter.Tool.RESEARCH}==true&&result.researchStatus=="research_findings")
                         NativeEcosystemBridge.researchCompleted()
                     mutable.update{value->value.copy(
                         messages=value.messages.map{if(it.id==assistant.id)it.copy(text=reply,incomplete=false,
@@ -635,7 +635,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     pending.flush()
 
                     if(event is ChatEvent.Done){finishedEvent=event;if(BuildConfig.NATIVE_CORE_ENABLED)NativeEcosystemBridge.chatCompleted()}
-                    if(!publicOnly && event is ChatEvent.Done && event.thoughtLedger.isNotEmpty()) {
+                    if(!publicOnly && savedContext.memoryEnabled && event is ChatEvent.Done && event.thoughtLedger.isNotEmpty()) {
                         savedContext = savedContext.copy(thoughtLedger = ContextPolicy.mergeThoughtLedger(savedContext.thoughtLedger,event.thoughtLedger))
                     }
                     mutable.update { value -> value.copy(messages = value.messages.map { m ->
