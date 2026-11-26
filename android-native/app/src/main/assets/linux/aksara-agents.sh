@@ -28,12 +28,12 @@ install_node() (
   if [ -x "$node_home/bin/node" ] && [ "$("$node_home/bin/node" --version)" = v24.22.1 ]; then exit 0; fi
   tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
   release=v24.22.1
-  archive=node-$release-linux-arm64.tar.xz
+  archive=node-$release-linux-arm64.tar.gz
   curl -fL --retry 3 --connect-timeout 20 --max-time 600 "https://nodejs.org/dist/$release/$archive" -o "$tmp/$archive"
   curl -fL --retry 3 --connect-timeout 20 --max-time 60 "https://nodejs.org/dist/$release/SHASUMS256.txt" -o "$tmp/sums"
   (cd "$tmp"; awk -v name="$archive" '$2==name {print}' sums > check; test "$(wc -l < check)" -eq 1; sha256sum -c check)
   mkdir -p /opt/aksara-agents "$tmp/node"
-  tar -xJf "$tmp/$archive" -C "$tmp/node" --strip-components=1
+  tar -xzf "$tmp/$archive" -C "$tmp/node" --strip-components=1
   test "$("$tmp/node/bin/node" --version)" = "$release"
   # Never replace a user's Node or an already existing private prefix.
   if [ -e "$node_home" ]; then echo "Private Node prefix needs repair: $node_home"; exit 1; fi
@@ -81,7 +81,8 @@ run_agent() {
     hermes) exec hermes ;;
   esac
 }
-start() {
+start() (
+  flock -x 8
   if tm has-session -t "=$session" 2>/dev/null; then return 0; fi
   # Control shell keeps session alive even if an agent exits.
   tm new-session -d -s "$session" -n Control -c /workspace /bin/sh || {
@@ -89,12 +90,13 @@ start() {
     return 1
   }
   tm set-window-option -g remain-on-exit on
-  tm set-option -g allow-rename off
+  tm set-window-option -g automatic-rename off
+  tm set-window-option -g allow-rename off
   for agent in opencode openclaw hermes; do
     tm new-window -d -t "$session:" -n "$agent" -c "/workspace/agents/$agent" "/usr/local/bin/aksara-agents run $agent"
   done
   tm select-window -t "$session:opencode"
-}
+) 8>"$state/start.lock"
 case "${1:-status}" in
   auto)
     [ ! -f "$state/stopped" ] || exit 0
@@ -115,7 +117,14 @@ case "${1:-status}" in
     tm respawn-window -k -t "$session:$2" "/usr/local/bin/aksara-agents run $2"
     ;;
   stop) touch "$state/stopped"; tm kill-session -t "=$session" 2>/dev/null || : ;;
-  install) case "${2:-}" in opencode|openclaw|hermes) "install_$2" ;; *) exit 2;; esac ;;
+  install) case "${2:-}" in
+    opencode|openclaw|hermes)
+      rm -f "$state/installed-$2"
+      "install_$2"
+      timeout 60 "$2" --version
+      touch "$state/installed-$2"
+      ;;
+    *) exit 2;; esac ;;
   run) run_agent "${2:?agent required}" ;;
   *) echo 'aksara-agents {start|attach|status|restart AGENT|stop}'; exit 2 ;;
 esac
