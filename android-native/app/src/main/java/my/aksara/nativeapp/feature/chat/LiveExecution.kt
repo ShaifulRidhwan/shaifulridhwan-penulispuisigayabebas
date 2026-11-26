@@ -50,6 +50,7 @@ internal object LiveExecutionIntent {
                 }
                 AksaraText("●",size=12f,color=AksaraColors.gold)
             }
+            state.nativeTrace?.let{trace->AksaraText("Strategi: "+trace.reasoning+" · Effort: "+trace.effort+" · "+trace.mode,size=10f,color=AksaraColors.muted)}
             state.executionTools.entries.take(12).forEach{(id,status)->
                 val label=when(id){
                     "linux.inventory"->"Alpine Linux · inventori"
