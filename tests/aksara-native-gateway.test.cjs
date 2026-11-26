@@ -29,7 +29,7 @@ test("gateway health does not use Web handler",async()=>{
  assert.equal(data.nativeProtocol,1);
  assert.equal(data.nativeCore,true);
  assert.equal(data.nativePatch,"context-routing-v5.7");
- assert.equal(data.providers.length,4);
+ assert.equal(data.providers.length,5);assert.ok(data.providers.some(p=>p.id==="nvidia"));
  assert.equal(data.providerHealthRevision,3);
  assert.ok(Array.isArray(data.freeModels.models));
 });

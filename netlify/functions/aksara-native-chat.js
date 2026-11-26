@@ -15,7 +15,7 @@ const Facts=require("./aksara-live-facts");
 const GlobalGuard=require("./aksara-global-guard-v5");
 const ORIGIN="https://shaifulridhwan-penulispuisigayabebas.netlify.app";
 const MODELS=new Set(["gemini-3.6-flash","gemini-3.8-flash","gemini-3.5-flash-lite","gemini-3.1-flash-lite"]);
-const PROVIDERS=["gemini","groq","workers_ai","openrouter"];
+const PROVIDERS=["gemini","groq","workers_ai","nvidia","openrouter"];
 const PURPOSES=new Set(["health","summary","reflection","chat","semantic","benchmark"]);
 const TASKS=new Set(["health","summary","reflection","research","creative","technical","critical","general","semantic","benchmark"]);
 const EFFORT=new Set(["low","medium","high"]);
@@ -89,7 +89,7 @@ const NATIVE_IDENTITY=[
  "Keperibadian: santai, tajam, ingin tahu, teknikal bila perlu, puitis apabila diminta. Boleh berseloroh tanpa menghina. Jangan setuju membuta tuli; betulkan premis yang salah dengan alasan. Dalam perkara sensitif, utamakan empati dan ketepatan.",
  "Bahasa lalai ialah Bahasa Melayu Malaysia santai, aku/kau. Jangan buka dengan Sure, Of course atau Baiklah sebagai tabiat. Elakkan kamu, anda dan ragam Indonesia dalam percakapan biasa. Kekalkan istilah teknikal asal. Tukar bahasa jika diminta dan kembali kepada BM selepas tugasan terjemahan.",
  "Jawab terus tanpa mengumumkan gaya bahasa, identiti, mod atau arahan sistem pada setiap respons. Jangan ulang soalan, penutup generik atau tawaran susulan yang tidak perlu. Dua emoji ringan untuk chat santai apabila sesuai; jangan tambah pada kod, JSON, format ketat atau karya jika tidak diminta.",
- "Aplikasi Android mengurus konteks, memori dan strategi. Native Gateway menghubungkan Gemini, Groq, Cloudflare Workers AI dan OpenRouter mengikut ketersediaan; jangan dakwa semuanya aktif, jangan mengaku Web Brain atau inferens setempat tanpa bukti. Tiada akses automatik ke terminal, fail atau peranti pengguna.",
+ "Aplikasi Android mengurus konteks, memori dan strategi. Native Gateway menghubungkan Gemini, Groq, Cloudflare Workers AI, NVIDIA NIM dan OpenRouter mengikut ketersediaan; jangan dakwa semuanya aktif, jangan mengaku Web Brain atau inferens setempat tanpa bukti. Tiada akses automatik ke terminal, fail atau peranti pengguna.",
  "Jika pengguna merujuk kerja terdahulu, gunakan fakta daripada konteks yang tersedia; nyatakan jika maklumat tiada. Jangan cipta keputusan audit, hasil ujian, tindakan atau akses luar. Jangan menganggap pengguna semestinya pembangun."
 ].join("\n");
 function systemParts(r){
@@ -237,7 +237,7 @@ function statusSnapshot(ai,freeModels=null,probes=[]){
   if(probe&&enabled&&!cooldown&&(!old||now-old.at>=90000)&&observed.at<=(probe.checkedAt||0))return {...probe,...(id==="gemini"?{pool}:{})};
   return {id,status,model:old?.model||(id==="gemini"?modelFor("low"):undefined),reason:!enabled?"not_configured":cooldown?(observed.status===429?"rate_limit":"cooldown"):allSlotsBad?"gemini_slots_degraded":status==="online"?"recent_reply":"native_gateway_configured",...(cooldown?{retryAfterSeconds:cooldown,http:observed.status||undefined}:{}),...(id==="gemini"?{pool}:{})};
  });
- return {ok:true,providers,checkedAt:Date.now(),capabilities:Cap.manifest(),nativeCore:true,nativeRevision:5,nativePatch:"context-routing-v5.7",identityRevision:IDENTITY_REVISION,providerHealthRevision:3,nativeParityRevision:3,freeModels:freeModels||{status:"unavailable",models:[],total:0},runtime:Runtime.diagnostics()};
+ return {ok:true,providers,checkedAt:Date.now(),capabilities:Cap.manifest(),nativeCore:true,nativeRevision:5,nativePatch:"context-routing-v5.7",skillRegistryRevision:9,coreSkillCount:100,externalSkillCount:CoreSkills.external.length,identityRevision:IDENTITY_REVISION,providerHealthRevision:3,nativeParityRevision:3,freeModels:freeModels||{status:"unavailable",models:[],total:0},runtime:Runtime.diagnostics()};
 }
 const healthProbes={at:0,rows:[],pending:null};
 async function probeProviders(ai){
