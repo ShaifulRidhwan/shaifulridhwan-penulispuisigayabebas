@@ -35,7 +35,7 @@ internal object AksaraContinuousLearning {
         if(created>0)l=event(l,"skill-created: $created · $origin")
         if(changes>0)l=event(l,"skill-evolved: $changes · $origin")
         if(skills.size<old.size)l=event(l,"skill-removed: "+(old.size-skills.size))
-        return s.copy(learning=l)
+        return s.copy(memoryNotes=NativeMemoryIntegrity.consolidate(s.memoryNotes),learning=l)
     }
     fun snapshot(s:SavedConversationContext,now:Long=System.currentTimeMillis()):LearningSnapshot{
         if(!s.memoryEnabled)return LearningSnapshot()
