@@ -46,7 +46,12 @@ class PendingDraftStore(context:Context) {
     }
     suspend fun load():List<PendingDraft> = withContext(Dispatchers.IO) {
         if(!encrypted.baseFile.exists()&&!File(encrypted.baseFile.path+".bak").exists())return@withContext emptyList()
-        val data=encrypted.readFully()
+        val data=encrypted.openRead().use{input->
+            val limit=OfflineDraftPolicy.MAX_BYTES+29
+            val bytes=input.readNBytes(limit+1)
+            require(bytes.size<=limit){"Arkib draf tersulit melebihi had."}
+            bytes
+        }
         require(data.size>29 && data[0].toInt()==1) { "Draf tersulit tidak boleh dibaca." }
         val cipher=Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE,secret(),GCMParameterSpec(128,data.copyOfRange(1,13)))
