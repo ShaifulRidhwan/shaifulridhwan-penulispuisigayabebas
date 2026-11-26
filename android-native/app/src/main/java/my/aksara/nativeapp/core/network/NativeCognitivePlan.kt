@@ -5,8 +5,8 @@ import org.json.JSONObject
 
 /** Bounded intent, continuity and output budget. No generated system instructions. */
 internal object NativeCognitivePlan {
-    private val follow=Regex("""^(sambung|teruskan|lagi|yang tadi|yang tu|pastu|lepas tu|kenapa|macam mana|buat semua|laksanakan|implementasikan|pendekkan|ringkaskan|singkatkan|rumuskan|jelaskan semula|ubah|tulis semula)\b""",RegexOption.IGNORE_CASE)
-    private val deep=Regex("""\b(analisis|audit|hipotesis|mendalam|terperinci|bandingkan|kritik|semak semula|punca)\b""",RegexOption.IGNORE_CASE)
+    private val follow=Regex("""^(sambung|teruskan|lagi|yang tadi|yang tu|yang itu|betulkan|buat yang|nombor|pilihan|cadangan|pastu|lepas tu|kenapa|macam mana|buat semua|laksanakan|implementasikan|pendekkan|ringkaskan|singkatkan|rumuskan|jelaskan semula|ubah|tulis semula)\b""",RegexOption.IGNORE_CASE)
+    private val deep=Regex("""\b(analisis|audit|hipotesis|mendalam|terperinci|bandingkan|kritik|semak semula|punca|trade-off|tradeoff|senario)\b""",RegexOption.IGNORE_CASE)
     private val concise=Regex("""\b(ringkas|ringkaskan|singkat|singkatkan|pendek|pendekkan|rumuskan|tiga ayat|jawapan sahaja|just the answer)\b""",RegexOption.IGNORE_CASE)
     private val correction=Regex("""\b(bukan itu|bukan tu|maksud aku|sebenarnya|pembetulan|betulkan|salah tadi)\b""",RegexOption.IGNORE_CASE)
     private val sensitive=Regex("""\b(password|kata laluan|token|api key|secret|credential|akaun|bank|alamat|telefon|kesihatan|diagnosis|ubat|peribadi|medical)\b|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\d{6,}|https?://""",RegexOption.IGNORE_CASE)
@@ -26,6 +26,13 @@ internal object NativeCognitivePlan {
         }
         val budget=when{format(q) in setOf("concise","one_sentence","two_sentences","three_sentences")->1000;effort=="high"->4400;effort=="medium"->2500;else->1600}
         return Strategy(continuity,correcting,budget,publicQuery,reasoning)
+    }
+    /** Explicit format remains stronger than complexity; effort never expands tool permission. */
+    fun adaptiveEffort(question:String,task:String,depth:String,format:String,mode:String):String {
+        if(format in setOf("concise","one_sentence","two_sentences","three_sentences"))return if(task in setOf("research","technical","critical"))"medium" else "low"
+        if(depth=="deep"||deep.containsMatchIn(normalizeIntent(question)))return "high"
+        if(task in setOf("research","technical","critical")&&(question.length>100||mode=="gelap"))return "high"
+        return if(task in setOf("technical","critical","creative","research"))"medium" else "low"
     }
     fun normalizeIntent(question:String):String = question.trim().replace(Regex("""\b(?:tlg|tolg)\b""",RegexOption.IGNORE_CASE),"tolong")
         .replace(Regex("""\b(?:camne|cane|cmne|mcm mana)\b""",RegexOption.IGNORE_CASE),"macam mana")
