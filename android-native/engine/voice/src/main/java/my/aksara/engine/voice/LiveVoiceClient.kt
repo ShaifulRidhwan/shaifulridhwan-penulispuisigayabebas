@@ -884,21 +884,21 @@ class LiveVoiceClient(
         }
     }
 
-    fun setMic(enabled: Boolean) {
+    @Synchronized fun setMic(enabled: Boolean) {
         mutable.value = mutable.value.copy(mic = enabled,micLevel=if(enabled)state.value.micLevel else 0f)
         if (!enabled) socket?.send("{\"realtimeInput\":{\"audioStreamEnd\":true}}")
     }
-    fun setSpeaker(enabled: Boolean) {
+    @Synchronized fun setSpeaker(enabled: Boolean) {
         mutable.value = mutable.value.copy(speaker = enabled)
         if (!enabled) {
             playbackGeneration.incrementAndGet()
-            outputTrack?.pause(); outputTrack?.flush(); outputTrack?.play()
+            runCatching { outputTrack?.pause(); outputTrack?.flush(); outputTrack?.play() }
         }
-        outputTrack?.setVolume(if (enabled) state.value.volume else 0f)
+        runCatching { outputTrack?.setVolume(if (enabled) state.value.volume else 0f) }
     }
-    fun setVolume(volume: Float) {
+    @Synchronized fun setVolume(volume: Float) {
         mutable.value = mutable.value.copy(volume = volume.coerceIn(0f, 1f))
-        outputTrack?.setVolume(if (state.value.speaker) state.value.volume else 0f)
+        runCatching { outputTrack?.setVolume(if (state.value.speaker) state.value.volume else 0f) }
     }
 
     @Synchronized override fun close() {
