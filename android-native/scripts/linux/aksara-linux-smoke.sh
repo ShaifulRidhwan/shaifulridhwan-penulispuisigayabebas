@@ -25,7 +25,7 @@ arch="$(uname -m)"
 echo "Architecture: $arch"
 [ "$arch" = "aarch64" ] || { echo "Expected ARM64 guest" >&2; exit 1; }
 announce 02 "Checking bundled commands"
-for name in sh apk git python3 gcc g++ clang cmake node npm rustc cargo go java javac sqlite3 cloc; do
+for name in sh apt dpkg git python3 gcc g++ clang cmake node npm rustc cargo go java javac sqlite3 cloc; do
   command -v "$name" >/dev/null 2>&1 || { echo "MISSING: $name" >&2; exit 1; }
 done
 echo "[PASS] Bundled tools: 17 commands"

@@ -102,7 +102,7 @@ internal object AksaraLinuxRuntime {
         onProgress(LinuxInstallProgress(0, "Menyediakan ruang Linux"))
         val target = rootfs(context)
         val staging = File(context.filesDir, "kali-arm64.installing")
-        if (staging.exists()) require(staging.deleteRecursively()) { "Tidak dapat membersihkan pemasangan lama." }
+        if (staging.exists()) require(deleteStaging(staging)) { "Tidak dapat membersihkan pemasangan lama." }
         require(staging.mkdirs()) { "Tidak dapat menyediakan storan Linux." }
 
         try {
@@ -237,7 +237,7 @@ internal object AksaraLinuxRuntime {
             downloaded.delete()
             onProgress(LinuxInstallProgress(100, "Kali sedia digunakan", count, totalEntries))
         } catch (failure: Exception) {
-            staging.deleteRecursively()
+            deleteStaging(staging)
             throw failure
         }
     }
@@ -248,6 +248,13 @@ internal object AksaraLinuxRuntime {
      * shell scripts under /etc/profile.d. Never overwrite a user's existing file or create
      * profiles outside the guest rootfs.
      */
+    private fun deleteStaging(root: File): Boolean = runCatching {
+        java.nio.file.Files.walk(root.toPath()).use { paths ->
+            paths.sorted(java.util.Comparator.reverseOrder()).forEach { java.nio.file.Files.deleteIfExists(it) }
+        }
+        true
+    }.getOrDefault(false)
+
     private fun installShellIdentity(root: File) {
         val file = File(root, LinuxShellIdentity.relativePath)
         val dir = file.parentFile ?: return
