@@ -52,5 +52,5 @@ internal object NativeEpisodicMemory {
     }.getOrDefault("Tarikh tidak tersedia")
     fun render(hits:List<Hit>):String=if(hits.isEmpty())"Tiada perbualan lama yang sepadan. Aku tidak akan mereka ingatan." else
         hits.joinToString("\n\n"){h->"**"+stamp(h.at)+"**\nPengguna: "+h.user+"\nAksara: "+h.answer}+"\n\nPetikan daripada arkib setempat; bukan fakta yang disahkan semula."
-    fun context(hits:List<Hit>):String=hits.joinToString("\n\n"){h->stamp(h.at)+"\nPengguna: "+h.user+"\nAksara: "+h.answer}.take(4500)
+    fun context(hits:List<Hit>):String=("[Arkib sejarah; bukan status runtime semasa. Distro, pakej dan keadaan sistem boleh berubah.]\n\n"+hits.joinToString("\n\n"){h->stamp(h.at)+"\nPengguna: "+h.user+"\nAksara: "+h.answer}).take(4500)
 }

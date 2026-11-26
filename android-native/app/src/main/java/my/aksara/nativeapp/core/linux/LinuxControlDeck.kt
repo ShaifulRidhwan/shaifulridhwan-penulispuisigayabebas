@@ -55,7 +55,7 @@ internal object LinuxQuickCommands {
             Category.SYSTEM, linuxOnly = true),
         Action("git", "GIT", "network", "git status", Category.DEV, linuxOnly = true),
         Action("python", "PYTHON", "code", "python3 --version", Category.DEV, linuxOnly = true),
-        Action("packages", "PACKAGES", "file-text", "apk info", Category.DEV, linuxOnly = true),
+        Action("packages", "PACKAGES", "file-text", "dpkg-query -W", Category.DEV, linuxOnly = true),
         Action("branch", "BRANCH", "network",
             "git branch --show-current", Category.GIT, linuxOnly = true),
         Action("git-log", "LOG", "file-text",
@@ -80,7 +80,7 @@ internal object LinuxQuickCommands {
         forRuntime(installed).firstOrNull { it.id == id }?.command?.plus("\r")
 }
 
-/** Sourced by Alpine's login shell; users can override PS1 in ~/.profile. */
+/** Sourced by Kali's login shell; users can override PS1 in ~/.profile. */
 internal object LinuxShellIdentity {
     const val relativePath = "etc/profile.d/99-aksara-prompt.sh"
     val profile = """

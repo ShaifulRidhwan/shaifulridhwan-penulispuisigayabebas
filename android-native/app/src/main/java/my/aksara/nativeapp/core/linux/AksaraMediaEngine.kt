@@ -11,7 +11,7 @@ import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-/** Fixed-argument FFmpeg jobs in the existing Alpine userland, never a generated shell command.
+/** Fixed-argument FFmpeg jobs in the existing Linux userland, never a generated shell command.
  * Inputs and outputs are private staged copies. No URI or source filename becomes an argument. */
 internal object AksaraMediaEngine {
     enum class Mode { AUDIO_WAV, VIDEO_CLIP }
@@ -21,7 +21,7 @@ internal object AksaraMediaEngine {
         require(AksaraLinuxRuntime.installed(context)){"Pasang Aksara Linux dahulu."}
         val root=AksaraLinuxRuntime.rootfs(context)
         val ffmpeg=File(root,"usr/bin/ffmpeg")
-        require(ffmpeg.isFile){"FFmpeg belum tersedia dalam Alpine."}
+        require(ffmpeg.isFile){"FFmpeg belum tersedia dalam Linux."}
         val workspace=AksaraLinuxRuntime.workspace(context)
         require(!Files.isSymbolicLink(workspace.toPath()))
         val id="media-"+UUID.randomUUID().toString()

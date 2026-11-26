@@ -1,10 +1,10 @@
 #!/bin/sh
 # Read-only by default. Explicit localhost scan only.
 set -eu
-TOOLS="nmap ncat ffuf nikto.pl sqlmap openssl john hydra tshark tcpdump"
+TOOLS="nmap ncat ffuf nikto sqlmap openssl john hydra tshark tcpdump"
 usage() {
   cat <<'HELP'
-AKSARA SECURITY · Alpine ARM64 · 10 built-in pentest tools
+AKSARA SECURITY · Kali ARM64 · 10 installed pentest tools
   aksara-security --live     Show installed tools (no network scan)
   aksara-security --check    Check all ten executables
   aksara-security --report   Save /workspace/aksara-security-report.json
@@ -42,10 +42,10 @@ import json
 import os
 import shutil
 from pathlib import Path
-names = ("nmap", "ncat", "ffuf", "nikto.pl", "sqlmap",
+names = ("nmap", "ncat", "ffuf", "nikto", "sqlmap",
          "openssl", "john", "hydra", "tshark", "tcpdump")
 report = {
-    "profile": "AKSARA Linux Security Suite / Alpine ARM64 / app-private PRoot",
+    "profile": "AKSARA Linux Security Suite / Kali ARM64 / app-private PRoot",
     "generated_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
     "android_root_available": False,
     "network_scan_performed": False,

@@ -38,7 +38,7 @@ import java.nio.file.Files
 import java.util.Locale
 
 /** Explorer exposes only the existing app-private Linux workspace.
- * Never walk symlinks, the Alpine rootfs, or Android private application data. */
+ * Never walk symlinks, the Linux rootfs, or Android private application data. */
 internal object WorkspaceExplorerPolicy {
     data class Entry(val name: String, val directory: Boolean, val bytes: Long)
     fun resolve(root: File, parts: List<String>): File {

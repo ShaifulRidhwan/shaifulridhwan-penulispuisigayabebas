@@ -40,10 +40,10 @@ printf '%b│%b    AKSARA LINUX    %b│%b\n' "$gold" "$blue" "$gold" "$reset"
 printf '%b╰────────────────────╯%b\n' "$gold" "$reset"
 if command -v fastfetch >/dev/null 2>&1; then
   if ! timeout 4 fastfetch --config "$config" 2>/dev/null; then
-    printf '%bAlpine userland · Android host · ARM64 / PRoot%b\n' "$blue" "$reset"
+    printf '%bKali userland · Android host · ARM64 / PRoot%b\n' "$blue" "$reset"
   fi
 else
-  printf '%bAlpine userland · Android host · ARM64 / PRoot%b\n' "$blue" "$reset"
+  printf '%bKali userland · Android host · ARM64 / PRoot%b\n' "$blue" "$reset"
 fi
 printf '%b' "$dim"
 printf '%s' '  ▬▬'

@@ -18,7 +18,7 @@ private val tools=listOf(
     HubTool("System Monitor","Runtime & resources","network","monitor"),
     HubTool("Deep Research","Kajian & sumber","research","research"),
     HubTool("Media Engine","FFmpeg","video","media"),
-    HubTool("Aksara Linux","Alpine terminal","terminal","linux-observe"),
+    HubTool("Aksara Kali Linux","Rootless · on-demand","terminal","linux-observe"),
     HubTool("Game","Chess & Cahaya vs Gelap","crossed-swords","game-hub")
 )
 /** Hub is a launcher only; technical tools live in Settings. */
