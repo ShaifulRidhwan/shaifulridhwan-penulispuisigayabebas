@@ -42,7 +42,7 @@ internal object NativeRuntimePlanner {
         if(q.length>500||q.contains('\n'))return null
         if(follow.matches(q)){
             val prior=previous.asReversed().filter{it.role=="user"}.take(5).firstOrNull{!follow.matches(norm(it.text))}?:return null
-            val p=plan(prior.text)?:return null
+            val p=plan(LiveExecutionIntent.nativeQuestion(prior.text))?:return null
             if(p.requests.any{it.tool in setOf(NativeToolRouter.Tool.RESEARCH,NativeToolRouter.Tool.STUDIO_GENERATE,NativeToolRouter.Tool.LINUX_PROBE,NativeToolRouter.Tool.PROVIDER_HEALTH)})return null
             return p.copy(requests=p.requests.map{it.copy(refresh=true)})
         }
@@ -55,7 +55,7 @@ internal object NativeRuntimePlanner {
             return Plan(listOf(NativeToolRouter.Request(NativeToolRouter.Tool.MONITOR),NativeToolRouter.Request(NativeToolRouter.Tool.LINUX)),true)
         val pieces=q.split(Regex("\\s+(?:dan|serta|and)\\s+|\\s*;\\s*"))
         if(pieces.size in 2..4){
-            val requests=pieces.mapNotNull{piece->NativeToolRouter.explicit(piece)?:semantic(piece)}
+            val requests=pieces.mapNotNull{piece->NativeToolRouter.explicit(LiveExecutionIntent.nativeQuestion(piece))?:semantic(piece)}
             if(requests.size==pieces.size&&requests.none{it.tool in setOf(NativeToolRouter.Tool.RESEARCH,NativeToolRouter.Tool.STUDIO_GENERATE,NativeToolRouter.Tool.LINUX_PROBE,NativeToolRouter.Tool.PROVIDER_HEALTH)})
                 return Plan(requests.distinct())
         }
