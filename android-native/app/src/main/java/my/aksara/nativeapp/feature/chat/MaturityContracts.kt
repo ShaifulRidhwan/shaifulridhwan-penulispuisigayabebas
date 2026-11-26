@@ -20,6 +20,7 @@ internal object MaturityContracts {
             "Voice kuarantin" to !NativeMemoryIntegrity.voiceNotes(notes,LearningSnapshot(detail=listOf(skill))).contains("Kemahiran Aksara"),
             "Graf hubungan berjenis" to MaturityKnowledgeGraph.edges(nodes).any{it.first.kind!=it.second.kind},
             "Agent setempat tidak dihantar semula" to NativeEpisodicMemory.cloudHistory(listOf(Message("x","user","audit peranti"),Message("y","assistant","private",model="native-agent"))).isEmpty(),
+            "Retry hanya alat bacaan" to (NativeRuntimePlanner.retrySafe(NativeToolRouter.Tool.MONITOR)&&!NativeRuntimePlanner.retrySafe(NativeToolRouter.Tool.STUDIO_GENERATE)&&!NativeRuntimePlanner.retrySafe(NativeToolRouter.Tool.RESEARCH)),
             "Hub empat aplikasi" to (AksaraHubDestinations.size==4&&AksaraHubDestinations.last().description=="Stockfish Engine")
         )
     }
