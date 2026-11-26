@@ -41,7 +41,7 @@ internal object AksaraTechRegistry {
     val moduleIcons=mapOf("intelligence-v8" to "brain","context" to "book","router" to "network","thinking" to "moon","recovery" to "activity","chat" to "chat","voice" to "voice","studio" to "image","research" to "research","memory" to "shield","compose" to "grid","network" to "external","metrics" to "clock","explorer" to "file-text","media" to "video")
     // Each reference is relative to android-native/app/src/main/java/my/aksara/nativeapp.
     val modules = listOf(
-        AksaraTechModule("intelligence-v8", SYSTEM, if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED)"Aksara Native Intelligence V5.8" else "Aksara Intelligence V8", "Native cognitive policy · context dan runtime",
+        AksaraTechModule("intelligence-v8", SYSTEM, if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED)"Aksara Native Intelligence · V8 candidate" else "Aksara Intelligence V8", "Native cognitive policy · context dan runtime",
             "Fakta projek yang sama digunakan pada soalan modul native dan backend. Jawapan fakta mudah boleh menggunakan APK tanpa model awan.",
             listOf("User intent", "Known project facts", "Local answer or backend", "Provider metadata"),
             listOf("core/network/NativeCognitivePlan.kt", "core/network/NativeRequestPolicy.kt", "feature/chat/ChatViewModel.kt"),
@@ -57,7 +57,7 @@ internal object AksaraTechRegistry {
             listOf("core/network/ChatApi.kt", "feature/chat/ProviderIdentity.kt"),
             "Status konfigurasi bukan bukti provider online. Polisi fallback sebenar milik backend."),
         AksaraTechModule("thinking", SYSTEM, "Thinking & Verification", "CAHAYA / GELAP, evidence dan review",
-            "Pilihan mod serta metadata verifikasi dibaca daripada hasil request, bukan diandaikan.",
+            "Cahaya dan Gelap memilih strategi Native, effort, bajet dan verifikasi mengikut tugas. Metadata hasil sebenar dibezakan daripada sasaran planner.",
             listOf("Thinking mode", "Model & tools", "Evidence metadata", "Paparan jawapan"),
             listOf("feature/chat/AksaraSettings.kt", "feature/chat/P3Intelligence.kt", "core/network/EvidenceIntegrity.kt"),
             "Planner setempat hanyalah pratonton. Semakan jawapan bukan jaminan kebenaran."),
@@ -161,6 +161,7 @@ internal object AksaraTechRegistry {
                 AksaraText(selected.description, size=11f, line=17f)
                 AksaraModuleObservatory(if(selected.id=="metrics")"monitor" else selected.id,state)
                 when(selected.id){
+                    "thinking"->state.nativeTrace?.rows()?.forEach{(label,value)->AdvancedFact(label,value)}
                     "explorer"->AksaraExplorer()
                     "media"->AksaraMediaPanel()
                     "research"->{
@@ -200,7 +201,7 @@ internal object AksaraTechRegistry {
                     AdvancedHeading("Native Intelligence Inspector")
                     state.nativeTrace?.let{trace->trace.rows().forEach{(key,value)->AdvancedFact(key,value)}} ?: AksaraText("Belum ada request Native dalam sesi ini.",size=10f,color=AksaraColors.muted)
                     if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED){
-                        AdvancedHeading("Native Ecosystem · V5.7")
+                        AdvancedHeading("Native Ecosystem · Runtime")
                         val activity by NativeEcosystemBridge.events.collectAsState()
                         AdvancedFact("Chat / Voice / Research", "${activity.chat} / ${activity.voice} / ${activity.research}")
                         AksaraText("ingat sesi lama: topik · rujuk sesi lama: soalan · status peranti · status workspace · status linux · diagnostik linux: kernel",size=10f,line=15f,color=AksaraColors.muted)
