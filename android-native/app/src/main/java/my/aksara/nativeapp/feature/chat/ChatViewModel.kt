@@ -83,12 +83,13 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 val snapshot = withContext(Dispatchers.IO) { store.loadSnapshot() }
                 val archive = snapshot.messages
                 try { savedContext = AksaraContinuousLearning.sync(withContext(Dispatchers.IO) { contextStore.load() }) }
+                catch (e: CancellationException) { throw e }
                 catch (_: Exception) {
                     contextReadable = false
                     savedContext=SavedConversationContext(memoryEnabled=false)
                     mutable.update { it.copy(error = "Tetapan konteks tersulit tidak dapat dibaca. Fail asal dikekalkan.") }
                 }
-                val drafts=try { withContext(Dispatchers.IO) { pendingStore.load() } } catch(_:Exception) {
+                val drafts=try { withContext(Dispatchers.IO) { pendingStore.load() } } catch(e:CancellationException){throw e} catch(_:Exception) {
                     pendingReadable=false
                     mutable.update{it.copy(error="Draf tersulit tidak dapat dibaca. Fail asal dikekalkan.")}
                     emptyList()
@@ -97,7 +98,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     memoryEnabled = savedContext.memoryEnabled && contextReadable, memoryNotes = if(contextReadable)savedContext.memoryNotes else "",
                     learning=AksaraContinuousLearning.snapshot(savedContext),
                     pendingDrafts = drafts) }
-            } catch (_: Exception) {
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
                 storageReadable = false
                 mutable.update { it.copy(error = "Sesi tersimpan belum dapat dibaca. Fail asal dikekalkan.", loaded = true) }
             }
@@ -722,8 +724,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 checkpoint?.cancel()
                 pending.flush() // Stop/error must never discard the last streamed token.
                 if (activeRequestId == requestId) {
-                    activeRequestId = null
-                    mutable.update { it.copy(busy = false, responsePhase = "idle",executionTools=emptyMap()) }
+                    mutable.update { it.copy(responsePhase = "finalizing",executionTools=emptyMap()) }
                 }
                 withContext(NonCancellable) {
                     try {
@@ -733,6 +734,11 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     } catch (_: Exception) {
                         mutable.update { current -> current.copy(error = current.error
                             ?: "Sesi belum berjaya disimpan. Mesej kekal di skrin.") }
+                    } finally {
+                        if(activeRequestId==requestId){
+                            activeRequestId=null
+                            mutable.update{it.copy(busy=false,responsePhase="idle",executionTools=emptyMap())}
+                        }
                     }
                 }
             }
@@ -862,7 +868,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Validate before modifying any encrypted file; preserve original archive on failure. */
     suspend fun importSessions(content: String): Int = withContext(Dispatchers.Main.immediate) {
-        check(state.value.loaded && !state.value.busy && storageReadable) { "Arkib belum tersedia." }
+        check(state.value.loaded && !state.value.busy && !archiveMutation && storageReadable) { "Arkib belum tersedia." }
         archiveMutation=true
         try {
         val incoming=withContext(Dispatchers.Default) { SessionTransferCodec.decode(content) }
@@ -889,6 +895,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             }
             true
         } catch(e:Exception) {
+            if(e is CancellationException)throw e
             mutable.update{it.copy(error="Draf gagal disulitkan: "+(e.message?:"cuba lagi").take(110))}
             false
         }
@@ -904,6 +911,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             }
             true
         } catch(e:Exception) {
+            if(e is CancellationException)throw e
             mutable.update{it.copy(error="Draf gagal dipadam: "+(e.message?:"cuba lagi").take(110))}
             false
         }
@@ -921,8 +929,15 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 contextMutex.withLock {
                     pendingMutex.withLock {
                         store.save(emptyList(),emptyList())
-                        contextStore.save(SavedConversationContext(memoryEnabled=false))
+                        // Reflect each committed deletion immediately. A later storage failure
+                        // must not leave deleted conversations available to a subsequent save.
+                        activeAttachment=null
+                        mutable.update{clearAnswerDiagnostics(it.copy(messages=emptyList(),archive=emptyList(),sessionStarts=emptyList(),resumedFromHistory=false,summaryStatus="not_requested",nextJourney=null))}
+                        savedContext=SavedConversationContext(memoryEnabled=false)
+                        mutable.update{it.copy(memoryEnabled=false,memoryNotes="",learning=LearningSnapshot())}
+                        contextStore.save(savedContext)
                         pendingStore.save(emptyList())
+                        mutable.update{it.copy(pendingDrafts=emptyList())}
                         NativeQualityFeedback(getApplication<Application>()).clear()
                         NativeThinkingBenchmark(getApplication<Application>()).clear()
                         NativeEcosystemBridge.reset()
