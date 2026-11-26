@@ -1,7 +1,7 @@
 name: Aksara AI Beta Kali Linux ARM64
 on:
   push:
-    branches: ['feature/aksara-kali-on-demand', 'feature/aksara-native-v5', 'fix/aksara-kali-reliability-crimson']
+    branches: ['feature/aksara-kali-on-demand', 'feature/aksara-native-v5', 'fix/aksara-kali-reliability-crimson', 'fix/aksara-v9-glass-native-routing']
   workflow_dispatch:
     inputs:
       refresh_kali:
@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build-kali:
-    if: contains(fromJSON('["refs/heads/feature/aksara-kali-on-demand","refs/heads/feature/aksara-native-v5","refs/heads/fix/aksara-kali-reliability-crimson"]'), github.ref)
+    if: contains(fromJSON('["refs/heads/feature/aksara-kali-on-demand","refs/heads/feature/aksara-native-v5","refs/heads/fix/aksara-kali-reliability-crimson","refs/heads/fix/aksara-v9-glass-native-routing"]'), github.ref)
     runs-on: ubuntu-latest
     timeout-minutes: 150
     env:
