@@ -7,10 +7,13 @@ data class ProviderSlotHealth(
     val slot: Int, val status: String, val model: String,
     val http: Int?, val latencyMs: Long?, val checkedAt: Long?, val reason: String
 )
+data class ProviderCheckEvidence(val http:Int?,val latencyMs:Long?,val checkedAt:Long?,val reason:String)
 data class ProviderHealthDetail(
     val id: String, val name: String, val status: String, val model: String,
     val http: Int?, val latencyMs: Long?, val reason: String,
-    val slots: List<ProviderSlotHealth>
+    val slots: List<ProviderSlotHealth>,
+    val retryAfterSeconds: Long? = null, val lastInference: ProviderCheckEvidence? = null,
+    val connectionProbe: ProviderCheckEvidence? = null
 )
 data class ObservedProviderRuntime(val id:String,val successes:Int,val failures:Int,val averageMs:Long?,val cooldownSeconds:Long?)
 data class ProviderHealthSnapshot(
@@ -33,6 +36,9 @@ internal object ProviderHealthParser {
         val value=optLong(name,-1)
         return value.takeIf { it in 0..max }
     }
+    private fun evidence(row:JSONObject?):ProviderCheckEvidence? = row?.let {
+        ProviderCheckEvidence(it.number("http",599)?.toInt()?.takeIf{code->code>=100},it.number("latencyMs",120000),it.number("checkedAt",4_102_444_800_000),it.string("reason",180))
+    }
     fun parse(response:JSONObject):ProviderHealthSnapshot {
         val array=response.optJSONArray("providers")
             ?: throw IllegalArgumentException("Provider health has no providers array")
@@ -51,8 +57,9 @@ internal object ProviderHealthParser {
                     slot.string("reason",180))
             }
             ProviderHealthDetail(id,name,entry.string("status",32),
-                entry.string("model"),entry.number("http",599)?.toInt(),
-                entry.number("latencyMs",120_000),entry.string("reason",180),slots)
+                entry.string("model"),entry.number("http",599)?.toInt()?.takeIf{it>=100},
+                entry.number("latencyMs",120_000),entry.string("reason",180),slots,
+                entry.number("retryAfterSeconds",86400),evidence(entry.optJSONObject("lastInference")),evidence(entry.optJSONObject("connectionProbe")))
         }
         val catalogue=response.optJSONObject("freeModels")
         val raw=catalogue?.optJSONArray("models")
