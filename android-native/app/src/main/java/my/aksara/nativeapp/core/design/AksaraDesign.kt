@@ -67,9 +67,7 @@ object AksaraColors {
     val text = Color(0xfffff4e4)
     val gold = Color(0xffe6c58b)
     val muted = Color(0xffb9c1cd)
-    val crimson = Color(0xFFE53935)
-    val border = crimson.copy(alpha = .48f)
-    fun line(color: Color): Color = if (color.alpha == 0f) color else crimson.copy(alpha = color.alpha.coerceAtLeast(.25f))
+    val border = Color(244, 225, 192, 79)
 }
 @OptIn(ExperimentalTextApi::class)
 object AksaraTypography {
@@ -87,6 +85,8 @@ object AksaraSpacing { val shellSide = 7.dp; val shellBottom = 7.dp; val headerT
     BasicText(text, modifier, style = AksaraTypography.style(size, line, weight, color).copy(letterSpacing = tracking.sp,fontFamily=family))
 }
 val LocalBackdrop = staticCompositionLocalOf<HazeState> { error("Backdrop source missing") }
+// Optional screen-local outline accent; the default preserves the shared gold palette.
+val LocalGlassOutlineAccent = staticCompositionLocalOf<Color?> { null }
 // Paint between the nearest backdrop root and a descendant filter, e.g. the status bar tint.
 val LocalBackdropPaints=staticCompositionLocalOf<List<HazeState>>{emptyList()}
 /** CSS gradient angles use physical viewport geometry, rather than corner-to-corner offsets. */
@@ -116,7 +116,10 @@ val DialogGradient: Brush get() = SharedDialogGradient
     val saturationEffect=remember(saturation){android.graphics.RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply{setSaturation(saturation)})).asComposeRenderEffect()}
     val effectStyle=remember(blur) { HazeStyle(tints=emptyList(),backgroundColor=Color.Transparent,blurRadius=blur*1.75f,noiseFactor=0f) }
     val backdropEffects=ancestorPaints.fold(Modifier.hazeEffect(haze,effectStyle)){m,paint->m.hazeEffect(paint,effectStyle)}
-    Box(modifier.clip(shape).border(1.dp,AksaraColors.line(border),shape)) {
+    val outlineAccent = LocalGlassOutlineAccent.current
+    val outline = if (outlineAccent != null && border.alpha > 0f)
+        outlineAccent.copy(alpha = border.alpha.coerceAtLeast(.48f)) else border
+    Box(modifier.clip(shape).border(1.dp,outline,shape)) {
         // CSS backdrop-filter establishes a backdrop root. Descendant filters sample
         // this surface's translucent paint, while the parent backdrop stays behind it.
         // Keep the incoming filtered image outside the descendant source recording.
@@ -130,7 +133,7 @@ val DialogGradient: Brush get() = SharedDialogGradient
     size: Float = 12f, height: Dp = 44.dp, radius: Dp = 13.dp, enabled: Boolean = true, contentColor: Color = AksaraColors.text, leadingText:String?=null,iconSize:Dp?=null) {
     val engine=icon=="code"||icon=="terminal"
     val material=remember(icon) { when{engine->cssGradient(180f,listOf(Color(255,255,255,11),Color(5,8,16,41)));icon=="brain"||icon=="sun"||icon=="moon"->cssGradient(145f,listOf(Color(238,201,140,22),Color(19,31,49,31)));icon=="send"->cssGradient(145f,listOf(Color(244,216,171,14),Color(64,87,112,9)));else->GlassGradient} }
-    val edge=when{engine->AksaraColors.crimson.copy(alpha=.55f);icon=="brain"||icon=="sun"||icon=="moon"->AksaraColors.crimson.copy(alpha=.70f);icon=="send"->AksaraColors.crimson.copy(alpha=.50f);else->AksaraColors.border}
+    val edge=when{engine->Color(233,205,158,87);icon=="brain"||icon=="sun"||icon=="moon"->Color(245,208,157,110);icon=="send"->Color(244,213,166,77);else->AksaraColors.border}
     AksaraGlassSurface(modifier.graphicsLayer { alpha=if(enabled)1f else .6f }.height(height).clip(RoundedCornerShape(radius)).aksaraBouncyClick(enabled = enabled, onClick = onClick), radius,blur=if(engine)8.dp else if(radius >= 100.dp) AksaraGlassTokens.capsuleBlur else 2.dp,brush=material,border=edge,saturation=if(engine)1.12f else if(icon=="brain"||icon=="sun"||icon=="moon"||icon=="send")1f else 1.1f) {
         Row(Modifier.align(Alignment.Center).padding(horizontal = if(leadingText!=null)11.dp else if(size<10f)6.dp else 10.dp), horizontalArrangement = Arrangement.spacedBy(if(leadingText!=null)7.dp else if(size<10f)4.dp else 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if(leadingText!=null)AksaraText(leadingText,size=size,line=size*1.4f,weight=500,color=AksaraColors.gold)
