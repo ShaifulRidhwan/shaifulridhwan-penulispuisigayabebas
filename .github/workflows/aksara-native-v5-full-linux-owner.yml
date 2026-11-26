@@ -1,8 +1,12 @@
 name: AKSARA Native V5 Full Alpine Owner APK
 on:
-  push:
-    branches: ['feature/aksara-native-v5']
+  # Archived: active Android branch now uses Kali on-demand.
   workflow_dispatch:
+    inputs:
+      confirm_legacy_alpine:
+        description: Explicitly run obsolete Alpine QA workflow (not a Kali release)
+        type: boolean
+        default: false
 permissions:
   contents: write
   actions: read
@@ -11,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build-linux:
-    if: github.ref == 'refs/heads/feature/aksara-native-v5'
+    if: github.event_name == 'workflow_dispatch' && inputs.confirm_legacy_alpine == true && github.ref == 'refs/heads/feature/aksara-native-v5'
     runs-on: ubuntu-latest
     timeout-minutes: 100
     env:
