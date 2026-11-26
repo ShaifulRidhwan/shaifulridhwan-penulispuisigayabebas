@@ -15,7 +15,9 @@ class SessionAndProviderStatusTest {
         assertEquals("misconfigured", ProviderConnectionStatus.state("off",0,"missing_or_invalid_token"))
         assertEquals("unavailable", ProviderConnectionStatus.state("offline",503))
         assertEquals("ready", ProviderConnectionStatus.state("ready"))
-        assertEquals("online", ProviderConnectionStatus.state("online",429,"quota"))
+        assertEquals("rate limited", ProviderConnectionStatus.state("online",429,"quota"))
+        assertEquals("degraded", ProviderConnectionStatus.state("online",503))
+        assertEquals("online", ProviderConnectionStatus.state("online",200))
         assertEquals("Rate Limited",ProviderConnectionStatus.label(ids.map { it to "rate limited" }))
         assertEquals("Misconfigured",ProviderConnectionStatus.label(ids.map { it to "misconfigured" }))
         assertEquals("Degraded",ProviderConnectionStatus.label(ids.mapIndexed { i,id ->
