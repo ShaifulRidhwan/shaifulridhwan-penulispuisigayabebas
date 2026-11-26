@@ -54,6 +54,15 @@ class LiveExecutionIntentTest {
             assertTrue(NativeEpisodicMemory.cloudHistory(rows).isEmpty())
         }
     }
+    @Test fun standalonePublicTurnNeverBecomesLaterCloudContext(){
+        for(command in listOf("/umum fakta","/UMUM\tfakta")){
+            val rows=listOf(my.aksara.nativeapp.core.storage.Message("1","user",command),
+                my.aksara.nativeapp.core.storage.Message("2","assistant","jawapan umum",model="gemini"),
+                my.aksara.nativeapp.core.storage.Message("3","user","chat biasa"),
+                my.aksara.nativeapp.core.storage.Message("4","assistant","jawapan biasa"))
+            assertEquals(listOf("3","4"),NativeEpisodicMemory.cloudHistory(rows).map{it.id})
+        }
+    }
     @Test fun lifecycleLabel(){
         assertEquals("Mencari ingatan sesi setempat",ChatResponseLifecycle.label("recall"))
         assertEquals("",ChatResponseLifecycle.label("unknown"))
