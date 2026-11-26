@@ -77,7 +77,7 @@ internal fun AksaraSettings(
         preferredHeight = when { advancedPage&&!advancedDetail->270.dp; intelligencePage&&!intelligenceDetail->600.dp; expanded.isBlank()&&!advancedPage&&!privacyPage&&!intelligencePage->570.dp; else->665.dp }) {
         Column(Modifier.fillMaxSize().padding(16.dp)) {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                    if(expanded.isNotBlank()||advancedPage||privacyPage||intelligencePage){
+                    if((expanded.isNotBlank()||advancedPage||privacyPage||intelligencePage)&&!(advancedPage&&advancedDetail)&&!(intelligencePage&&intelligenceDetail)){
                         AksaraButton("‹",{back()},Modifier.width(40.dp),height=40.dp,size=22f)
                         Spacer(Modifier.width(9.dp))
                     }
