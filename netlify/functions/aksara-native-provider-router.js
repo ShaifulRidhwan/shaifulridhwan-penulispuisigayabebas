@@ -41,6 +41,7 @@ function rankProviders(available,task,prefer="",qualityFirst=false){
 const PROVIDERS=[
  {id:"groq",key:"GROQ_API_KEY",allow:"GROQ_FREE_CONFIRMED",url:"https://api.groq.com/openai/v1/chat/completions",model:"openai/gpt-oss-120b"},
  {id:"workers_ai",key:null,allow:null,url:null,model:"@cf/zai-org/glm-4.7-flash"},
+ {id:"nvidia",key:"NVIDIA_API_KEY",allow:"NVIDIA_FREE_CONFIRMED",url:"https://integrate.api.nvidia.com/v1/chat/completions",model:"nvidia/nemotron-3.5-lightning-30b-a3b"},
  {id:"openrouter",key:"OPENROUTER_API_KEY",allow:null,url:"https://openrouter.ai/api/v1/chat/completions",model:"openrouter/free"}
 ];
 // OpenRouter chooses from its current free chat-model pool; no stale hardcoded model list.

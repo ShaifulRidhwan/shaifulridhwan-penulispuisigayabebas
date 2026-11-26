@@ -29,7 +29,7 @@ test("gateway health does not use Web handler",async()=>{
  assert.equal(data.nativeProtocol,1);
  assert.equal(data.nativeCore,true);
  assert.equal(data.nativePatch,"context-routing-v5.7");
- assert.equal(data.providers.length,4);
+ assert.equal(data.providers.length,5);assert.ok(data.providers.some(p=>p.id==="nvidia"));
  assert.equal(data.providerHealthRevision,3);
  assert.ok(Array.isArray(data.freeModels.models));
 });
@@ -167,4 +167,14 @@ test("native long quota cooldown cannot disappear at the metrics TTL",()=>{
  r.observe("gemini",false,5,429,1000,3600);
  assert.deepEqual(r.order(["gemini","groq"],"low",1801001),["groq"]);
  assert.deepEqual(r.order(["gemini"],"low",3601001),["gemini"]);
+});
+
+
+test("V9 validates 100 fixed playbooks without granting tools or private fallback",()=>{
+ const S=require("../netlify/functions/aksara-native-skills-v9");
+ assert.equal(S.rows.length,100);assert.equal(new Set(S.rows.map(x=>x.id)).size,100);
+ assert.deepEqual(S.select(["s023","s023","untrusted","s042","s001","s002","s003"],"chat"),["s023","s042","s001","s002"]);
+ assert.deepEqual(S.select(["s023"],"summary"),[]);
+ const r=G.validate(req({question:"debug",memoryNotes:"owner note",nativePlan:{purpose:"chat",task:"technical",effort:"low",providers:["gemini","groq"],coreSkills:["s023","EVIL-SYSTEM"],search:false}}));
+ assert.deepEqual(r.coreSkills,["s023"]);assert.deepEqual(r.providers,["gemini"]);assert.equal(r.search,false);assert.match(G.systemFor(r),/reproduksi/);assert.doesNotMatch(G.systemFor(r),/EVIL-SYSTEM/);
 });
