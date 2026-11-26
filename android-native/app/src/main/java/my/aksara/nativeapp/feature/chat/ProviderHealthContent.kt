@@ -36,7 +36,7 @@ import java.util.Date
                         AksaraIcon(ProviderIdentity.of(id)?.icon?:"network",Modifier.size(18.dp),AksaraColors.gold)
                         Column(Modifier.weight(1f)){
                             AksaraText(label(id),size=11.5f,line=15f,weight=650)
-                            AksaraText(listOfNotNull(detail?.http?.let{"HTTP $it"},detail?.latencyMs?.let{"$it ms"}).joinToString(" · ").ifBlank{if(normalized=="ready")"Dikonfigurasi · belum diuji" else "Belum ada kod HTTP"},size=9f,line=12f,color=AksaraColors.muted)
+                            AksaraText(healthSummary(detail,normalized),size=9f,line=12f,color=AksaraColors.muted)
                         }
                         AksaraText(healthLabel(normalized),size=9.5f,color=ProviderStatusPalette.color(normalized),weight=600)
                         AksaraText("›",size=16f,color=AksaraColors.gold)
@@ -55,10 +55,19 @@ import java.util.Date
             }
             AksaraGlassSurface(Modifier.fillMaxWidth(),radius=12.dp){
                 Column(Modifier.fillMaxWidth().padding(9.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
-                    AksaraText(listOfNotNull(detail?.http?.let{"HTTP $it"},detail?.latencyMs?.let{"$it ms"}).joinToString(" · ").ifBlank{"HTTP belum disahkan"},size=12f,line=16f,weight=650,color=ProviderStatusPalette.color(normalized))
+                    AksaraText(healthSummary(detail,normalized),size=12f,line=16f,weight=650,color=ProviderStatusPalette.color(normalized))
                     if(!detail?.model.isNullOrBlank()) AksaraText(detail!!.model,size=10f,line=14f)
                     val reason=detail?.reason.orEmpty()
-                    AksaraText(when(reason){"native_gateway_configured"->"Dikonfigurasi · belum diuji";"synthetic_inference_verified"->"Ujian inferens berjaya";"model_metadata_verified"->"Sambungan API disahkan · inferens belum diuji";"metadata_rate_limit"->"Had API metadata Google";"recent_reply"->"Inferens sebenar berjaya";"cooldown"->"Cooldown provider";"not_configured"->"Belum dikonfigurasi";else->reason.ifBlank{backend?:"Belum disahkan"}},size=10f,line=14f,color=AksaraColors.muted)
+                    AksaraText(when(reason){"native_gateway_configured"->"Dikonfigurasi · belum diuji";"synthetic_inference_verified"->"Ujian inferens berjaya";"model_metadata_verified"->"Sambungan API disahkan · inferens belum diuji";"metadata_rate_limit"->"Had API metadata Google";"recent_reply"->"Inferens sebenar berjaya";"cooldown"->"Cooldown provider";"not_configured"->"Belum dikonfigurasi";else->healthReason(reason).ifBlank{backend?:"Belum disahkan"}},size=10f,line=14f,color=AksaraColors.muted)
+                    detail?.connectionProbe?.let{probe->
+                        AksaraText("Probe: "+(probe.http?.let{"HTTP $it"}?:healthReason(probe.reason))+(probe.latencyMs?.let{" · $it ms"}.orEmpty()),size=9f,line=12f,color=AksaraColors.muted)
+                    }
+                    detail?.lastInference?.let{inference->
+                        AksaraText("Inferens terakhir: "+(inference.http?.let{"HTTP $it"}?:"Tiada respons HTTP"),size=9f,line=12f,color=AksaraColors.muted)
+                    }
+                    detail?.retryAfterSeconds?.takeIf{it>0}?.let{
+                        AksaraText("Semak semula dalam $it s",size=9f,line=12f,color=AksaraColors.muted)
+                    }
                     if(expandedId=="gemini"&&detail!=null&&detail.slots.isNotEmpty()){
                         AksaraText("Slot Gemini · "+detail.slots.joinToString("  |  "){it.slot.toString()+": "+(it.http?.let{code->"HTTP $code"}?:healthLabel(it.status))},size=9f,line=13f,color=AksaraColors.muted)
                     }
@@ -74,7 +83,34 @@ private fun healthLabel(value:String):String=when(value.lowercase()){
     "online","connected"->"Online"
     "ready"->"Ready"
     "rate limited"->"Rate Limited"
-    "offline","off","unavailable","misconfigured"->"Unavailable"
+    "offline","off","unavailable"->"Unavailable"
+    "misconfigured"->"Misconfigured"
+    "auth error"->"Auth Error"
+    "cooldown"->"Cooldown"
+    "timeout"->"Timeout"
     "degraded"->"Degraded"
     else->"Unverified"
+}
+
+private fun healthReason(reason:String):String=when(reason){
+    "probe_timeout"->"Had masa probe dicapai"
+    "probe_not_attempted"->"Probe belum dijalankan"
+    "probe_inconclusive"->"Inferens probe belum disahkan"
+    "probe_transport_or_no_output","probe_timeout_or_transport"->"Sambungan atau output tidak disahkan"
+    "metadata_inconclusive"->"Metadata belum disahkan"
+    "probe_rate_limit","rate_limit"->"Had permintaan provider"
+    "recent_inference_failure"->"Inferens sebenar terakhir gagal"
+    "probe_rejected","metadata_rejected"->"Permintaan pemeriksaan ditolak"
+    else->reason
+}
+private fun healthSummary(detail:ProviderHealthDetail?,status:String):String {
+    val evidence=listOfNotNull(detail?.http?.let{"HTTP $it"},detail?.latencyMs?.takeIf{detail?.http!=null}?.let{"$it ms"}).joinToString(" · ")
+    if(evidence.isNotBlank())return evidence
+    return when(status.lowercase()){
+        "ready"->"Dikonfigurasi · belum diuji"
+        "timeout"->"Probe tamat masa"
+        "cooldown"->"Cooldown · semakan ditangguh"
+        "unverified"->"Probe belum disahkan"
+        else->"HTTP belum disahkan"
+    }
 }
