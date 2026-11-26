@@ -1,5 +1,9 @@
 {
-  "logo": null,
+  "logo": {
+    "type": "builtin",
+    "source": "kali",
+    "position": "top"
+  },
   "display": {
     "separator": "  ›  ",
     "color": {
@@ -13,7 +17,7 @@
   "modules": [
     {
       "type": "os",
-      "key": "USERLAND"
+      "key": "KALI"
     },
     {
       "type": "kernel",
