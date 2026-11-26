@@ -74,7 +74,7 @@ fun AksaraLinuxScreen(
         onDialogVisibilityChange(false)
         onDispose { onDialogVisibilityChange(false) }
     }
-    CompositionLocalProvider(LocalBackdrop provides backdrop) {
+    CompositionLocalProvider(LocalBackdrop provides backdrop, LocalGlassOutlineAccent provides Color(0xFFE53935)) {
         Box(Modifier.fillMaxSize()) {
             ChatWallpaper(Modifier.fillMaxSize().hazeSource(backdrop))
             Column(
@@ -278,7 +278,8 @@ fun AksaraLinuxScreen(
                     )
                     kaliMark?.let { mark ->
                         Image(bitmap = mark.asImageBitmap(), contentDescription = null,
-                            modifier = Modifier.align(Alignment.Center).fillMaxWidth(0.58f),
+                            // Optical centering of the asymmetric dragon within the PTY.
+                            modifier = Modifier.align(Alignment.Center).offset(x = 4.dp, y = 10.dp).fillMaxWidth(0.58f),
                             alpha = 0.10f)
                     }
                     }
