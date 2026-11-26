@@ -22,14 +22,14 @@ object ContextPolicy {
         "aku","kau","kamu","awak","pada","dari","tentang","apa","bagaimana","kenapa","itu","ini")
     private val correction=Regex("revert|batalkan|default|maksud aku|bukan begitu|bukan macam tu|sebenarnya|pembetulan|jangan ubah|jangan usik|aku pilih|keputusan akhir|kekalkan|yang aku nak",RegexOption.IGNORE_CASE)
     private val universal=Regex("bahasa|gaya|format|panggil|sentiasa|kekalkan|jangan|elakkan|pilihan|aku suka|aku tak suka|aku nak",RegexOption.IGNORE_CASE)
-    private val ordinalWords=listOf("pertama","kedua","ketiga","keempat","kelima","keenam")
+    private val ordinalWords=listOf("pertama","kedua","ketiga","keempat","kelima","keenam","ketujuh","kelapan","kesembilan","kesepuluh","kesebelas","kedua belas")
     private fun requestedOrdinal(question:String):Int {
-        val choice=Regex("""\b(?:yang|pilihan|opsyen|cadangan|nombor|no\.?|item)\s*(pertama|kedua|ketiga|keempat|kelima|keenam|[1-6])\b""",
+        val choice=Regex("""\b(?:yang|pilihan|opsyen|cadangan|nombor|no\.?|item)\s*(kedua belas|pertama|kedua|ketiga|keempat|kelima|keenam|ketujuh|kelapan|kesembilan|kesepuluh|kesebelas|1[0-2]|[1-9])\b""",
             RegexOption.IGNORE_CASE).find(question)?.groupValues?.get(1)?.lowercase(Locale.forLanguageTag("ms-MY")) ?: return 0
         return choice.toIntOrNull() ?: (ordinalWords.indexOf(choice)+1).coerceAtLeast(0)
     }
     private fun ordinalMention(text:String,index:Int):Boolean {
-        if(index !in 1..6)return false
+        if(index !in 1..ordinalWords.size)return false
         val word=ordinalWords[index-1]
         return Regex("""(?:\b$word\b|(?:^|\n)\s*$index\s*[).:]|\b(?:pilihan|opsyen|cadangan|nombor)\s*$index\b)""",
             RegexOption.IGNORE_CASE).containsMatchIn(text)
@@ -71,7 +71,7 @@ object ContextPolicy {
         }
         val query=conceptTokens(question)
         val ordinal=requestedOrdinal(question)
-        val followUp=Regex("^(lagi|teruskan|sambung|yang tadi|yang tu|itu|dia|kenapa|bukan tu|pastu|lepas tu|jadi|macam mana|okay|ya)\\b",RegexOption.IGNORE_CASE)
+        val followUp=Regex("^(lagi|teruskan|sambung|yang tadi|yang tu|itu|dia|kenapa|bukan tu|pastu|lepas tu|jadi|macam mana|okay|ya|buat semua|betulkan|laksanakan|implementasikan)\\b",RegexOption.IGNORE_CASE)
             .containsMatchIn(question.trim())
         val candidates=(0 until recentStart).mapNotNull { i ->
             val row=rows[i]
@@ -79,7 +79,7 @@ object ContextPolicy {
             val correctionHit=row.role=="user"&&correction.containsMatchIn(row.text)
             val ordinalHit=ordinalMention(row.text,ordinal)
             if(overlap==0&&!correctionHit&&!ordinalHit)null else
-                i to (overlap*6+(if(ordinalHit)19 else 0)+
+                i to (overlap*6+(if(ordinalHit && row.role=="assistant")28 else if(ordinalHit)12 else 0)+
                     (if(correctionHit)if(followUp)12 else 5 else 0)+i.toDouble()/rows.size)
         }.sortedWith(compareByDescending<Pair<Int,Double>> { it.second }.thenByDescending { it.first })
         for((i,_) in candidates.take(9)) {
