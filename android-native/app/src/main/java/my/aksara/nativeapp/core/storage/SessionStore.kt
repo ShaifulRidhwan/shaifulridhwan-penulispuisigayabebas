@@ -28,9 +28,25 @@ data class SessionSnapshot(val messages: List<Message>, val sessionStarts: List<
 
 /** Conversation v1 stays an encrypted JSON array for downgrade compatibility.
  * Session boundaries live in a second encrypted AtomicFile, never plaintext preferences. */
+internal object SessionIndexJournal {
+    private fun digest(payload:String):String = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(payload.toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it)}
+    fun encode(payload:String,starts:List<String>):String =
+        JSONObject().put("archiveSha256",digest(payload)).put("starts",JSONArray(starts)).toString()
+    fun matching(payload:String,journal:String):List<String>? {
+        val obj=JSONObject(journal)
+        if(obj.getString("archiveSha256")!=digest(payload))return null
+        val rows=obj.getJSONArray("starts")
+        return (0 until rows.length()).map{rows.getString(it)}.distinct()
+    }
+}
+
 class SessionStore(context: Context) {
     private val file = AtomicFile(File(context.noBackupFilesDir, "conversation.enc"))
     private val index = AtomicFile(File(context.noBackupFilesDir, "session-index-v1.enc"))
+    private val journal = AtomicFile(File(context.noBackupFilesDir, "session-index-pending-v1.enc"))
+    private fun exists(target:AtomicFile)=target.baseFile.exists()||File(target.baseFile.path+".bak").exists()
+    private fun journalStarts(payload:String):List<String>? = if(exists(journal))SessionIndexJournal.matching(payload,readEncrypted(journal))else null
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         return (store.getKey("aksara.sessions.v1", null) as? SecretKey) ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
@@ -84,8 +100,9 @@ class SessionStore(context: Context) {
                 (0 until arr.length()).map { arr.optString(it) }
             }
         }.getOrDefault(emptyList())
+        val pending=runCatching{journalStarts(payload)}.getOrNull()
         val validIds = messages.mapTo(HashSet()) { it.id }
-        SessionSnapshot(messages, (embedded + fromIndex).distinct().filter { it in validIds })
+        SessionSnapshot(messages, (pending ?: (embedded + fromIndex)).distinct().filter { it in validIds })
     }
     suspend fun save(messages: List<Message>, starts: List<String>? = null) = withContext(Dispatchers.IO) {
         val data = JSONArray().apply {
@@ -98,11 +115,25 @@ class SessionStore(context: Context) {
                 .put("evidenceLevel", it.evidenceLevel ?: JSONObject.NULL)
                 .put("reviewApplied", it.reviewApplied ?: JSONObject.NULL).put("studioImageId",it.studioImageId ?: JSONObject.NULL)) }
         }
-        // Write the original v1 shape so an older APK can still open this archive.
-        writeEncrypted(file, data.toString())
-        if (starts != null) {
-            val allowed = messages.mapTo(HashSet()) { it.id }
-            writeEncrypted(index, JSONArray().apply { starts.distinct().filter { it in allowed }.forEach { put(it) } }.toString())
+        // Finish any previous committed journal before replacing it.
+        if(exists(journal)){
+            val pending=if(exists(file))journalStarts(readEncrypted(file))else null
+            if(pending!=null)writeEncrypted(index,JSONArray(pending).toString())
+            journal.delete()
+        }
+        val payload=data.toString()
+        // Preserve the v1 array and write an encrypted, archive-bound intent before
+        // the archive. After the archive commit, the journal is authoritative until
+        // the separate legacy index is safely committed.
+        if(starts==null){writeEncrypted(file,payload)}
+        else{
+            val allowed=messages.mapTo(HashSet()){it.id}
+            val selected=starts.distinct().filter{it in allowed}
+            writeEncrypted(journal,SessionIndexJournal.encode(payload,selected))
+            writeEncrypted(file,payload)
+            // An index write failure after the archive commit is recoverable via
+            // the journal. Do not roll back the visible archive or claim it failed.
+            runCatching{writeEncrypted(index,JSONArray(selected).toString())}.onSuccess{journal.delete()}
         }
     }
 }
