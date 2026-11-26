@@ -37,6 +37,12 @@ internal object AksaraIntelligenceV8 {
     }
     fun answer(question:String,raw:String):String?{
         val q=question.trim()
+        // Exact topic-only requests are safe offline facts, not runtime observations.
+        val topic=LocalJourneyMatcher.normalize(q)
+        if(topic in setOf("kali linux","aksara kali linux","aksara linux","apa itu kali linux","apa itu aksara kali linux","terangkan kali linux","jelaskan kali linux")){
+            val e=entries(raw).firstOrNull{it.id=="linux"}?:return null
+            return "**Aksara Kali Linux**\n"+e.facts.joinToString("\n\n")+"\n\nStatus pemasangan sebenar boleh disemak dengan status Linux."
+        }
         if(q.length>220||!simple.containsMatchIn(q)||exclusion.containsMatchIn(q)||q.contains("http",true))return null
         val hits=matching(q,raw)
         if(hits.isEmpty()||hits.size>3)return null
