@@ -202,3 +202,19 @@ test("manual provider refresh defaults enabled and retains explicit opt-out",()=
  assert.equal(G.manualProbeAllowed({AKSARA_NATIVE_ALLOW_SYNTHETIC_PROBE:"true"}),true);
  assert.equal(G.manualProbeAllowed({AKSARA_NATIVE_ALLOW_SYNTHETIC_PROBE:"false"}),false);
 });
+
+test("configured quota cooldown reports 429 without attempting another inference",()=>{
+ const runtime=require("../netlify/functions/aksara-native-runtime-v5").createRuntime();
+ runtime.observe("gemini",false,1,429,1000,60);
+ assert.deepEqual(G.providerFailure(["gemini"],[],503,runtime,2000),{status:429,retryAfterSeconds:59});
+ assert.deepEqual(G.providerFailure([],[],503,runtime,2000),{status:503,retryAfterSeconds:0});
+ assert.deepEqual(G.providerFailure(["gemini"],[],503,runtime,62000),{status:503,retryAfterSeconds:0});
+});
+test("standalone public question can use backup providers, private question cannot",()=>{
+ const plan={purpose:"chat",task:"general",effort:"low",providers:["gemini","groq"],contextFallback:true,private:false};
+ const standalone=G.validate(req({question:"Terangkan konsep compiler",history:[],nativePlan:plan,contextFallback:true}));
+ assert.deepEqual(standalone.providers,["gemini","groq"]);
+ const privateQuery=G.validate(req({question:"kata laluan aku",history:[],nativePlan:plan,contextFallback:true}));
+ assert.deepEqual(privateQuery.providers,["gemini"]);
+});
+
