@@ -22,6 +22,10 @@ class P3P4SettingsUiTest {
         compose.setContent { AksaraScreen(ChatState(loaded=true,memoryEnabled=true),initialOverlay="settings") }
         val groups=listOf("Kecerdasan & Model","Chat & Lampiran","Voice & Audio","Memori & Privasi","Tentang Aksara","Advanced Settings")
         groups.forEach { compose.onNodeWithText(it).assertExists() }
+        val intelligence=compose.onNodeWithText("Aksara Intelligence").fetchSemanticsNode().boundsInRoot.top
+        val about=compose.onNodeWithText("Tentang Aksara").fetchSemanticsNode().boundsInRoot.top
+        val advanced=compose.onNodeWithText("Advanced Settings").fetchSemanticsNode().boundsInRoot.top
+        org.junit.Assert.assertTrue(intelligence<about&&about<advanced)
         compose.onNodeWithText("Model Capability Registry").assertDoesNotExist()
         compose.onNodeWithText("Voice & Audio").performClick()
         compose.onNodeWithText("Buka Voice & pilih peranti").assertExists()
