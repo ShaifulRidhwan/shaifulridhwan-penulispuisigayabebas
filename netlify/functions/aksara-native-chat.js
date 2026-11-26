@@ -26,6 +26,7 @@ const Runtime=require("./aksara-native-runtime-v5").createRuntime();
 const ResearchV5=require("./aksara-native-research-v5");
 const Parity=require("./aksara-native-parity-v5");
 const Analysis=require("./aksara-native-analysis-v5");
+const CoreSkills=require("./aksara-native-skills-v9");
 const modelFor=effort=>{const value=effort==="high"?process.env.GEMINI_MODEL_COMPLEX:process.env.GEMINI_MODEL_FAST;
  return MODELS.has(value)?value:MODELS.has(process.env.GEMINI_MODEL)?process.env.GEMINI_MODEL:"gemini-3.5-flash-lite";};
 function fail(status,message){return Object.assign(Error(message),{status});}
@@ -68,8 +69,9 @@ function validate(p){
  const preferred=history.length&&providers.includes(n.preferredProvider)?n.preferredProvider:"";
  const synthesis=p.nativeSynthesis===true;
  const parity=Parity.plan(n,purpose);
+ const coreSkills=CoreSkills.select(n.coreSkills,purpose);
  const outputBudget=Number.isInteger(n.outputBudget)?Math.max(600,Math.min(n.effort==="high"?4400:2500,n.outputBudget)):n.effort==="high"?4400:2500;
- return {q,purpose,task:n.task,effort:n.effort,mode:p.thoughtMode==="gelap"?"gelap":"cahaya",history,media,files,notes,summary,doc,documentName,episode,ideas,privateContext,providers,url:synthesis?null:url,publicQuery:synthesis?null:publicQuery,reasoning,domain,format,preferred,...parity,outputBudget,search:!synthesis&&!deny&&purpose==="chat"&&(!!publicQuery||n.search===true&&!privateContext),hypothesis:n.hypothesis===true&&purpose==="chat",verify:n.verify===true&&!privateContext&&purpose==="chat"&&["technical","critical"].includes(n.task)};
+ return {q,purpose,task:n.task,effort:n.effort,mode:p.thoughtMode==="gelap"?"gelap":"cahaya",history,media,files,notes,summary,doc,documentName,episode,ideas,privateContext,providers,url:synthesis?null:url,publicQuery:synthesis?null:publicQuery,reasoning,domain,format,preferred,...parity,coreSkills,outputBudget,search:!synthesis&&!deny&&purpose==="chat"&&(!!publicQuery||n.search===true&&!privateContext),hypothesis:n.hypothesis===true&&purpose==="chat",verify:n.verify===true&&!privateContext&&purpose==="chat"&&["technical","critical"].includes(n.task)};
 }
 const TASK_GUIDE={
  general:"Jawab maksud sebenar pengguna secara terus. Soalan mudah tidak memerlukan esei.",
@@ -96,6 +98,7 @@ function systemParts(r){
  r.mode==="gelap"?"GELAP: analisis kritikal apabila relevan, tidak memaksa debat.":"CAHAYA: jelas, praktikal, santai.",
  TASK_GUIDE[r.task]||TASK_GUIDE.general,
  Parity.guidance(r),
+ r.purpose==="chat"?CoreSkills.guidance(r.coreSkills):"",
  ({coding:"Nyatakan prasyarat, contoh minimum dan cara uji.",math:"Semak unit, andaian dan aritmetik.",science:"Bezakan teori, pemerhatian dan had eksperimen.",literature:"Utamakan diksi, bentuk dan suara penulis.",philosophy:"Bezakan premis, definisi dan bantahan."})[r.domain]||"",
  ({json:"Pulangkan JSON sah sahaja.",one_sentence:"Tepat satu ayat.",two_sentences:"Tepat dua ayat.",three_sentences:"Tepat tiga ayat.",concise:"Jawab padat tanpa pengulangan."})[r.format]||"",
  r.purpose==="chat"&&r.reasoning==="repair"?"Utamakan pembetulan terbaru. Semak andaian lama dan jelaskan hanya perkara yang perlu dibetulkan.":r.purpose==="chat"&&r.reasoning==="continuity"?"Sambung objektif dan keputusan terkini daripada sejarah; jangan mulakan semula atau meminta maklumat yang telah diberi.":r.purpose==="chat"&&r.reasoning==="analysis"?"Susun jawapan mengikut objektif, bukti, kemungkinan dan tindakan yang boleh diuji.":"" ,
@@ -234,7 +237,7 @@ function statusSnapshot(ai,freeModels=null,probes=[]){
   if(probe&&enabled&&!cooldown&&(!old||now-old.at>=90000)&&observed.at<=(probe.checkedAt||0))return {...probe,...(id==="gemini"?{pool}:{})};
   return {id,status,model:old?.model||(id==="gemini"?modelFor("low"):undefined),reason:!enabled?"not_configured":cooldown?(observed.status===429?"rate_limit":"cooldown"):allSlotsBad?"gemini_slots_degraded":status==="online"?"recent_reply":"native_gateway_configured",...(cooldown?{retryAfterSeconds:cooldown,http:observed.status||undefined}:{}),...(id==="gemini"?{pool}:{})};
  });
- return {ok:true,providers,checkedAt:Date.now(),capabilities:Cap.manifest(),nativeCore:true,nativeRevision:5,nativePatch:"context-routing-v5.7",identityRevision:IDENTITY_REVISION,providerHealthRevision:3,nativeParityRevision:3,freeModels:freeModels||{status:"unavailable",models:[],total:0},runtime:Runtime.diagnostics()};
+ return {ok:true,providers,checkedAt:Date.now(),capabilities:Cap.manifest(),nativeCore:true,nativeRevision:5,nativePatch:"context-routing-v5.7",skillRegistryRevision:9,coreSkillCount:CoreSkills.rows.length,identityRevision:IDENTITY_REVISION,providerHealthRevision:3,nativeParityRevision:3,freeModels:freeModels||{status:"unavailable",models:[],total:0},runtime:Runtime.diagnostics()};
 }
 const healthProbes={at:0,rows:[],pending:null};
 async function probeProviders(ai){
