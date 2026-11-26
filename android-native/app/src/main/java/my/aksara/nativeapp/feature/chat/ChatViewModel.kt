@@ -69,6 +69,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private val mutable = MutableStateFlow(ChatState(mode=thinkingPrefs.getString("mode","cahaya")?.takeIf{it in setOf("cahaya","gelap")} ?: "cahaya"))
     val state = mutable.asStateFlow()
     private var requestJob: Job? = null
+    private var archiveMutation = false
+    private var eraseEpoch = 0L
     private var activeRequestId: String? = null
     private val providerRefreshGate = LatestRefreshGate()
     private var providerRefreshJob: Job? = null
@@ -116,12 +118,15 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     fun acceptVoiceTurns(turns: List<VoiceContextTurn>) {
         // Gemini callbacks arrive off the main thread. Never store raw audio or
         // unfinished fragments; completed transcript turns are ordinary session history.
+        val epoch=eraseEpoch
         viewModelScope.launch(Dispatchers.Main.immediate) {
             val messages = turns.filter { it.role in setOf("user", "assistant") && it.content.isNotBlank() }
                 .map { Message(UUID.randomUUID().toString(), it.role, it.content,
                     provider = if (it.role == "assistant") "gemini" else null) }
             if (messages.isEmpty()) return@launch
             state.first { it.loaded }
+            while(archiveMutation)delay(25)
+            if(epoch!=eraseEpoch)return@launch
             if(BuildConfig.NATIVE_CORE_ENABLED)NativeEcosystemBridge.voiceCompleted(messages.size)
             mutable.update { it.copy(messages = it.messages + messages,
                 sessionStarts = if (it.messages.isEmpty() || it.resumedFromHistory) (it.sessionStarts + messages.first().id).distinct() else it.sessionStarts,
@@ -131,7 +136,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     fun setMemory(enabled: Boolean, notes: String) {
-        if (!state.value.loaded || !contextReadable || state.value.busy) {
+        if (!state.value.loaded || !contextReadable || state.value.busy || archiveMutation) {
             mutable.update { it.copy(error = "Tetapan memori belum boleh disimpan. Fail asal dikekalkan.") }
             return
         }
@@ -153,19 +158,19 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         lastReviewApplied = null, lastRequestMs=null,lastFirstTokenMs=null,nativeTrace=null
     )
     fun dismissError() { mutable.update { it.copy(error = null) } }
-    fun restore() { if (!state.value.busy) {
+    fun restore() { if (!state.value.busy&&!archiveMutation) {
         activeAttachment=null
         mutable.update { clearAnswerDiagnostics(it.copy(messages = it.archive, resumedFromHistory = false)) }
     } }
     fun restoreSession(startId: String) {
-        if (state.value.busy) return
+        if (state.value.busy||archiveMutation) return
         activeAttachment=null
         val selected = groupSessions(state.value.archive, state.value.sessionStarts)
             .firstOrNull { it.startId == startId } ?: return
         mutable.update { clearAnswerDiagnostics(it.copy(messages = selected.messages,
             nextJourney = null, error = null, resumedFromHistory = true)) }
     }
-    fun clearScreen() { if (!state.value.busy) {
+    fun clearScreen() { if (!state.value.busy&&!archiveMutation) {
         activeAttachment=null
         savedContext = savedContext.copy(sessionFirstId = "", summary = "", summarizedThrough = 0, thoughtLedger = emptyList())
         mutable.update { clearAnswerDiagnostics(it.copy(messages = emptyList(),
@@ -226,7 +231,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }.also { providerRefreshJob = it }
     }
     fun journey(question: String) {
-        if(state.value.busy || !state.value.loaded)return
+        if(state.value.busy || !state.value.loaded||archiveMutation)return
+        val original=state.value.messages.map{it.id}
+        val epoch=eraseEpoch
         viewModelScope.launch {
             val rows = withContext(Dispatchers.IO) { JSONArray(getApplication<Application>().assets.open("journey.json").bufferedReader().use {it.readText()}) }
             val questions = (0 until rows.length()).map { rows.getJSONObject(it).getString("question") }
@@ -246,6 +253,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             if (i == null && knowledge == null) return@launch
             val row = i?.let { rows.getJSONObject(it) }
             val answer = row?.getString("answer") ?: knowledge!!.answer
+            if(state.value.busy||archiveMutation||epoch!=eraseEpoch||state.value.messages.map{it.id}!=original)return@launch
             val prior=state.value.messages
             val user=Message(UUID.randomUUID().toString(),"user",row?.getString("question") ?: question)
             val messages=prior+user+Message(UUID.randomUUID().toString(),"assistant",answer,provider="aksara_local")
@@ -258,7 +266,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun send(question: String, documentText: String = "", documentName: String = "", media: JSONArray? = null,
              uploadedFiles: JSONArray? = null, attachmentNames: List<String> = emptyList()): Boolean {
-        if (question.isBlank() || state.value.busy || !state.value.loaded || linkJob?.isActive==true) return false
+        if (question.isBlank() || archiveMutation || state.value.busy || !state.value.loaded || linkJob?.isActive==true) return false
         if(handleLinkCommand(question))return true
         val publicOnly = question.trim().equals("/umum",ignoreCase=true) || question.trim().startsWith("/umum ", ignoreCase = true)
         val publicQuestion = if(publicOnly) question.trim().substringAfter(' ',"").trim() else question
@@ -734,7 +742,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     fun forkAndSendFrom(userId: String, revisedQuestion: String): Boolean {
         val snapshot = state.value
         val original = snapshot.messages.firstOrNull { it.id == userId } ?: return false
-        if (!snapshot.loaded || snapshot.busy || !storageReadable || !ChatBranching.editable(original)) {
+        if (!snapshot.loaded || snapshot.busy || archiveMutation || !storageReadable || !ChatBranching.editable(original)) {
             mutable.update { it.copy(error = "Mesej ini tidak boleh diedit. Lampiran asal perlu dimuat naik semula.") }
             return false
         }
@@ -787,7 +795,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The user explicitly exports plain JSON; never include encrypted memory or tokens. */
     fun exportSessions(startId: String? = null): String {
-        check(state.value.loaded && !state.value.busy && storageReadable) { "Arkib belum tersedia." }
+        check(state.value.loaded && !state.value.busy && !archiveMutation && storageReadable) { "Arkib belum tersedia." }
         val current = state.value
         val combined = mergeSessionArchive(current.archive, current.messages)
         if (startId == null) return SessionTransferCodec.encode(combined, current.sessionStarts)
@@ -803,9 +811,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
      * Persistent learning and all remaining conversations are left untouched.
      */
     suspend fun deleteSession(startId: String): Boolean = withContext(Dispatchers.Main.immediate) {
-        if (!state.value.loaded || state.value.busy || !storageReadable || startId.isBlank()) {
+        if (!state.value.loaded || state.value.busy || archiveMutation || !storageReadable || startId.isBlank()) {
             return@withContext false
         }
+        archiveMutation=true
         try {
             archiveMutex.withLock {
                 val current = state.value
@@ -847,12 +856,14 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     (e.message ?: "ralat storan").take(100))
             }
             false
-        }
+        } finally { archiveMutation=false }
     }
 
     /** Validate before modifying any encrypted file; preserve original archive on failure. */
     suspend fun importSessions(content: String): Int = withContext(Dispatchers.Main.immediate) {
         check(state.value.loaded && !state.value.busy && storageReadable) { "Arkib belum tersedia." }
+        archiveMutation=true
+        try {
         val incoming=withContext(Dispatchers.Default) { SessionTransferCodec.decode(content) }
         archiveMutex.withLock {
             val current=state.value
@@ -863,11 +874,12 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             mutable.update { it.copy(archive=combined,sessionStarts=starts,error=null) }
         }
         incoming.sessionStarts.size
+        } finally { archiveMutation=false }
     }
 
 
     suspend fun saveOfflineDraft(text:String):Boolean = withContext(Dispatchers.Main.immediate) {
-        if(!pendingReadable || !state.value.loaded || state.value.busy)return@withContext false
+        if(!pendingReadable || !state.value.loaded || state.value.busy || archiveMutation)return@withContext false
         try {
             pendingMutex.withLock {
                 val next=OfflineDraftPolicy.add(state.value.pendingDrafts,text)
@@ -882,7 +894,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     suspend fun removeOfflineDraft(id:String):Boolean = withContext(Dispatchers.Main.immediate) {
-        if(!pendingReadable || state.value.busy)return@withContext false
+        if(!pendingReadable || state.value.busy || archiveMutation)return@withContext false
         try {
             pendingMutex.withLock {
                 val next=OfflineDraftPolicy.remove(state.value.pendingDrafts,id)
@@ -898,10 +910,12 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     /** User-confirmed deletion on this device, not a guarantee of remote erasure. */
     suspend fun eraseLocalData():Boolean = withContext(Dispatchers.Main.immediate) {
-        if(!state.value.loaded || state.value.busy || !storageReadable ||
+        if(!state.value.loaded || state.value.busy || archiveMutation || !storageReadable ||
             !contextReadable || !pendingReadable)return@withContext false
-        remoteEpoch++;remoteJob?.cancel();linkJob?.cancel();deviceLink.clearLocal()
+        archiveMutation=true
+        eraseEpoch++
         try {
+            remoteEpoch++;remoteJob?.cancelAndJoin();linkJob?.cancelAndJoin();deviceLink.clearLocal()
             archiveMutex.withLock {
                 contextMutex.withLock {
                     pendingMutex.withLock {
@@ -927,7 +941,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             mutable.update { it.copy(error="Padam data tidak lengkap: "+(e.message?:"periksa storan").take(120)+
                 ". Semak arkib dan cuba lagi.") }
             false
-        }
+        } finally { archiveMutation=false }
     }
 
     private fun linkNotice(text:String){
@@ -940,7 +954,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         remoteJob=viewModelScope.launch {
             while(isActive&&deviceLink.remote&&DeviceLinkForeground.active.value&&epoch==remoteEpoch){
                 try{
-                    if(!state.value.busy&&linkJob?.isActive!=true){
+                    if(!state.value.busy&&!archiveMutation&&linkJob?.isActive!=true){
                         val job=deviceLink.poll()
                         if(job!=null){
                             if(job.optBoolean("approval"))linkNotice("Remote Android: "+job.optString("tool")+" · "+job.optString("arg").take(180)+". Taip /remote approve untuk luluskan tindakan dan penghantaran hasil.")
