@@ -507,11 +507,13 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 // Explicit module facts are authoritative and do not depend on stale cloud identity.
                 val localAnswer=if(!publicOnly&&effective==null&&documentText.isBlank())withContext(Dispatchers.IO){
                     runCatching{
-                        val facts=getApplication<Application>().assets.open("aksara_local_knowledge_v2.json").bufferedReader().use{it.readText()}
-                        val priorAnswer=previous.lastOrNull()
-                        val priorQuestion=previous.lastOrNull{it.role=="user"}?.text.orEmpty()
-                        (if(BuildConfig.NATIVE_CORE_ENABLED)my.aksara.nativeapp.core.network.NativeSkillRegistryV9.answer(question)?:NativeIdentity.answer(question) else null)?:AksaraIntelligenceV8.clockAnswer(question)?:AksaraIntelligenceV8.answer(question,facts)?:
-                            if(priorAnswer?.model=="project-registry-v8")AksaraIntelligenceV8.followUp(question,priorQuestion,facts)else null
+                        (if(BuildConfig.NATIVE_CORE_ENABLED)my.aksara.nativeapp.core.network.NativeSkillRegistryV9.answer(question)?:NativeIdentity.answer(question) else null)?:AksaraIntelligenceV8.clockAnswer(question)?:run {
+                            val facts=getApplication<Application>().assets.open("aksara_local_knowledge_v2.json").bufferedReader().use{it.readText()}
+                            val priorAnswer=previous.lastOrNull()
+                            val priorQuestion=previous.lastOrNull{it.role=="user"}?.text.orEmpty()
+                            AksaraIntelligenceV8.answer(question,facts)?:
+                                if(priorAnswer?.model=="project-registry-v8")AksaraIntelligenceV8.followUp(question,priorQuestion,facts)else null
+                        }
                     }.getOrNull()
                 }else null
                 if(localAnswer!=null){
@@ -741,7 +743,11 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 pending.flush() // Stop/error must never discard the last streamed token.
                 if (activeRequestId == requestId) {
                     mutable.update { value -> value.copy(responsePhase = "finalizing",executionTools=emptyMap(),messages=value.messages.map{m->
-                        if(m.id==assistant.id && m.incomplete && m.text.isBlank())m.copy(text="Respons tidak diterima.") else m
+                        if(m.id==assistant.id && m.incomplete && m.text.isBlank())m.copy(text=when {
+                            value.nativeTrace?.http!=null -> "Respons gagal · HTTP "+value.nativeTrace.http+"."
+                            value.nativeTrace?.privateContext==true && value.nativeTrace.eligible==1 -> "Respons tidak diterima · laluan Private (Gemini sahaja)."
+                            else -> "Respons tidak diterima. Semak Butiran untuk punca."
+                        }) else m
                     }) }
                 }
                 withContext(NonCancellable) {

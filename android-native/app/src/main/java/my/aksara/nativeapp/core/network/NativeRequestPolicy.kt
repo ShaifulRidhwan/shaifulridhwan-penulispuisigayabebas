@@ -55,13 +55,14 @@ internal object NativeRequestPolicy {
             (0 until (history?.length()?:0)).any { privateWords.containsMatchIn(history?.optJSONObject(it)?.optString("content").orEmpty()) }
         // Explicit owner consent permits ordinary session turns only, never protected payloads.
         val contextFallback=out.optBoolean("contextFallback")&&purpose=="chat"&&(history?.length()?:0)>0&&!protectedContext
-        val providers=if((privateContext&&!contextFallback)||purpose in setOf("summary","reflection","semantic","benchmark"))listOf("gemini") else listOf("gemini","groq","workers_ai","nvidia","openrouter")
+        val safeContextFallback=out.optBoolean("contextFallback")&&purpose=="chat"&&!out.optBoolean("nativeSynthesis")&&!privateWords.containsMatchIn(q)&&out.optString("episodicContext").isBlank()&&out.optString("documentText").isBlank()&&(out.optJSONArray("media")?.length()?:0)==0&&(out.optJSONArray("fileUploads")?.length()?:0)==0&&privateContext&&!contextFallback
+        val providers=if((privateContext&&!contextFallback&&!safeContextFallback)||purpose in setOf("summary","reflection","semantic","benchmark"))listOf("gemini") else listOf("gemini","groq","workers_ai","nvidia","openrouter")
         return out.put("nativeProtocol",VERSION).put("nativePlan",JSONObject()
             .put("purpose",purpose).put("task",task).put("effort",effort)
             .put("search",task=="research"&&!privateContext&&purpose=="chat"&&!out.optBoolean("nativeSynthesis")&&!NativeCognitivePlan.deniesSearch(q))
             .put("publicQuery",if(purpose=="chat"&&out.optString("episodicContext").isBlank()&&out.optString("documentText").isBlank()&&(out.optJSONArray("media")?.length()?:0)==0&&(out.optJSONArray("fileUploads")?.length()?:0)==0)strategy.publicQuery else JSONObject.NULL)
             .put("depth",depth).put("coreSkills",JSONArray(coreSkills)).put("skills",JSONArray(skills)).put("domain",domain).put("format",format).put("preferredProvider",out.optString("preferredProvider").takeIf{it in providers}.orEmpty())
-            .put("contextFallback",contextFallback).put("reasoning",strategy.reasoning).put("outputBudget",strategy.budget)
+            .put("contextFallback",contextFallback).put("safeContextFallback",safeContextFallback).put("reasoning",strategy.reasoning).put("outputBudget",strategy.budget)
             .put("url",url&&!privateContext&&purpose=="chat"&&!out.optBoolean("nativeSynthesis")&&!NativeCognitivePlan.deniesSearch(q)).put("private",privateContext||purpose in setOf("summary","reflection","semantic","benchmark"))
             .put("hypothesis",purpose=="chat"&&hypothesis.containsMatchIn(q))
             .put("verify",purpose=="chat"&&!privateContext&&effort=="high"&&task in setOf("technical","critical"))

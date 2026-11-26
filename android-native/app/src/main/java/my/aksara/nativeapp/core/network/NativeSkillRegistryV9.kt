@@ -122,7 +122,7 @@ internal object NativeSkillRegistryV9 {
     }
     fun answer(question:String):String?{
         val q=norm(question)
-        if(q in setOf("apa itu aksara intelligence v9","apa itu skill intelligence","berapa skill aksara","status skill aksara","senarai skill aksara","100 skill aksara")){
+        if(q in setOf("apa itu aksara intelligence v9","apa itu skill intelligence","berapa skill aksara","status skill aksara","senarai skill aksara","100 skill aksara","skill apa aksara ada","apa skill aksara ada","apa skill yang aksara ada","aksara ada skill apa","skill apa yang aksara ada","skill aksara apa","apa kemahiran aksara")){
             val domains=catalogue.groupBy{it.domain}
             return "**Aksara Intelligence V9**\n"+catalogue.size+" playbook berdaftar ("+all.size+" asli, "+NativeExternalSkills.all.count{it.id.startsWith("nv")}+" adaptasi NVIDIA, "+NativeExternalSkills.all.count{it.id.startsWith("hm")}+" adaptasi Hermes) dalam "+domains.size+" domain. Ini katalog, bukan bukti semua telah berjaya dijalankan.\n\n"+domains.entries.joinToString("\n"){(d,skills)->d+": "+skills.size+" · "+skills.joinToString{it.title}}+"\n\nSkill dipilih secara automatik; akses tool, pembelajaran, kelulusan dan rollback tertakluk polisi Native sedia ada."
         }
