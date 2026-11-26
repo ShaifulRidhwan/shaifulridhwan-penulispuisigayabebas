@@ -45,7 +45,7 @@ apt-get -o Acquire::Retries=3 install -y --no-install-recommends ca-certificates
 sed -i 's|URIs: http://|URIs: https://|' /etc/apt/sources.list.d/kali.sources
 apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update
 apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
- bash zsh busybox coreutils findutils grep sed gawk tar gzip zip unzip less nano vim man-db \
+ bash zsh busybox util-linux coreutils findutils grep sed gawk tar gzip zip unzip less nano vim man-db \
  ca-certificates curl wget openssl dnsutils iproute2 netcat-openbsd git openssh-client openssh-server \
  build-essential binutils make cmake ninja-build pkgconf autoconf automake libtool clang llvm lld \
  python3 python3-pip python3-venv nodejs npm rustc cargo golang-go default-jdk-headless \
@@ -79,7 +79,7 @@ install -m 644 /tmp/90-aksara-intro.sh /etc/profile.d/90-aksara-intro.sh
 for item in aksara-logo.txt fastfetch-wide.jsonc fastfetch-compact.jsonc; do
  install -m 644 "/tmp/$item" "/usr/share/aksara/$item"
 done
-for cmd in opencode sh apt dpkg git python3 gcc g++ clang cmake make ninja node npm rustc cargo go java javac sqlite3 cloc ffmpeg ffprobe tmux fastfetch nmap ncat ffuf nikto sqlmap openssl john hydra tshark tcpdump; do
+for cmd in opencode flock sh apt dpkg git python3 gcc g++ clang cmake make ninja node npm rustc cargo go java javac sqlite3 cloc ffmpeg ffprobe tmux fastfetch nmap ncat ffuf nikto sqlmap openssl john hydra tshark tcpdump; do
  command -v "$cmd" >/dev/null || { echo "Missing command: $cmd" >&2; exit 1; }
 done
 /usr/local/bin/aksara-linux-smoke --ci
