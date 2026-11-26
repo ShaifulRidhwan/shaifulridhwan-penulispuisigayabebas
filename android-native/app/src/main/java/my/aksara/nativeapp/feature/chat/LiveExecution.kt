@@ -25,6 +25,8 @@ internal object LiveExecutionIntent {
         if(image!=null && !q.trim().endsWith("?") && !image.groupValues[1].startsWith(":") && !image.groupValues[1].contains('?'))return "jana imej: "+image.groupValues[1]
         if(Regex("^(?:tolong )?(?:semak|senaraikan|tunjukkan) (?:semua )?(?:compiler|kompiler) (?:dalam )?(?:linux|alpine)(?: aku)?$",RegexOption.IGNORE_CASE).matches(text))return "compiler linux"
         if(Regex("^(?:tolong )?(?:semak|senaraikan|tunjukkan) (?:semua )?pakej (?:dalam )?(?:linux|alpine)(?: aku)?$",RegexOption.IGNORE_CASE).matches(text))return "senarai semua pakej linux"
+        if(Regex("^(?:tolong )?(?:semak|tunjukkan|senaraikan) (?:status )?(?:workspace|fail workspace)(?: aku)?$",RegexOption.IGNORE_CASE).matches(text))return "senaraikan fail workspace"
+        if(Regex("^(?:tolong )?(?:semak|tunjukkan) (?:sejarah|status|imej terakhir) studio(?: aku)?$",RegexOption.IGNORE_CASE).matches(text))return "status studio"
         return q
     }
     fun memoryQuestion(q:String):String {
