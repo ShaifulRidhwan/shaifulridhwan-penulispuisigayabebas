@@ -6,6 +6,8 @@ import org.junit.Test
 class LiveExecutionIntentTest {
     @Test fun narrowAgentAliases(){
         assertEquals("status peranti dan status linux",LiveExecutionIntent.agentObjective("Audit peranti aku dan Linux"))
+        assertEquals("status peranti dan status linux",LiveExecutionIntent.agentObjective("Audit peranti aku dan Kali"))
+        assertEquals("compiler linux",LiveExecutionIntent.nativeQuestion("semak semua compiler dalam Kali aku"))
         assertNull(LiveExecutionIntent.agentObjective("Audit peranti dan padam fail"))
         assertNull(LiveExecutionIntent.agentObjective("Tulis puisi tentang Linux"))
     }
@@ -46,7 +48,7 @@ class LiveExecutionIntentTest {
         assertNull(NativeRuntimePlanner.plan("tulis puisi tentang provider"))
     }
     @Test fun privateLearningReportsDoNotEnterCloudHistory(){
-        for(model in listOf("native-skill-transfer","native-experience-replay","adaptive-learning-v1","adaptive-reflection-v2")){
+        for(model in listOf("native-skill-transfer","native-experience-replay","adaptive-learning-v1","adaptive-reflection-v2","native-skill-registry-v9","native-identity-v2","project-registry-v8")){
             val rows=listOf(my.aksara.nativeapp.core.storage.Message("1","user","semak rekod setempat"),
                 my.aksara.nativeapp.core.storage.Message("2","assistant","nota peribadi",model=model))
             assertTrue(NativeEpisodicMemory.cloudHistory(rows).isEmpty())
