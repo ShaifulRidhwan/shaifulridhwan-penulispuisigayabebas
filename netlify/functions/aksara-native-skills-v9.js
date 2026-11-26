@@ -602,10 +602,11 @@ const rows=[
     "guide": "Ubah pendekatan berdasarkan bukti kegagalan."
   }
 ];
-const byId=new Map(rows.map(r=>[r.id,r]));
+const external=require("./aksara-native-external-skills");
+const byId=new Map([...rows,...external].map(r=>[r.id,r]));
 function select(ids,purpose){
  if(purpose!=="chat"||!Array.isArray(ids))return [];
  return [...new Set(ids.slice(0,16).filter(id=>typeof id==="string"&&byId.has(id)))].slice(0,4);
 }
 function guidance(ids){return select(ids,"chat").map(id=>byId.get(id).guide).join("\n");}
-module.exports={rows,select,guidance};
+module.exports={rows,external,select,guidance};

@@ -108,7 +108,8 @@ internal object NativeSkillRegistryV9 {
         Skill("s100","Execution","Strategy Adaptation",listOf("strategy adaptation","strategy adaptation","ubah strategi"),"Ubah pendekatan berdasarkan bukti kegagalan.")
     )
     private fun norm(s:String)=s.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]+")," ").trim()
-    private val indexed=all.map{skill->skill to skill.aliases.map(::norm).distinct()}
+    val catalogue by lazy { all+NativeExternalSkills.all }
+    private val indexed by lazy { catalogue.map{skill->skill to skill.aliases.map(::norm).distinct()} }
     fun route(question:String,document:Boolean=false,media:Boolean=false):List<Skill>{
         val q=" "+norm(question.take(32000))+" "
         val hits=indexed.mapNotNull{(skill,aliases)->
@@ -121,9 +122,9 @@ internal object NativeSkillRegistryV9 {
     }
     fun answer(question:String):String?{
         val q=norm(question)
-        if(q in setOf("apa itu aksara intelligence v9","apa itu skill intelligence","berapa skill aksara","status skill aksara","senarai skill aksara","100 skill aksara")){
-            val domains=all.groupBy{it.domain}
-            return "**Aksara Intelligence V9**\n"+all.size+" core playbook berdaftar dalam "+domains.size+" domain. Ini katalog, bukan bukti semua telah berjaya dijalankan.\n\n"+domains.entries.joinToString("\n"){(d,skills)->d+": "+skills.size+" · "+skills.joinToString{it.title}}+"\n\nSkill dipilih secara automatik; akses tool, pembelajaran, kelulusan dan rollback tertakluk polisi Native sedia ada."
+        if(q in setOf("apa itu aksara intelligence v9","apa itu aksara intelligence v10","apa itu skill intelligence","berapa skill aksara","status skill aksara","senarai skill aksara","100 skill aksara")){
+            val domains=catalogue.groupBy{it.domain}
+            return "**Aksara Intelligence V9**\n"+catalogue.size+" playbook berdaftar (100 asli, 40 adaptasi NVIDIA, 10 adaptasi Hermes) dalam "+domains.size+" domain. Ini katalog, bukan bukti semua telah berjaya dijalankan.\n\n"+domains.entries.joinToString("\n"){(d,skills)->d+": "+skills.size+" · "+skills.joinToString{it.title}}+"\n\nSkill dipilih secara automatik; akses tool, pembelajaran, kelulusan dan rollback tertakluk polisi Native sedia ada."
         }
         return null
     }
