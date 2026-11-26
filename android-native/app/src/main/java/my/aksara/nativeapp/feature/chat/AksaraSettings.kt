@@ -89,7 +89,7 @@ internal fun AksaraSettings(
                     AksaraButton("×",onClose,Modifier.width(44.dp),height=44.dp,size=20f,radius=13.dp)
                 }
                 Spacer(Modifier.height(10.dp))
-                key(expanded,privacyPage,advancedPage,advancedDetail,intelligencePage,intelligenceDetail) {
+                key(expanded,privacyPage,advancedPage,intelligencePage) {
                 AksaraModalPages(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                     if(privacyPage) {
                         AksaraPrivacyDataControl(onBack={privacyPage=false},onExport=onExport,onErase=onErase)
