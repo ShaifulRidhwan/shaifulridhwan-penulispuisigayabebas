@@ -218,3 +218,29 @@ test("standalone public question can use backup providers, private question cann
  assert.deepEqual(privateQuery.providers,["gemini"]);
 });
 
+
+test("Phase 4: sensitive language variants cannot enter contextual fallback or public search",()=>{
+ const plan={purpose:"chat",task:"research",effort:"low",providers:["gemini","groq"],search:true,contextFallback:true};
+ for(const question of ["semak gaji aku","ubat aku","seed phrase","recovery code","kata sandi","nombor akaun"]){
+  const r=G.validate(req({question,history:[{role:"user",content:"Kotlin"}],contextFallback:true,nativePlan:plan}));
+  assert.deepEqual(r.providers,["gemini"],question);
+  assert.equal(r.search,false,question);
+ }
+});
+test("Phase 4: Retry-After survives transient cooldown",()=>{
+ const R=require("../netlify/functions/aksara-native-runtime-v5").createRuntime();
+ R.observe("gemini",false,10,503,1000,90);
+ assert.equal(R.get("gemini",2000).until,91000);
+ assert.deepEqual(R.order(["gemini","groq"],"low",2000),["groq"]);
+ assert.ok(R.order(["gemini"],"low",91000).includes("gemini"));
+});
+test("Phase 4: Gemini recovery cannot chain multiple speculative retries",async()=>{
+ const old=process.env.GEMINI_API_KEY;
+ process.env.GEMINI_API_KEY="test-phase4-only";
+ try{
+  let calls=0;
+  const fetchFn=async()=>++calls===1?new Response(JSON.stringify({error:{message:"thinking level not supported"}}),{status:400}):new Response("busy",{status:503});
+  await assert.rejects(G.gemini(G.validate(req()),"system","question",[],{deadline:Date.now()+10000,fetchFn}),e=>e.status===503);
+  assert.equal(calls,2);
+ }finally{if(old===undefined)delete process.env.GEMINI_API_KEY;else process.env.GEMINI_API_KEY=old;}
+});
