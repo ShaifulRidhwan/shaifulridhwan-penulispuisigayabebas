@@ -241,12 +241,13 @@ function statusSnapshot(ai,freeModels=null,probes=[]){
   const allSlotsBad=id==="gemini"&&pool.length>0&&pool.every(p=>p.status==="offline"||p.status==="degraded");
   const status=!enabled?"off":cooldown?"offline":allSlotsBad?"degraded":old&&now-old.at<90000&&old.at>=observed.at?"online":"ready";
   const probe=probes.find(p=>p.id===id);
-  if(probe&&enabled&&!cooldown&&(!old||now-old.at>=90000)&&observed.at<=(probe.checkedAt||0))return {...probe,...(id==="gemini"?{pool}:{})};
-  return {id,status,model:old?.model||(id==="gemini"?modelFor("low"):undefined),reason:!enabled?"not_configured":cooldown?(observed.status===429?"rate_limit":"cooldown"):allSlotsBad?"gemini_slots_degraded":status==="online"?"recent_reply":"native_gateway_configured",...(cooldown?{retryAfterSeconds:cooldown,http:observed.status||undefined}:{}),...(id==="gemini"?{pool}:{})};
+  if(probe&&enabled&&!cooldown&&(!old||old.at<=(probe.checkedAt||0))&&observed.at<=(probe.checkedAt||0))return {...probe,...(id==="gemini"?{pool}:{})};
+  return {id,status,model:old?.model||(id==="gemini"?modelFor("low"):undefined),reason:!enabled?"not_configured":cooldown?(observed.status===429?"rate_limit":"cooldown"):allSlotsBad?"gemini_slots_degraded":status==="online"?"recent_reply":"native_gateway_configured",...(cooldown?{retryAfterSeconds:cooldown,http:observed.status||undefined}:status==="online"?{http:200,latencyMs:observed.ms||undefined}:{}),...(id==="gemini"?{pool}:{})};
  });
  return {ok:true,providers,checkedAt:Date.now(),capabilities:Cap.manifest(),nativeCore:true,nativeRevision:5,nativePatch:"context-routing-v5.7",skillRegistryRevision:9,coreSkillCount:CoreSkills.rows.length,externalSkillCount:CoreSkills.external.length,identityRevision:IDENTITY_REVISION,providerHealthRevision:3,nativeParityRevision:3,freeModels:freeModels||{status:"unavailable",models:[],total:0},runtime:Runtime.diagnostics()};
 }
 const healthProbes={at:0,rows:[],pending:null};
+const manualProbeAllowed=env=>env.AKSARA_NATIVE_ALLOW_SYNTHETIC_PROBE!=="false";
 async function probeProviders(ai){
  const now=Date.now();
  if(healthProbes.rows.length&&now-healthProbes.at<90000)return healthProbes.rows;
@@ -261,7 +262,7 @@ async function probeProviders(ai){
     const question="Balas dengan perkataan OK sahaja.";
     const system="Ujian sambungan sintetik. Balas OK sahaja.";
     const result=id==="gemini"?await gemini({effort:"low",purpose:"health",outputBudget:64,history:[],media:[],files:[]},system,question,[],{signal:control.signal,deadline:start+10500,firstBudget:10000}):
-      await Router.complete({system,history:[],question,maxTokens:512,only:[id],nativeTransport:true,cloudflareAI:ai,deadline:start+10500,timeoutMs:10000,signal:control.signal,reasoningLevel:"low"});
+      await Router.complete({system,history:[],question,maxTokens:512,only:[id],nativeTransport:true,cloudflareAI:ai,deadline:start+10500,timeoutMs:10000,signal:control.signal,reasoningLevel:"low",synthetic:true});
     if(result?.reply&&/\bOK\b/i.test(result.reply)){
      // Synthetic checks never override real chat health or consume chat throttle.
      return {id,status:"online",model:result.model,reason:"synthetic_inference_verified",http:200,latencyMs:Date.now()-start};
@@ -291,8 +292,15 @@ async function handler(event){
  if(r.purpose==="health"){
   const catalog=Router.configured(ai).some(x=>x.id==="openrouter")?Router.freeCatalog():Promise.resolve(null);
   const ip=String(event.headers?.["x-nf-client-connection-ip"]||"unknown").split(",")[0];
-  const probe=p.probe===true&&flags.aiEnabled&&process.env.AKSARA_NATIVE_ALLOW_SYNTHETIC_PROBE==="true"&&process.env.AKSARA_V5_GLOBAL_GUARD!=="true";
-  const [freeModels,rows]=await Promise.all([catalog,probe?probeProviders(ai):Promise.resolve([])]);
+  let probe=p.probe===true&&flags.aiEnabled&&manualProbeAllowed(process.env);
+  const cached=healthProbes.rows.length&&Date.now()-healthProbes.at<90000;
+  if(probe&&!cached&&!healthProbes.pending){
+   if(throttle(ip))probe=false;
+   if(probe&&process.env.AKSARA_V5_GLOBAL_GUARD==="true"){
+    try{await GlobalGuard.reserve({ip,signal:event.signal});}catch(_){probe=false;}
+   }
+  }
+  const [freeModels,rows]=await Promise.all([catalog,probe?probeProviders(ai):Promise.resolve(cached?healthProbes.rows:[])]);
   return response(200,{...statusSnapshot(ai,freeModels,rows),probeStatus:p.probe!==true?"not_requested":!probe?"restricted_or_rate_limited":rows.length?"completed":"no_eligible_provider"});
  }
  if(!flags.aiEnabled)return response(503,{error:"Native Gateway dalam penyelenggaraan."});
@@ -371,5 +379,5 @@ async function handler(event){
  }catch(e){return response(event.signal?.aborted?499:emitted?502:503,{code:emitted?"STREAM_INTERRUPTED":"NATIVE_UNAVAILABLE",error:emitted?"Aliran native terputus. Teks separa dikekalkan.":"Native Gateway belum berjaya menjawab."});}
  finally{control.close();}
 }
-module.exports={handler,validate,systemFor,contextFor,cosine,semanticRank,providerWindow,gemini};
+module.exports={handler,validate,systemFor,contextFor,cosine,semanticRank,providerWindow,gemini,manualProbeAllowed};
 module.exports.config={path:"/.netlify/functions/aksara-native-chat",rateLimit:{windowLimit:30,windowSize:60,aggregateBy:["ip","domain"]}};
