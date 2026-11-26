@@ -185,7 +185,8 @@ internal object IntelligenceCatalogue{
             val selected=state.nativeTrace?.coreSkills.orEmpty()
             IntelligenceFact("Skill berdaftar",registry.size.toString()+" · 100 asli + 40 NVIDIA + 10 Hermes")
             IntelligenceFact("Domain",registry.map{it.domain}.distinct().size.toString())
-            IntelligenceFact("Permintaan terakhir",registry.filter{it.id in selected}.joinToString{it.title}.ifBlank{"Belum ada pemilihan cloud"})
+            IntelligenceFact("Dipilih Android · permintaan terakhir",registry.filter{it.id in selected}.joinToString{it.title}.ifBlank{"Belum ada pemilihan cloud"})
+            IntelligenceFact("Diterima Gateway · permintaan terakhir",state.nativeTrace?.acceptedCoreSkills?.let{ids->registry.filter{it.id in ids}.joinToString{it.title}.ifBlank{"Tiada"}}?:"Belum dilaporkan")
             IntelligenceFact("Outcome request",state.nativeTrace?.outcome?:"Belum dilaporkan")
             val metrics=if(state.memoryEnabled)bus.metrics.filterKeys{it.startsWith("skill.v9.")}else emptyMap()
             IntelligenceFact("Skill pernah dipilih (sesi proses)",metrics.size.toString()+" / "+registry.size)
@@ -195,5 +196,5 @@ internal object IntelligenceCatalogue{
             }
             if(state.memoryEnabled)AksaraLearningLaboratory(state)
             else IntelligenceNote("Memori OFF: pembelajaran dihormati.")
-            IntelligenceNote("Adaptasi luar ialah panduan teks, bukan runtime NVIDIA/Hermes. Pemilihan bukan bukti kemahiran berjaya. Pengukuran setempat ialah aktiviti proses; draf, kelulusan dan rollback guna ledger sedia ada.")
+            IntelligenceNote("Adaptasi luar ialah panduan teks, bukan runtime NVIDIA/Hermes. Pemilihan dan penerimaan gateway bukan bukti hasil kemahiran berjaya. Pengukuran setempat ialah aktiviti proses; draf, kelulusan dan rollback guna ledger sedia ada.")
 }
