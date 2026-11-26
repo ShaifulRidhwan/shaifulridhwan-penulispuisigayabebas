@@ -263,16 +263,5 @@ internal object AksaraTechRegistry {
     }
 }
 @Composable private fun AdvancedCard(icon:String,title:String,description:String,open:()->Unit){
-    AksaraGlassSurface(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick=open),
-        radius=14.dp,blur=4.dp,border=AksaraModalStyle.border){
-        Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically,
-            horizontalArrangement=Arrangement.spacedBy(10.dp)){
-            AksaraIcon(icon,Modifier.size(20.dp),AksaraColors.gold)
-            Column(Modifier.weight(1f)){
-                AksaraText(title,size=12.5f,weight=650)
-                if(description.isNotBlank()){Spacer(Modifier.height(3.dp));AksaraText(description,size=10f,line=15f,color=AksaraColors.muted)}
-            }
-            AksaraText("›",size=19f,color=AksaraColors.gold)
-        }
-    }
+    SettingsGroup(title,description,icon,false,open){}
 }
