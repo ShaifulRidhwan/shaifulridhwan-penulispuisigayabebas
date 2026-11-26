@@ -7,9 +7,11 @@ internal object ProviderStatusPalette {
     val online = Color(0xff55dba2)
     val ready = Color(0xffe8bd69)
     val offline = Color(0xffff7f86)
+    val privateStatus = Color(0xffff626d)
     val unknown = Color(0xffaab3c4)
 
     fun color(status: String): Color = when (status.trim().lowercase()) {
+        "private", "terhad", "privasi" -> privateStatus
         "online", "connected" -> online
         "ready", "rate limited", "cooldown", "timeout" -> ready
         "offline", "off", "error", "degraded", "unavailable", "misconfigured", "auth error", "backend unreachable" -> offline
