@@ -54,7 +54,7 @@ class SessionStore(context: Context) {
     }
     suspend fun load(): List<Message> = loadSnapshot().messages
     suspend fun loadSnapshot(): SessionSnapshot = withContext(Dispatchers.IO) {
-        if (!file.baseFile.exists()) return@withContext SessionSnapshot(emptyList())
+        if (!file.baseFile.exists()&&!File(file.baseFile.path+".bak").exists()) return@withContext SessionSnapshot(emptyList())
         val payload = readEncrypted(file)
         // A previous experimental snapshot may have written an object; retain compatibility.
         val rows = if (payload.trimStart().startsWith("[")) JSONArray(payload)
@@ -79,7 +79,7 @@ class SessionStore(context: Context) {
                 it.opt("reviewApplied") as? Boolean, it.optString("studioImageId").takeIf{v->v.matches(Regex("[a-f0-9-]{36}"))})
         }
         val fromIndex = runCatching {
-            if (!index.baseFile.exists()) emptyList()
+            if (!index.baseFile.exists()&&!File(index.baseFile.path+".bak").exists()) emptyList()
             else JSONArray(readEncrypted(index)).let { arr ->
                 (0 until arr.length()).map { arr.optString(it) }
             }
