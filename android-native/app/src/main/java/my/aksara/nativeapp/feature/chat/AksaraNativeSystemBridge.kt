@@ -32,6 +32,7 @@ internal object NativeToolRouter {
         if(q in setOf("distro apa","distro linux apa","kita guna distro apa","kita guna linux apa","linux apa kita guna","kita pakai distro apa","apa distro kita","status kali","status kali linux","status aksara kali linux","kali dah dipasang","kali dah pasang","kali dah dipasang ke","kali sudah dipasang","kali dah install"))return Request(Tool.LINUX,"identity",true)
         if(q in setOf("status ekosistem","status native bridge","senarai keupayaan native"))return Request(Tool.REGISTRY)
         if(q in setOf("diagnostik multi ai","diagnostik multi a.i","status provider","status multi ai","status multi a.i"))return Request(Tool.PROVIDER_HEALTH)
+        if(q in setOf("refresh provider","refresh multi ai","refresh multi a.i","semak provider","uji provider","uji sambungan provider","segar semula multi ai"))return Request(Tool.PROVIDER_HEALTH,refresh=true)
         if(q in setOf("senarai semua pakej linux","senarai semua pakej alpine","senarai semua pakej kali"))return Request(Tool.LINUX,"all:1")
         Regex("^(?:senarai )?pakej (?:linux|kali|alpine) (?:halaman|page) ([1-9][0-9]?)$").matchEntire(q)?.let{return Request(Tool.LINUX,"all:"+it.groupValues[1])}
         if(q in setOf("status studio","sejarah studio","senarai imej studio","imej terakhir studio"))return Request(Tool.STUDIO)
@@ -153,7 +154,7 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
                 NativeToolRouter.Tool.LINUX->linux(r)
                 NativeToolRouter.Tool.EXPLORER->files(r)
                 NativeToolRouter.Tool.RESEARCH->research(r,progress)
-                NativeToolRouter.Tool.LINUX_PROBE->answer(r,NativeLinuxProbe.run(context,r.argument))
+                NativeToolRouter.Tool.LINUX_PROBE->{val result=NativeLinuxProbe.run(context,r.argument);answer(r,result,result.startsWith("Exit code: 0 ·"))}
                 NativeToolRouter.Tool.STUDIO->studio(r)
                 NativeToolRouter.Tool.STUDIO_GENERATE->generateStudio(r)
                 NativeToolRouter.Tool.REGISTRY->registry(r)
@@ -206,10 +207,12 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
         return when(r.tool){
             NativeToolRouter.Tool.WEATHER->{
                 val f=today.weather(loc,r.refresh);val v=f.value?:return unavailable(r,"cuaca tidak tersedia")
+                if(f.freshness==TodayFreshness.STALE)return unavailable(r,"cache cuaca lapuk; cuaca semasa tidak dapat disahkan")
                 answer(r,"**Cuaca semasa · Aksara Today**\n\nSuhu: "+number(v.celsius,1)+" °C\nAngin: "+number(v.windKmh,1)+" km/j\nKebarangkalian hujan: "+(v.rainChance?.let{"$it%"}?:"tidak tersedia")+"\n\n"+freshness(f)+"\nSumber: [Open-Meteo](https://open-meteo.com/)")
             }
             NativeToolRouter.Tool.FORECAST->{
                 val f=detail.forecast(loc.latitude,loc.longitude,r.refresh);val v=f.value?:return unavailable(r,"ramalan tidak tersedia")
+                if(f.freshness==TodayFreshness.STALE)return unavailable(r,"cache ramalan lapuk; ramalan tidak dapat disahkan")
                 val now=ZonedDateTime.now(zone)
                 val dates=when(r.argument){"esok"->listOf(now.toLocalDate().plusDays(1).toString());"minggu"->v.days.take(7).map{it.date};else->listOf(now.toLocalDate().toString())}
                 val hours=when(r.argument){"petang"->12..18;"malam"->19..23;else->null}
