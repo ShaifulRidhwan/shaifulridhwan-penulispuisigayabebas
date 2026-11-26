@@ -229,7 +229,7 @@ import my.aksara.engine.avatar.VoiceAvatarView
         }
         if(modePicker||stylePicker||routePicker||captionEditor)Box(Modifier.fillMaxSize().background(Color(0,0,0,80)).clickable{modePicker=false;stylePicker=false;routePicker=false;captionEditor=false},contentAlignment=Alignment.Center){
             AksaraGlassSurface(Modifier.padding(24.dp).fillMaxWidth().heightIn(max=540.dp),radius=24.dp,blur=29.dp,brush=DialogGradient,border=Color(245,217,176,108),saturation=1.14f){
-                Column(Modifier.padding(18.dp).verticalScroll(rememberScrollState())){
+                my.aksara.nativeapp.feature.chat.AksaraModalPages(Modifier.fillMaxWidth().heightIn(max=500.dp).height(if(modePicker) 190.dp else if(captionEditor) 310.dp else 450.dp).padding(18.dp)){
                     AksaraText(if(captionEditor)"Betulkan transkripsi" else if(routePicker)"Peranti Audio" else if(modePicker)"Thinking Mode" else "Gaya bahasa",size=17f,weight=600)
                     if(stylePicker){Spacer(Modifier.height(5.dp));AksaraText("Pilih Bahasa Santai atau loghat. Menukar gaya akan sambung semula sesi Live.",size=10f,line=15f,color=AksaraColors.muted)}
                     if(captionEditor) {
