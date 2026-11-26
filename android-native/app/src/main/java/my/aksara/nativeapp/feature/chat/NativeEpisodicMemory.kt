@@ -18,7 +18,7 @@ internal object NativeEpisodicMemory {
         }
         return Request(q.substringAfter(':').trim().take(300),prefix.startsWith("rujuk"))
     }
-    private val localModels=setOf("native-system-bridge-v6","native-episodic-v1","native-ecosystem-v1","native-agent","native-benchmark-report","native-skill-transfer","native-experience-replay","adaptive-reflection-v2","adaptive-learning-v1")
+    private val localModels=setOf("native-system-bridge-v6","native-episodic-v1","native-ecosystem-v1","native-agent","native-benchmark-report","native-skill-transfer","native-experience-replay","adaptive-reflection-v2","adaptive-learning-v1","native-skill-registry-v9","native-identity-v2","project-registry-v8")
     /** Remove recalled excerpts and local device diagnostics before later cloud/voice context. */
     fun cloudHistory(rows:List<Message>):List<Message>{
         var localTurn=false
