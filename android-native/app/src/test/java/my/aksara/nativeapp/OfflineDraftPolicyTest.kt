@@ -14,6 +14,18 @@ class OfflineDraftPolicyTest {
         assertEquals(one,one.toList())
         assertEquals(emptyList<PendingDraft>(),OfflineDraftPolicy.remove(one,one[0].id))
     }
+    @Test fun unicodeAndEscapedDraftsFitTheSameSaveAndReadLimit() {
+        val texts=listOf("漢".repeat(2400),"😀".repeat(1200),"\u0001".repeat(2400))
+        for(value in texts){
+            val rows=org.json.JSONArray()
+            repeat(OfflineDraftPolicy.MAX_COUNT){i->
+                rows.put(org.json.JSONObject().put("id","draft-"+i).put("text",value).put("savedAt",i))
+            }
+            val bytes=rows.toString().toByteArray(Charsets.UTF_8)
+            assertTrue(bytes.size<=OfflineDraftPolicy.MAX_BYTES)
+            assertEquals(value,org.json.JSONArray(String(bytes,Charsets.UTF_8)).getJSONObject(0).getString("text"))
+        }
+    }
     @Test fun deduplicatesAndBoundsWithoutSendingAttachments() {
         var queue=emptyList<PendingDraft>()
         repeat(26){queue=OfflineDraftPolicy.add(queue,"Mesej "+it,it.toLong())}

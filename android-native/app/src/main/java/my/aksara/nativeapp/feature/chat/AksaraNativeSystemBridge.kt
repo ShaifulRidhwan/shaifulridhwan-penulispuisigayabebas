@@ -27,11 +27,12 @@ internal object NativeToolRouter {
     private val coin=Regex("\\b(bitcoin|btc(?:usd)?|ethereum|eth(?:usd)?|solana|sol(?:usd)?|kripto|crypto)\\b")
     private val other=Regex("\\b(puisi|cerita|caption|skrip|kod|tutorial|terjemah|sejarah|ramalan harga|beli|jual|trade|invest|pelaburan|bandingkan|kenapa|mengapa|analisis|strategi)\\b")
     fun explicit(text:String):Request? {
-        val q=norm(text)
+        val q=norm(text).replace(Regex("\\bwakti\\b(?= solat)"),"waktu")
         if(q.length>500 || text.contains('\n'))return null
         if(q in setOf("distro apa","distro linux apa","kita guna distro apa","kita guna linux apa","linux apa kita guna","kita pakai distro apa","apa distro kita","status kali","status kali linux","status aksara kali linux","kali dah dipasang","kali dah pasang","kali dah dipasang ke","kali sudah dipasang","kali dah install"))return Request(Tool.LINUX,"identity",true)
         if(q in setOf("status ekosistem","status native bridge","senarai keupayaan native"))return Request(Tool.REGISTRY)
         if(q in setOf("diagnostik multi ai","diagnostik multi a.i","status provider","status multi ai","status multi a.i"))return Request(Tool.PROVIDER_HEALTH)
+        if(q in setOf("refresh provider","refresh multi ai","refresh multi a.i","semak provider","uji provider","uji sambungan provider","segar semula multi ai"))return Request(Tool.PROVIDER_HEALTH,refresh=true)
         if(q in setOf("senarai semua pakej linux","senarai semua pakej alpine","senarai semua pakej kali"))return Request(Tool.LINUX,"all:1")
         Regex("^(?:senarai )?pakej (?:linux|kali|alpine) (?:halaman|page) ([1-9][0-9]?)$").matchEntire(q)?.let{return Request(Tool.LINUX,"all:"+it.groupValues[1])}
         if(q in setOf("status studio","sejarah studio","senarai imej studio","imej terakhir studio"))return Request(Tool.STUDIO)
@@ -51,19 +52,19 @@ internal object NativeToolRouter {
             val symbols=coins.flatMap{when(it){"bitcoin","btc","btcusd"->listOf("BTC");"ethereum","eth","ethusd"->listOf("ETH");"solana","sol","solusd"->listOf("SOL");else->listOf("BTC","ETH","SOL")}}.distinct()
             return Request(Tool.CRYPTO,symbols.joinToString(","),refresh)
         }
-        if(Regex("^(?:(?:semak|semakkan|cek|check|berapa|apa|tolong) )*(?:cuaca|ramalan cuaca|weather)(?: (?:hari ini|hari ni|sekarang|terkini|petang nanti|malam nanti|esok|petang ini|petang ni|malam ini|malam ni|7 hari|minggu ini|di sini|kat sini|aku))*$").matches(q)) {
+        if(Regex("^(?:(?:semak|semakkan|cek|check|refresh|berapa|apa|tolong) )*(?:cuaca|ramalan cuaca|weather)(?: (?:hari ini|hari ni|sekarang|terkini|petang nanti|malam nanti|esok|petang ini|petang ni|malam ini|malam ni|7 hari|minggu ini|di sini|kat sini|aku))*$").matches(q)) {
             val period=when{q.contains("esok")->"esok";q.contains("petang")->"petang";q.contains("malam")->"malam";q.contains("7 hari")||q.contains("minggu")->"minggu";q.contains("ramalan")->"hari";else->""}
             return Request(if(period.isBlank())Tool.WEATHER else Tool.FORECAST,period,refresh)
         }
-        if(Regex("^(?:(?:semak|semakkan|cek|check|berapa|apa|pukul|jam|minit|lagi|tolong) )*(?:waktu solat|waktu sembahyang|solat|subuh|syuruk|zohor|asar|maghrib|isyak)(?: (?:hari ini|hari ni|sekarang|terkini|seterusnya|lagi|berapa|pukul|jam|minit|aku|kat sini|di sini|subuh|syuruk|zohor|asar|maghrib|isyak))*$").matches(q)){
+        if(Regex("^(?:(?:semak|semakkan|cek|check|refresh|berapa|apa|pukul|jam|minit|lagi|tolong) )*(?:waktu solat|waktu sembahyang|solat|subuh|syuruk|zohor|asar|maghrib|isyak)(?: (?:hari ini|hari ni|sekarang|terkini|seterusnya|lagi|berapa|pukul|jam|minit|aku|kat sini|di sini|subuh|syuruk|zohor|asar|maghrib|isyak))*$").matches(q)){
             val name=Regex("\\b(subuh|syuruk|zohor|asar|maghrib|isyak)\\b").find(q)?.value.orEmpty()
-            return Request(Tool.PRAYER,name,refresh)
+            return Request(Tool.PRAYER,if(name.isBlank()&&q.contains("seterusnya")) "next" else name,refresh)
         }
-        if(Regex("^(?:(?:semak|semakkan|cek|check|apa|tolong) )*(?:commit|git commit|github|status commit)(?: (?:terbaru|terkini|latest|kita|apa|sekarang|android|aksara|hari ini|hari ni))*$").matches(q))return Request(Tool.COMMIT,refresh=refresh)
-        if(Regex("^(?:(?:semak|semakkan|cek|check|berapa|apa|tolong) )*(?:ram|memori peranti|bateri|battery|storage|storan|suhu|thermal|rangkaian|system monitor|status sistem|status peranti)(?: (?:aku|telefon|peranti|tinggal|berapa|sekarang|terkini|ni|ini|aksara|lagi))*$").matches(q))return Request(Tool.MONITOR,refresh=refresh)
-        val pkg=Regex("^(?:(?:semak|semakkan|cek|check|apa|tolong|adakah) )*(gcc|g\\+\\+|clang|python3?|ffmpeg|tmux|git|node(?:js)?|rustc|go)(?: (?:dah|sudah|ada|dipasang|terpasang|ke|tak|belum|dalam|aksara|linux|kali|alpine|versi))*$").matchEntire(q)
+        if(Regex("^(?:(?:semak|semakkan|cek|check|refresh|apa|tolong) )*(?:commit|git commit|github|status commit)(?: (?:terbaru|terkini|latest|kita|apa|sekarang|android|aksara|hari ini|hari ni))*$").matches(q))return Request(Tool.COMMIT,refresh=refresh)
+        if(Regex("^(?:(?:semak|semakkan|cek|check|refresh|berapa|apa|tolong) )*(?:ram|memori peranti|bateri|battery|storage|storan|suhu|thermal|rangkaian|system monitor|status sistem|status peranti)(?: (?:aku|telefon|peranti|tinggal|berapa|sekarang|terkini|ni|ini|aksara|lagi))*$").matches(q))return Request(Tool.MONITOR,refresh=refresh)
+        val pkg=Regex("^(?:(?:semak|semakkan|cek|check|refresh|apa|tolong|adakah) )*(gcc|g\\+\\+|clang|python3?|ffmpeg|tmux|git|node(?:js)?|rustc|go)(?: (?:dah|sudah|ada|dipasang|terpasang|ke|tak|belum|dalam|aksara|linux|kali|alpine|versi))*$").matchEntire(q)
         if(pkg!=null && q.contains(' '))return Request(Tool.LINUX,pkg.groupValues[1],refresh)
-        if(Regex("^(?:(?:semak|semakkan|cek|check|apa|tolong|senarai|senaraikan|tunjuk|tunjukkan) )*(?:status linux|aksara linux status|linux status|pakej linux|pakej alpine|pakej kali|tool linux|tools linux|compiler linux|linux inventory)(?: (?:aku|terkini|semua|sekarang|dah pasang|yang dipasang))*$").matches(q))return Request(Tool.LINUX,refresh=refresh)
+        if(Regex("^(?:(?:semak|semakkan|cek|check|refresh|apa|tolong|senarai|senaraikan|tunjuk|tunjukkan) )*(?:status linux|aksara linux status|linux status|pakej linux|pakej alpine|pakej kali|tool linux|tools linux|compiler linux|linux inventory)(?: (?:aku|terkini|semua|sekarang|dah pasang|yang dipasang))*$").matches(q))return Request(Tool.LINUX,refresh=refresh)
         if(Regex("^(?:senarai|senaraikan|tunjuk|tunjukkan|list|lihat|apa) (?:semua )?(?:fail|file|folder)(?: (?:python|csv|aku|linux|workspace|aksara|dalam|di|ada|yang))*$").matches(q) && Regex("\\b(python|csv|aku|linux|workspace|aksara)\\b").containsMatchIn(q))return Request(Tool.EXPLORER,when{q.contains("python")->"py";q.contains("csv")->"csv";else->""},refresh)
         return null
     }
@@ -153,7 +154,7 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
                 NativeToolRouter.Tool.LINUX->linux(r)
                 NativeToolRouter.Tool.EXPLORER->files(r)
                 NativeToolRouter.Tool.RESEARCH->research(r,progress)
-                NativeToolRouter.Tool.LINUX_PROBE->answer(r,NativeLinuxProbe.run(context,r.argument))
+                NativeToolRouter.Tool.LINUX_PROBE->{val result=NativeLinuxProbe.run(context,r.argument);answer(r,result,result.startsWith("Exit code: 0 ·"))}
                 NativeToolRouter.Tool.STUDIO->studio(r)
                 NativeToolRouter.Tool.STUDIO_GENERATE->generateStudio(r)
                 NativeToolRouter.Tool.REGISTRY->registry(r)
@@ -206,10 +207,12 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
         return when(r.tool){
             NativeToolRouter.Tool.WEATHER->{
                 val f=today.weather(loc,r.refresh);val v=f.value?:return unavailable(r,"cuaca tidak tersedia")
+                if(f.freshness==TodayFreshness.STALE)return unavailable(r,"cache cuaca lapuk; cuaca semasa tidak dapat disahkan")
                 answer(r,"**Cuaca semasa · Aksara Today**\n\nSuhu: "+number(v.celsius,1)+" °C\nAngin: "+number(v.windKmh,1)+" km/j\nKebarangkalian hujan: "+(v.rainChance?.let{"$it%"}?:"tidak tersedia")+"\n\n"+freshness(f)+"\nSumber: [Open-Meteo](https://open-meteo.com/)")
             }
             NativeToolRouter.Tool.FORECAST->{
                 val f=detail.forecast(loc.latitude,loc.longitude,r.refresh);val v=f.value?:return unavailable(r,"ramalan tidak tersedia")
+                if(f.freshness==TodayFreshness.STALE)return unavailable(r,"cache ramalan lapuk; ramalan tidak dapat disahkan")
                 val now=ZonedDateTime.now(zone)
                 val dates=when(r.argument){"esok"->listOf(now.toLocalDate().plusDays(1).toString());"minggu"->v.days.take(7).map{it.date};else->listOf(now.toLocalDate().toString())}
                 val hours=when(r.argument){"petang"->12..18;"malam"->19..23;else->null}
@@ -222,8 +225,13 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
                 if(f.freshness==TodayFreshness.STALE)return unavailable(r,"jadual lapuk; masa solat tidak dapat disahkan")
                 val now=ZonedDateTime.now(zone)
                 val times=v.times.mapNotNull{(name,time)->runCatching{name to LocalTime.parse(time.take(5))}.getOrNull()}
-                val selected=if(r.argument.isBlank())times else times.filter{it.first.equals(r.argument,true)}
-                if(selected.isEmpty())return unavailable(r,"waktu solat diminta tiada dalam sumber")
+                if(r.argument=="next"&&times.none{!it.first.equals("syuruk",true)&&it.second.isAfter(now.toLocalTime())}){
+                    val tomorrow=v.nextDaySubuh?.let{runCatching{LocalTime.parse(it.take(5))}.getOrNull()} ?: return unavailable(r,"jadual Subuh esok belum disahkan")
+                    val nextDate=now.toLocalDate().plusDays(1).atTime(tomorrow).atZone(zone)
+                    return answer(r,"**Waktu solat seterusnya · "+v.zone+"**\n\nSubuh esok: "+tomorrow+"\nDalam kira-kira "+Duration.between(now,nextDate).toMinutes()+" minit.\n\n"+freshness(f)+"\nSumber: [JAKIM e-Solat](https://www.e-solat.gov.my/)")
+                }
+                val selected=if(r.argument=="next") times.filter{!it.first.equals("syuruk",true)&&it.second.isAfter(now.toLocalTime())}.sortedBy{it.second}.take(1) else if(r.argument.isBlank())times else times.filter{it.first.equals(r.argument,true)}
+                if(selected.isEmpty())return unavailable(r,if(r.argument=="next") "tiada waktu solat berbaki dalam jadual hari ini; jadual esok belum disahkan" else "waktu solat diminta tiada dalam sumber")
                 val next=selected.filter{it.second.isAfter(now.toLocalTime())}.minByOrNull{it.second}
                 val countdown=next?.let{ "\n\n"+it.first+" dalam kira-kira "+Duration.between(now.toLocalTime(),it.second).toMinutes()+" minit."}.orEmpty()
                 answer(r,"**Waktu solat · "+v.zone+"**\n"+v.hijri+"\n\n"+selected.joinToString("\n"){it.first+": "+it.second}+countdown+"\n\n"+freshness(f)+"\nSumber: [JAKIM e-Solat](https://www.e-solat.gov.my/)")
@@ -233,7 +241,7 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
     private suspend fun commit(r:NativeToolRouter.Request):ChatEvent.Done {
         val f=today.github(r.refresh);val v=f.value?:return unavailable(r,"GitHub tidak tersedia")
         val safe=v.message.replace(Regex("[\\r\\n]+")," ").take(400)
-        return answer(r,"**Aktiviti pembangunan · Aksara Today**\n\nBranch dipantau: feature/aksara-native-v6\nCommit: "+v.sha+"\nMesej: "+safe+"\nTarikh: "+v.date+"\nCI: "+v.ci+"\n\n"+freshness(f)+"\nSumber: [GitHub]("+v.url+")")
+        return answer(r,"**Aktiviti pembangunan · Aksara Today**\n\nBranch dipantau: "+my.aksara.nativeapp.feature.today.TodayDevelopmentSource.ANDROID_BRANCH+"\nCommit: "+v.sha+"\nMesej: "+safe+"\nTarikh: "+v.date+"\nCI: "+v.ci+"\n\n"+freshness(f)+"\nSumber: [GitHub]("+v.url+")")
     }
     private suspend fun monitor(r:NativeToolRouter.Request)=withContext(Dispatchers.IO){
         val s=AksaraRuntimeSampler.sample(context)
@@ -244,7 +252,7 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
         if(r.argument=="identity"){
             val identity=my.aksara.nativeapp.core.linux.LinuxRuntimeIdentity.detect(AksaraLinuxRuntime.rootfs(context))
                 ?:return@withContext unavailable(r,"identiti distro belum disahkan")
-            return@withContext answer(r,"**Distro Linux aktif:** "+identity.label+" · ARM64\\n\\nPackage manager: "+identity.packageManager+". PRoot rootless; bukan root Android. Identiti dibaca daripada fail os-release guest.")
+            return@withContext answer(r,"**Distro Linux aktif:** "+identity.label+" · ARM64\n\nPackage manager: "+identity.packageManager+". PRoot rootless; bukan root Android. Identiti dibaca daripada fail os-release guest.")
         }
         val root=AksaraLinuxRuntime.rootfs(context)
         val identity=my.aksara.nativeapp.core.linux.LinuxRuntimeIdentity.detect(root)
@@ -256,7 +264,7 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
         val pageSize=40
         val pages=maxOf(1,(packages.size+pageSize-1)/pageSize)
         val page=r.argument.substringAfter(':',"1").toIntOrNull()?.coerceIn(1,pages)?:1
-        val names=if(all)packages.keys.sorted().drop((page-1)*pageSize).take(pageSize) else if(r.argument.isBlank())listOf("gcc","g++","clang","python3","ffmpeg","tmux","git","nodejs","rust","go")else r.argument.split(",").take(10).map{alias[it]?:it}
+        val names=if(all)packages.keys.sorted().drop((page-1)*pageSize).take(pageSize) else if(r.argument.isBlank())listOf("gcc","g++","clang","python3","ffmpeg","tmux","git","nodejs",alias.getValue("rustc"),alias.getValue("go"))else r.argument.split(",").take(10).map{alias[it]?:it}
         fun pkg(n:String):String{
             val key=if(n=="clang"&&n !in packages)packages.keys.filter{it.matches(Regex("clang[0-9]+"))}.maxByOrNull{it.removePrefix("clang").toIntOrNull()?:0}?:n else n
             return if(packages[key]==null)"tiada rekod pakej sepadan" else (if(key!=n)"$key · " else "")+packages[key]

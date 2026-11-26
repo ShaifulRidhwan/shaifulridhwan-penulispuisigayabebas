@@ -63,9 +63,10 @@ internal class ResearchCheckpoint(context:Context){
         try{stream.write(bytes);file.finishWrite(stream)}catch(e:Exception){file.failWrite(stream);throw e}
     }
     @Synchronized fun load():Snapshot?{
-        if(!file.baseFile.exists())return null
+        if(!file.baseFile.exists()&&!File(file.baseFile.path+".bak").exists())return null
         require(file.baseFile.length()<=1_500_100)
         val bytes=file.readFully()
+        require(bytes.size<=1_500_100)
         require(bytes.size>29&&bytes[0].toInt()==1)
         val cipher=Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,bytes.copyOfRange(1,13)))

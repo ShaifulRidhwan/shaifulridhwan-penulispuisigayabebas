@@ -46,7 +46,7 @@ class SessionContextStore(context:Context) {
             }.generateKey()
     }
     suspend fun load():SavedConversationContext=withContext(Dispatchers.IO) {
-        if(!file.baseFile.exists())return@withContext SavedConversationContext()
+        if(!file.baseFile.exists()&&!File(file.baseFile.path+".bak").exists())return@withContext SavedConversationContext()
         val bytes=file.readFully()
         require(bytes.size>29&&bytes[0].toInt()==1){"Format konteks tersulit tidak dikenali."}
         val cipher=Cipher.getInstance("AES/GCM/NoPadding")

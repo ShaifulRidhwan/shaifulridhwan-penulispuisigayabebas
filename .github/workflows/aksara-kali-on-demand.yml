@@ -1,11 +1,15 @@
 name: Aksara AI Beta Kali Linux ARM64
 on:
   push:
-    branches: ['feature/aksara-kali-on-demand', 'feature/aksara-native-v5', 'fix/aksara-kali-reliability-crimson']
+    branches: ['feature/aksara-kali-on-demand', 'feature/aksara-native-v5', 'fix/aksara-kali-reliability-crimson', 'fix/aksara-v9-glass-native-routing']
   workflow_dispatch:
     inputs:
       refresh_kali:
         description: Rebuild Kali payload with current signed rolling packages
+        type: boolean
+        default: false
+      sdk36_probe:
+        description: Also compile the separate experimental SDK36 compatibility APK
         type: boolean
         default: false
 permissions:
@@ -16,7 +20,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build-kali:
-    if: contains(fromJSON('["refs/heads/feature/aksara-kali-on-demand","refs/heads/feature/aksara-native-v5","refs/heads/fix/aksara-kali-reliability-crimson"]'), github.ref)
+    # Owner-requested audit hold: skip APK builds on audit-branch pushes.
+    if: (github.ref != 'refs/heads/fix/aksara-v9-glass-native-routing' || github.event_name == 'workflow_dispatch') && contains(fromJSON('["refs/heads/feature/aksara-kali-on-demand","refs/heads/feature/aksara-native-v5","refs/heads/fix/aksara-kali-reliability-crimson","refs/heads/fix/aksara-v9-glass-native-routing"]'), github.ref)
     runs-on: ubuntu-latest
     timeout-minutes: 150
     env:
@@ -307,6 +312,7 @@ jobs:
           if-no-files-found: error
 
       - name: Compile isolated Android SDK36 compatibility probe (not a supported Linux release)
+        if: github.event_name == 'workflow_dispatch' && inputs.sdk36_probe == true
         id: modern_probe
         continue-on-error: true
         working-directory: android-native

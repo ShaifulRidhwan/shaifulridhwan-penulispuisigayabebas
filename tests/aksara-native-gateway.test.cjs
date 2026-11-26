@@ -183,3 +183,72 @@ test("standalone public question can use backup providers, private question cann
  const privateQuery=G.validate(req({question:"kata laluan aku",history:[],nativePlan:plan,contextFallback:true}));
  assert.deepEqual(privateQuery.providers,["gemini"]);
 });
+
+test("Gemini pre-stream 503 retries once without switching credentials or bypassing Retry-After",async()=>{
+ const old=process.env.GEMINI_API_KEY;
+ process.env.GEMINI_API_KEY="test-only-503";
+ try{
+  const r=G.validate(req());
+  const seen=[];
+  const call=(headers={})=>async(url,options)=>{
+   seen.push(options.headers["x-goog-api-key"]);
+   return seen.length===1?new Response("busy",{status:503,headers}):new Response(JSON.stringify({candidates:[{content:{parts:[{text:"ok"}]},finishReason:"STOP"}]}),{status:200});
+  };
+  const out=await G.gemini(r,"system","question",[],{deadline:Date.now()+10000,fetchFn:call()});
+  assert.equal(out.reply,"ok");assert.equal(seen.length,2);assert.equal(seen[0],seen[1]);
+  seen.length=0;
+  await assert.rejects(G.gemini(r,"system","question",[],{deadline:Date.now()+10000,fetchFn:call({"retry-after":"30"})}),e=>e.status===503);
+  assert.equal(seen.length,1);
+ }finally{if(old===undefined)delete process.env.GEMINI_API_KEY;else process.env.GEMINI_API_KEY=old;}
+});
+
+test("manual provider refresh defaults enabled and retains explicit opt-out",()=>{
+ assert.equal(G.manualProbeAllowed({}),true);
+ assert.equal(G.manualProbeAllowed({AKSARA_NATIVE_ALLOW_SYNTHETIC_PROBE:"true"}),true);
+ assert.equal(G.manualProbeAllowed({AKSARA_NATIVE_ALLOW_SYNTHETIC_PROBE:"false"}),false);
+});
+
+test("Phase 4: sensitive language variants cannot enter contextual fallback or public search",()=>{
+ const plan={purpose:"chat",task:"research",effort:"low",providers:["gemini","groq"],search:true,contextFallback:true};
+ for(const question of ["semak gaji aku","ubat aku","seed phrase","recovery code","kata sandi","nombor akaun"]){
+  const r=G.validate(req({question,history:[{role:"user",content:"Kotlin"}],contextFallback:true,nativePlan:plan}));
+  assert.deepEqual(r.providers,["gemini"],question);
+  assert.equal(r.search,false,question);
+ }
+});
+test("Phase 4: Retry-After survives transient cooldown",()=>{
+ const R=require("../netlify/functions/aksara-native-runtime-v5").createRuntime();
+ R.observe("gemini",false,10,503,1000,90);
+ assert.equal(R.get("gemini",2000).until,91000);
+ assert.deepEqual(R.order(["gemini","groq"],"low",2000),["groq"]);
+ assert.ok(R.order(["gemini"],"low",91000).includes("gemini"));
+});
+test("Phase 4: Gemini recovery cannot chain multiple speculative retries",async()=>{
+ const old=process.env.GEMINI_API_KEY;
+ process.env.GEMINI_API_KEY="test-phase4-only";
+ try{
+  let calls=0;
+  const fetchFn=async()=>++calls===1?new Response(JSON.stringify({error:{message:"thinking level not supported"}}),{status:400}):new Response("busy",{status:503});
+  await assert.rejects(G.gemini(G.validate(req()),"system","question",[],{deadline:Date.now()+10000,fetchFn}),e=>e.status===503);
+  assert.equal(calls,2);
+ }finally{if(old===undefined)delete process.env.GEMINI_API_KEY;else process.env.GEMINI_API_KEY=old;}
+});
+
+test("Phase 7: streaming ingress bounds bytes before JSON materialization",async()=>{
+ const {readNativeBody}=await import("../netlify/functions/aksara-native-stream.mjs");
+ const request=(chunks)=>new Request("https://example.invalid/",{method:"POST",duplex:"half",body:new ReadableStream({start(c){for(const chunk of chunks)c.enqueue(chunk);c.close();}})});
+ const bytes=new TextEncoder().encode("A漢");
+ assert.equal(await readNativeBody(request([bytes.slice(0,2),bytes.slice(2)]),4),"A漢");
+ await assert.rejects(readNativeBody(request([bytes]),3),e=>e.status===413);
+ await assert.rejects(readNativeBody(request([new Uint8Array([0xc3,0x28])]),8));
+});
+test("Phase 7: aborted request releases pending ingress reader",async()=>{
+ const {readNativeBody}=await import("../netlify/functions/aksara-native-stream.mjs");
+ let cancelled=false;
+ const abort=new AbortController();
+ const request=new Request("https://example.invalid/",{method:"POST",duplex:"half",signal:abort.signal,body:new ReadableStream({cancel(){cancelled=true;}})});
+ const reading=readNativeBody(request,100);
+ abort.abort();
+ await assert.rejects(reading,e=>e.status===499);
+ assert.equal(cancelled,true);
+});

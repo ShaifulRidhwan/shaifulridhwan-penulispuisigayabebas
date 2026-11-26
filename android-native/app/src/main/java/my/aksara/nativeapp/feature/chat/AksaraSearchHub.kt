@@ -125,7 +125,7 @@ internal fun AksaraSearchHub(
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                LazyColumn(
+                AksaraFixedLazyPages(
                     Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -252,8 +252,8 @@ internal fun AksaraSearchHub(
                     }, Modifier.fillMaxWidth(), icon = "settings", height = 45.dp, size = 11.5f
                 )
             } else {
-                Column(
-                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                AksaraModalPages(
+                    Modifier.weight(1f).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     AksaraGlassSurface(Modifier.fillMaxWidth(), radius = 14.dp) {
@@ -312,8 +312,8 @@ internal fun AksaraSearchHub(
                             "Tiada sesi untuk dipilih.", size = 11f,
                             color = AksaraColors.muted
                         )
-                        else LazyColumn(
-                            Modifier.fillMaxWidth().heightIn(max = 200.dp),
+                        else AksaraFixedLazyPages(
+                            Modifier.fillMaxWidth().height(230.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             items(sessions, key = { "manage-" + it.startId }) { session ->

@@ -14,6 +14,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import my.aksara.nativeapp.core.network.awaitBoundedText
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -26,6 +27,10 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 
 // No API credentials, no inference calls, and no app-specific backend changes.
+internal object TodayDevelopmentSource {
+    const val ANDROID_BRANCH="feature/aksara-native-v5"
+    val encodedBranch: String get()=java.net.URLEncoder.encode(ANDROID_BRANCH,"UTF-8")
+}
 internal enum class TodayFreshness { LIVE, CACHED, STALE, UNAVAILABLE }
 internal data class TodayFeed<T>(
     val value:T?, val fromCache:Boolean, val updatedAt:Long?,
@@ -235,14 +240,16 @@ internal suspend fun todayLocation(context:Context):Location? {
 
 internal class TodayRepository(context:Context) {
     private val prefs=context.applicationContext.getSharedPreferences("aksara_today_v1",Context.MODE_PRIVATE)
-    private val client=OkHttpClient.Builder().connectTimeout(8,TimeUnit.SECONDS)
-        .readTimeout(10,TimeUnit.SECONDS).callTimeout(14,TimeUnit.SECONDS).build()
+    private companion object {
+        val client=OkHttpClient.Builder().connectTimeout(8,TimeUnit.SECONDS)
+            .readTimeout(10,TimeUnit.SECONDS).callTimeout(14,TimeUnit.SECONDS).build()
+    }
 
     private suspend fun request(url:String):String=withContext(Dispatchers.IO) {
         client.newCall(Request.Builder().url(url).header("Accept","application/json")
-            .header("User-Agent","AksaraTodayAndroid/1.0").build()).execute().use { response ->
+            .header("User-Agent","AksaraTodayAndroid/1.0").build()).awaitBoundedText(1_000_000).let { response ->
             if(!response.isSuccessful)throw IllegalStateException("HTTP "+response.code)
-            response.body?.string()?.takeIf { it.isNotBlank() }
+            response.text.takeIf { it.isNotBlank() }
                 ?: throw IllegalStateException("Respons kosong")
         }
     }
@@ -340,13 +347,13 @@ internal class TodayRepository(context:Context) {
         }
 
     suspend fun github(force:Boolean=false):TodayFeed<TodayCommit> =
-        cached("github-v6",TodayRefreshCoordinator.GITHUB_TTL_MS,force,TodayParsers::commit) {
+        cached("github-native-v5-current",TodayRefreshCoordinator.GITHUB_TTL_MS,force,TodayParsers::commit) {
             val base="https://api.github.com/repos/ShaifulRidhwan/shaifulridhwan-penulispuisigayabebas"
-            val commits=JSONArray(request(base+"/commits?sha=feature%2Faksara-native-v6&per_page=1"))
+            val commits=JSONArray(request(base+"/commits?sha="+TodayDevelopmentSource.encodedBranch+"&per_page=1"))
             require(commits.length()>0) { "Tiada commit" }
             // CI may be temporarily unavailable; preserve the real commit and mark CI unknown.
             val runs=runCatching {
-                JSONObject(request(base+"/actions/runs?branch=feature%2Faksara-native-v6&per_page=10"))
+                JSONObject(request(base+"/actions/runs?branch="+TodayDevelopmentSource.encodedBranch+"&per_page=10"))
                     .optJSONArray("workflow_runs") ?: JSONArray()
             }.getOrDefault(JSONArray())
             // Public events are optional: rate limits must not hide a confirmed commit.

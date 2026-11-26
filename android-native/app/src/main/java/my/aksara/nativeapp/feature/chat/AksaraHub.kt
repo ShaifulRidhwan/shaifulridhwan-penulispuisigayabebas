@@ -34,8 +34,7 @@ internal val AksaraHubDestinations=listOf(
 @Composable internal fun AksaraHub(onClose:()->Unit,onNavigate:(String)->Unit){
     AksaraGlassModal(onClose=onClose,preferredHeight=370.dp){
         BoxWithConstraints(Modifier.fillMaxSize().padding(16.dp)){
-            val compact=maxHeight<330.dp
-            Column(Modifier.fillMaxSize().then(if(compact)Modifier.verticalScroll(rememberScrollState()) else Modifier)){
+            AksaraModalPages(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(6.dp)){
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     Column(Modifier.weight(1f)){
                         AksaraText("AKSARA HUB",size=16f,weight=700,family=AksaraTypography.heading)
@@ -44,11 +43,9 @@ internal val AksaraHubDestinations=listOf(
                     AksaraButton("×",onClose,Modifier.width(44.dp),height=44.dp,size=20f,radius=13.dp)
                 }
                 Spacer(Modifier.height(10.dp))
-                Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
-                    AksaraHubDestinations.forEach{destination->
+                AksaraHubDestinations.forEach{destination->
                         SettingsGroup(destination.title,destination.description,destination.icon,false,{onNavigate(destination.route)}){}
                     }
-                }
             }
         }
     }
@@ -75,7 +72,7 @@ internal fun AksaraUtilityPage(route:String,state:ChatState,onBack:()->Unit,onCl
                 }
                 Spacer(Modifier.height(14.dp))
                 key(route){
-                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    AksaraModalPages(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
                         if(!workspace){
                             AksaraModuleObservatory(route,state)
                             when(route){

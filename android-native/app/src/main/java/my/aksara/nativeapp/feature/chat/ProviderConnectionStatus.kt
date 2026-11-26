@@ -5,8 +5,8 @@ object ProviderConnectionStatus {
     val expected = listOf("gemini", "groq", "workers_ai", "nvidia", "openrouter")
     fun state(status: String, http: Int = 0, reason: String = ""): String {
         val value = status.trim().lowercase(java.util.Locale.ROOT)
-        // A current successful inference takes precedence over stale diagnostics.
-        if (value == "online") return "online"
+        // A contradictory non-2xx code cannot be rendered as Online.
+        if (value == "online" && (http == 0 || http in 200..299)) return "online"
         if (http == 429 || reason in setOf("quota", "rate_limit", "free_quota_exhausted") || http == 402)
             return "rate limited"
         if (http in setOf(400, 401, 403, 404) || value == "off" ||
@@ -14,6 +14,7 @@ object ProviderConnectionStatus {
             return "misconfigured"
         return when (value) {
             "offline", "error" -> "unavailable"
+            "online" -> "degraded"
             else -> value
         }
     }

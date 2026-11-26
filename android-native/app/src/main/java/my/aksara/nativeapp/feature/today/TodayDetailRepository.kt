@@ -5,6 +5,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
+import my.aksara.nativeapp.core.network.awaitBoundedText
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -121,13 +122,15 @@ internal object TodayDetailParsers {
 /** Fetches only when a detail window opens; 15s network cap and stale-cache fallback. */
 internal class TodayDetailRepository(context:Context) {
     private val prefs=context.applicationContext.getSharedPreferences("aksara_today_v2_extra",Context.MODE_PRIVATE)
-    private val client=OkHttpClient.Builder().connectTimeout(7,TimeUnit.SECONDS)
-        .readTimeout(11,TimeUnit.SECONDS).callTimeout(15,TimeUnit.SECONDS).build()
+    private companion object {
+        val client=OkHttpClient.Builder().connectTimeout(7,TimeUnit.SECONDS)
+            .readTimeout(11,TimeUnit.SECONDS).callTimeout(15,TimeUnit.SECONDS).build()
+    }
     private suspend fun get(url:String):String=withContext(Dispatchers.IO) {
         client.newCall(Request.Builder().url(url).header("Accept","application/json")
-            .header("User-Agent","AksaraTodayAndroid/2.0").build()).execute().use { response ->
+            .header("User-Agent","AksaraTodayAndroid/2.0").build()).awaitBoundedText(2_000_000).let { response ->
             if(!response.isSuccessful)throw IllegalStateException("HTTP "+response.code)
-            response.body?.string()?.takeIf(String::isNotBlank)
+            response.text.takeIf(String::isNotBlank)
                 ?: throw IllegalStateException("Respons kosong")
         }
     }
@@ -143,8 +146,14 @@ internal class TodayDetailRepository(context:Context) {
         try {
             val text=request()
             val result=parser(text)
-            prefs.edit().putString(key,text).putLong("$key:at",now).apply()
-            TodayFeed(result,false,now,TodayFreshness.LIVE)
+            val received=System.currentTimeMillis()
+            prefs.edit().putString(key,text).putLong("$key:at",received).apply()
+            if(key.startsWith("forecast:")||key.startsWith("month:")) {
+                val prefix=key.substringBefore(':')+":"
+                val expired=prefs.all.keys.filter{it.startsWith(prefix)&&!it.endsWith(":at")}.sortedByDescending{prefs.getLong("$it:at",0L)}.drop(8)
+                prefs.edit().apply{expired.forEach{remove(it);remove("$it:at")}}.apply()
+            }
+            TodayFeed(result,false,received,TodayFreshness.LIVE)
         } catch (e:Exception) {
             if (e is CancellationException) throw e
             TodayFeed(old,old!=null,at.takeIf { it>0L },
@@ -182,8 +191,8 @@ internal class TodayDetailRepository(context:Context) {
     suspend fun development():TodayDevelopment=withContext(Dispatchers.IO) {
         val base="https://api.github.com/repos/ShaifulRidhwan/shaifulridhwan-penulispuisigayabebas"
         // Independent feeds load concurrently, retaining individual TTL and stale fallback.
-        val android=async { cached("commits:android",20L*60_000L,TodayDetailParsers::commits) {
-            get("$base/commits?sha=rebuild%2Faksara-android-native-v1&per_page=12")
+        val android=async { cached("commits:android-native-v5",20L*60_000L,TodayDetailParsers::commits) {
+            get("$base/commits?sha=${TodayDevelopmentSource.encodedBranch}&per_page=12")
         } }
         val web=async { cached("commits:main",60L*60_000L,TodayDetailParsers::commits) {
             get("$base/commits?sha=main&per_page=10")

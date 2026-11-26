@@ -8,7 +8,7 @@ import org.json.JSONObject
 
 /** Explicit opt-in. Only bounded query and approved skill TOPICS go to the embedding provider. */
 internal object NativeSemanticRetrieval{
-    private val privatePattern=Regex("""\b(password|kata laluan|api key|token|secret|kesihatan|diagnosis|medical|alamat|peribadi|akaun|bank|credential|nombor telefon|telefon)\b|https?://|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\d{6,}""",RegexOption.IGNORE_CASE)
+    private val privatePattern=Regex("""\b(password|kata laluan|api key|token|secret|kesihatan|diagnosis|medical|alamat|peribadi|akaun|bank|credential|nombor telefon|telefon|ubat|gaji|salary|private key|kad pengenalan|nric|passport|pasport|otp|pin number|access key|authorization|bearer|recovery code|seed phrase|frasa pemulihan|kata sandi|kata kunci rahsia)\b|https?://|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\d{6,}""",RegexOption.IGNORE_CASE)
     fun isPrivate(q:String):Boolean=privatePattern.containsMatchIn(q)
     suspend fun rank(api:ChatApi,q:String,l:LearningLedger):List<String>{
         if(q.length !in 4..240||privatePattern.containsMatchIn(q))return emptyList()

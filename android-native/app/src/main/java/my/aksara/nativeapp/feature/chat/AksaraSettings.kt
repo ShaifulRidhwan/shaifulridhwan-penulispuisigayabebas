@@ -74,7 +74,7 @@ internal fun AksaraSettings(
     fun back(){notice="";when{privacyPage->privacyPage=false;intelligencePage->intelligencePage=false;advancedPage->advancedPage=false;expanded.isNotBlank()->expanded="";else->onClose()}}
     androidx.activity.compose.BackHandler(expanded.isNotBlank()||advancedPage||privacyPage||intelligencePage){back()}
     AksaraGlassModal(onClose = onClose,
-        preferredHeight = when { advancedPage&&!advancedDetail->270.dp; intelligencePage&&!intelligenceDetail->600.dp; expanded.isBlank()&&!advancedPage&&!privacyPage&&!intelligencePage->570.dp; else->665.dp }) {
+        preferredHeight = when { advancedPage&&!advancedDetail->270.dp; intelligencePage&&!intelligenceDetail->600.dp; expanded.isBlank()&&!advancedPage&&!privacyPage&&!intelligencePage->630.dp; else->665.dp }) {
         Column(Modifier.fillMaxSize().padding(16.dp)) {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     if((expanded.isNotBlank()||advancedPage||privacyPage||intelligencePage)&&!(advancedPage&&advancedDetail)&&!(intelligencePage&&intelligenceDetail)){
@@ -89,13 +89,8 @@ internal fun AksaraSettings(
                     AksaraButton("×",onClose,Modifier.width(44.dp),height=44.dp,size=20f,radius=13.dp)
                 }
                 Spacer(Modifier.height(10.dp))
-                // Keep the main Settings directory fully visible and immovable.
-                // Scrolling is reserved for expanded controls and Advanced module detail pages.
-                Column(Modifier.weight(1f).then(
-                    if(expanded.isNotBlank() || privacyPage || advancedPage&&advancedDetail || intelligencePage&&intelligenceDetail) Modifier.verticalScroll(rememberScrollState())
-                    else Modifier
-                ),
-                    verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                key(expanded,privacyPage,advancedPage,intelligencePage) {
+                AksaraModalPages(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                     if(privacyPage) {
                         AksaraPrivacyDataControl(onBack={privacyPage=false},onExport=onExport,onErase=onErase)
                     } else if(advancedPage) {
@@ -107,6 +102,7 @@ internal fun AksaraSettings(
                             SettingsGroup(name,description,icon,false,{notice="";expanded=name}) {}
                         }
                         SettingsGroup("Aksara Intelligence","Pemerhatian kognitif dan evolusi kecerdasan","research",false,{notice="";expanded="";intelligenceDetail=false;intelligencePage=true}) {}
+                        SettingsGroup("Aksara Skill","Katalog playbook dan aktiviti pemilihan","grid",false,{notice="";expanded="Aksara Skill"}) {}
                         SettingsGroup("Tentang Aksara","Identiti, seni bina, versi dan status runtime","home",false,{notice="";expanded="Tentang Aksara"}) {}
                         SettingsGroup("Advanced Settings","Seni bina, Explorer, Deep Research dan System Monitor","settings",false,{notice="";expanded="";advancedDetail=false;advancedPage=true}) {}
 
@@ -233,6 +229,7 @@ internal fun AksaraSettings(
                                     }
                                     SettingsGroup("Privasi & Data","Eksport dan pemadaman data setempat","book",false,{privacyPage=true}) {}
                                 }
+                                "Aksara Skill" -> { AksaraSkillContent(state) }
                                 "Tentang Aksara" -> {
                                     AksaraAboutContent(state)
                                 }
@@ -241,7 +238,8 @@ internal fun AksaraSettings(
                     if(notice.isNotBlank()) {
                         AksaraText(notice,size=11f,line=16f,color=AksaraColors.gold)
                     }
-                    if(expanded.isNotBlank() || advancedPage) Spacer(Modifier.height(12.dp))
+                    if(expanded.isNotBlank() || advancedPage) Spacer(Modifier.height(6.dp))
+                }
                 }
             }
     }

@@ -6,6 +6,18 @@ import org.junit.Test
 
 class NativeToolRouterTest {
     private fun user(text:String)=Message("u","user",text)
+    @Test fun explicitRefreshIsPreservedAcrossNativeReadTools(){
+        val examples=mapOf("refresh cuaca" to NativeToolRouter.Tool.WEATHER,
+            "refresh waktu solat" to NativeToolRouter.Tool.PRAYER,
+            "refresh status commit" to NativeToolRouter.Tool.COMMIT,
+            "refresh ram" to NativeToolRouter.Tool.MONITOR,
+            "refresh status linux" to NativeToolRouter.Tool.LINUX)
+        for((query,tool) in examples){
+            val request=NativeToolRouter.explicit(query)
+            assertEquals(query,tool,request?.tool)
+            assertEquals(query,true,request?.refresh)
+        }
+    }
     @Test fun bitcoinTodayUsesNativeMarketAndRefreshInheritsSubject(){
         val first=NativeToolRouter.explicit("bitcoin hari ni")!!
         assertEquals(NativeToolRouter.Tool.CRYPTO,first.tool)

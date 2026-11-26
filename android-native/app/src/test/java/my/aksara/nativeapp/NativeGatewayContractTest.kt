@@ -58,6 +58,29 @@ class NativeGatewayContractTest {
         payload.put("memoryNotes","nota pemilik")
         assertEquals(1,NativeRequestPolicy.prepare(payload).getJSONObject("nativePlan").getJSONArray("providers").length())
     }
+    @Test fun sensitiveAliasesBlockContextFallbackAndSearch(){
+        val history=org.json.JSONArray().put(JSONObject().put("role","user").put("content","Kotlin"))
+        for(question in listOf("semak gaji aku","ubat aku","seed phrase","recovery code","kata sandi","nombor akaun")){
+            val payload=JSONObject().put("question",question).put("history",history).put("contextFallback",true)
+            val plan=NativeRequestPolicy.prepare(payload).getJSONObject("nativePlan")
+            assertTrue(question,plan.getBoolean("private"))
+            assertFalse(question,plan.getBoolean("search"))
+            assertEquals(question,1,plan.getJSONArray("providers").length())
+        }
+    }
+    @Test fun productionTransportDoesNotForwardPostAcrossRedirect()=runBlocking {
+        MockWebServer().use{source->MockWebServer().use{other->
+            source.start();other.start()
+            source.enqueue(MockResponse().setResponseCode(307).setHeader("Location",other.url("/unexpected")))
+            other.enqueue(MockResponse().setBody("{}"))
+            val origin=source.url("/").toString().removeSuffix("/")
+            val failure=runCatching{ChatApi(origin).post(BackendRoutes.CHAT,JSONObject().put("question","test"))}.exceptionOrNull()
+            assertTrue(failure is ApiFailure)
+            assertEquals(307,(failure as ApiFailure).status)
+            assertEquals(1,source.requestCount)
+            assertEquals(0,other.requestCount)
+        }}
+    }
     @Test fun privateNotesOnlySelectGemini(){
         val p=NativeRequestPolicy.prepare(JSONObject().put("question","cari sumber").put("memoryNotes","nota pemilik"))
         val plan=p.getJSONObject("nativePlan")

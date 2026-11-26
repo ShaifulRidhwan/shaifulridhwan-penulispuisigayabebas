@@ -14,7 +14,7 @@ import my.aksara.nativeapp.core.design.*
 /**
  * One dialog visual contract for native overlays. Mirrors the connection and
  * Portal panels: modal backdrop, central glass, tint, border, blur and gutters.
- * Long content scrolls inside the card, never turns into a full-screen page.
+ * Long non-literary content uses explicit page navigation in a fixed viewport.
  */
 internal object AksaraModalStyle {
     val radius = 19.dp

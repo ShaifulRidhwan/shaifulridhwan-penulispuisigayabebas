@@ -8,5 +8,13 @@ class NativeSkillRegistryV9Test {
  @Test fun attachments(){assertTrue(NativeSkillRegistryV9.route("tolong",document=true).any{it.id=="s073"});assertTrue(NativeSkillRegistryV9.route("tolong",media=true).any{it.id=="s071"})}
  @Test fun allNamedSkillsRoutable(){NativeSkillRegistryV9.all.forEach{skill->assertTrue(skill.title,NativeSkillRegistryV9.route(skill.title).any{it.id==skill.id})}}
  @Test fun externalCatalogue(){val a=NativeSkillRegistryV9.catalogue;assertEquals(150,a.size);assertEquals(150,a.map{it.id}.toSet().size);assertEquals(40,a.count{it.id.startsWith("nv")});assertEquals(10,a.count{it.id.startsWith("hm")});a.filter{it.id.startsWith("nv")||it.id.startsWith("hm")}.forEach{skill->assertTrue(skill.title,NativeSkillRegistryV9.route(skill.title).any{it.id==skill.id})}}
+ @Test fun gatewaySkillEvidenceIsOptionalAndRestrictedToCatalogue(){
+    val base=org.json.JSONObject().put("type","done").put("reply","ok").put("provider","nvidia")
+    val old=my.aksara.nativeapp.core.network.Ndjson.parse(base.toString()) as my.aksara.nativeapp.core.network.ChatEvent.Done
+    assertNull(old.acceptedCoreSkills)
+    base.put("acceptedCoreSkills",org.json.JSONArray(listOf("nv001","bad","nv001","hm001","s001")))
+    val new=my.aksara.nativeapp.core.network.Ndjson.parse(base.toString()) as my.aksara.nativeapp.core.network.ChatEvent.Done
+    assertEquals(listOf("nv001","hm001"),new.acceptedCoreSkills)
+ }
  @Test fun localFacts(){assertTrue(NativeSkillRegistryV9.answer("Apa itu Aksara Intelligence V9?")!!.contains("100"));assertNull(NativeSkillRegistryV9.answer("Jalankan gcc"))}
 }

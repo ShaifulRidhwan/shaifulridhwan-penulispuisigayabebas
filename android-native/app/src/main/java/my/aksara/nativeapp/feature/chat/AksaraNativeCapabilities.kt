@@ -92,6 +92,7 @@ internal object WorkspaceOperations {
         val buffer=ByteArray(65536)
         var total=0L
         while(true){
+            if(Thread.currentThread().isInterrupted)throw java.io.InterruptedIOException("Salinan dibatalkan")
             val count=input.read(buffer)
             if(count<0)break
             total+=count
@@ -111,7 +112,14 @@ internal object WorkspaceOperations {
         require(Files.isRegularFile(file.toPath(),NOFOLLOW_LINKS))
         val bytes=Files.newInputStream(file.toPath(),NOFOLLOW_LINKS).use{it.readNBytes(65536)}
         require(bytes.none{it==0.toByte()}){"Fail binari; profil teks tidak tersedia."}
-        val text=Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+        val decoder=Charsets.UTF_8.newDecoder()
+        val input=java.nio.ByteBuffer.wrap(bytes)
+        val output=java.nio.CharBuffer.allocate(bytes.size)
+        val result=decoder.decode(input,output,file.length()<=bytes.size)
+        if(result.isError)result.throwException()
+        if(file.length()<=bytes.size){val end=decoder.flush(output);if(end.isError)end.throwException()}
+        output.flip()
+        val text=output.toString()
         val lines=text.lineSequence().count()
         return "Profil setempat · "+bytes.size+" bait sampel · "+lines+" baris · "+text.split(Regex("\\s+")).count{it.isNotBlank()}+" perkataan anggaran"+if(file.length()>bytes.size)" (sampel terhad)" else ""
     }
@@ -212,7 +220,7 @@ internal fun AksaraExplorer() {
     AksaraText("/workspace" + parts.joinToString("") { "/"+it },size=11f,line=15f)
     Row(horizontalArrangement=Arrangement.spacedBy(7.dp)) {
         AksaraButton("Naik",{ parts=parts.dropLast(1);selected="";confirmDelete=false },Modifier.weight(1f),height=35.dp,enabled=parts.isNotEmpty()&&!busy)
-        AksaraButton("Segar semula",{ revision++ },Modifier.weight(1f),height=35.dp,enabled=!busy)
+        AksaraButton("Refresh",{ revision++ },Modifier.weight(1f),height=35.dp,enabled=!busy)
     }
     AksaraText("Carian nama dalam folder",size=10f,color=AksaraColors.muted)
     AksaraGlassSurface(Modifier.fillMaxWidth(),radius=10.dp){
@@ -391,7 +399,7 @@ internal fun AksaraSystemMonitor(state:ChatState) {
                 it.pssKiB?.let{value->pssHistory=(pssHistory+value/1024.0).takeLast(30)}
                 previous=it
                 current=it
-                notice="Sampel OS · setiap 2 saat semasa panel dibuka"
+                notice="Sampel OS · selang adaptif 2–5 saat semasa panel aktif"
             }.onFailure {
                 previous=null; current=null; cpu=null
                 notice="Sampel OS tidak tersedia."

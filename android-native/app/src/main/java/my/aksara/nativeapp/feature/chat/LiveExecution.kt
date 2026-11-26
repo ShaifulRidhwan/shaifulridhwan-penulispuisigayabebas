@@ -14,8 +14,8 @@ internal object LiveExecutionIntent {
     fun agentObjective(q:String):String? {
         val text=clean(q)
         if(text.length>300 || text.contains('\n'))return null
-        val match=Regex("^(?:tolong )?(?:analisis|audit|periksa secara mendalam) (?:keadaan |status )?(peranti|telefon|sistem|linux|alpine)(?: aku)?(?: dan (?:status )?(linux|alpine|peranti|telefon)(?: aku)?)?$",RegexOption.IGNORE_CASE).matchEntire(text)?:return null
-        fun tool(value:String)=if(value.lowercase() in setOf("linux","alpine"))"status linux" else "status peranti"
+        val match=Regex("^(?:tolong )?(?:analisis|audit|periksa secara mendalam) (?:keadaan |status )?(peranti|telefon|sistem|linux|kali|alpine)(?: aku)?(?: dan (?:status )?(linux|kali|alpine|peranti|telefon)(?: aku)?)?$",RegexOption.IGNORE_CASE).matchEntire(text)?:return null
+        fun tool(value:String)=if(value.lowercase() in setOf("linux","kali","alpine"))"status linux" else "status peranti"
         return listOf(match.groupValues[1],match.groupValues[2]).filter{it.isNotBlank()}.map(::tool).distinct().joinToString(" dan ")
     }
     fun nativeQuestion(q:String):String {
@@ -23,8 +23,8 @@ internal object LiveExecutionIntent {
         if(text.length>500 || text.contains('\n'))return q
         val image=Regex("^(?:tolong )?(?:jana|hasilkan|buatkan) (?:satu )?imej (?:tentang |bertema |bergambar )?(.+)$",RegexOption.IGNORE_CASE).matchEntire(text)
         if(image!=null && !q.trim().endsWith("?") && !image.groupValues[1].startsWith(":") && !image.groupValues[1].contains('?'))return "jana imej: "+image.groupValues[1]
-        if(Regex("^(?:tolong )?(?:semak|senaraikan|tunjukkan) (?:semua )?(?:compiler|kompiler) (?:dalam )?(?:linux|alpine)(?: aku)?$",RegexOption.IGNORE_CASE).matches(text))return "compiler linux"
-        if(Regex("^(?:tolong )?(?:semak|senaraikan|tunjukkan) (?:semua )?pakej (?:dalam )?(?:linux|alpine)(?: aku)?$",RegexOption.IGNORE_CASE).matches(text))return "senarai semua pakej linux"
+        if(Regex("^(?:tolong )?(?:semak|senaraikan|tunjukkan) (?:semua )?(?:compiler|kompiler) (?:dalam )?(?:linux|kali|alpine)(?: aku)?$",RegexOption.IGNORE_CASE).matches(text))return "compiler linux"
+        if(Regex("^(?:tolong )?(?:semak|senaraikan|tunjukkan) (?:semua )?pakej (?:dalam )?(?:linux|kali|alpine)(?: aku)?$",RegexOption.IGNORE_CASE).matches(text))return "senarai semua pakej linux"
         if(Regex("^(?:tolong )?(?:semak|tunjukkan|senaraikan) (?:status )?(?:workspace|fail workspace)(?: aku)?$",RegexOption.IGNORE_CASE).matches(text))return "senaraikan fail workspace"
         if(Regex("^(?:tolong )?(?:semak|tunjukkan) (?:sejarah|status|imej terakhir) studio(?: aku)?$",RegexOption.IGNORE_CASE).matches(text))return "status studio"
         return q
@@ -53,7 +53,7 @@ internal object LiveExecutionIntent {
             state.nativeTrace?.let{trace->AksaraText("Strategi: "+trace.reasoning+" · Effort: "+trace.effort+" · "+trace.mode,size=10f,color=AksaraColors.muted)}
             state.executionTools.entries.take(12).forEach{(id,status)->
                 val label=when(id){
-                    "linux.inventory"->"Alpine Linux · inventori"
+                    "linux.inventory"->"Kali Linux · inventori"
                     "linux.probe"->"Linux · diagnostik binari"
                     "deep_research"->"Deep Research"
                     "research.synthesis"->"Sintesis kajian"
@@ -82,7 +82,7 @@ internal object LiveExecutionIntent {
 /** Vote for the latest completed cloud response only, using the existing local metadata store. */
 @Composable internal fun LiveExecutionFeedback(state:ChatState){
     val trace=state.nativeTrace?:return
-    if(state.busy||trace.outcome!="done"||trace.requestId.isBlank()||trace.model.isBlank()||trace.provider !in setOf("gemini","groq","workers_ai","openrouter"))return
+    if(state.busy||trace.outcome!="done"||trace.requestId.isBlank()||trace.model.isBlank()||trace.provider !in ProviderConnectionStatus.expected)return
     val context=LocalContext.current
     val feedback=remember(context){NativeQualityFeedback(context)}
     var selected by remember(trace.requestId){mutableStateOf(feedback.rows().firstOrNull{it.id==trace.requestId.take(64)}?.good)}

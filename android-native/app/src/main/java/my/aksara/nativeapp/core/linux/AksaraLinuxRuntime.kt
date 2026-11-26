@@ -85,7 +85,7 @@ internal object AksaraLinuxRuntime {
      * Called by an explicit install button, never automatically during app
      * startup. All work MUST run on Dispatchers.IO.
      */
-    fun install(
+    @Synchronized fun install(
         context: Context,
         onProgress: (LinuxInstallProgress) -> Unit = {}
     ) {

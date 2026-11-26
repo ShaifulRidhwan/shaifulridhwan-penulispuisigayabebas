@@ -28,6 +28,7 @@ internal object NativeRuntimeBus {
                 metrics=if(count)old.metrics+(module to metric.copy(calls=metric.calls+1,success=metric.success+if(status=="ok")1 else 0,lastMs=signal.elapsedMs))else old.metrics)
         }
     }
+    fun clearSkillMetrics(){mutable.update{old->old.copy(latest=old.latest.filterKeys{!it.startsWith("skill.v9.")},metrics=old.metrics.filterKeys{!it.startsWith("skill.v9.")},recent=old.recent.filterNot{it.module.startsWith("skill.v9.")})}}
     fun reset(){mutable.value=Snapshot()}
 }
 
@@ -54,7 +55,7 @@ internal object NativeRuntimePlanner {
         if(follow.matches(q)){
             val prior=previous.asReversed().filter{it.role=="user"}.take(5).firstOrNull{!follow.matches(norm(it.text))}?:return null
             val p=plan(LiveExecutionIntent.nativeQuestion(prior.text))?:return null
-            if(p.requests.any{it.tool in setOf(NativeToolRouter.Tool.RESEARCH,NativeToolRouter.Tool.STUDIO_GENERATE,NativeToolRouter.Tool.LINUX_PROBE,NativeToolRouter.Tool.PROVIDER_HEALTH)})return null
+            if(p.requests.any{it.tool in setOf(NativeToolRouter.Tool.RESEARCH,NativeToolRouter.Tool.STUDIO_GENERATE,NativeToolRouter.Tool.LINUX_PROBE)})return null
             return p.copy(requests=p.requests.map{it.copy(refresh=true)})
         }
         // Joint package questions need one inventory observation, not guessed model answers.

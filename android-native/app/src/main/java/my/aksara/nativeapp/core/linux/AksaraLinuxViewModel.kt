@@ -104,12 +104,11 @@ class AksaraLinuxViewModel(app: Application) : AndroidViewModel(app),
         viewModelScope.launch {
             val app = getApplication<Application>()
             while (!installed) {
-                val token = AksaraLinuxBootstrap.consent(app)
-                if (!installing && token.isFile &&
-                    token.readText().trim() == "SETUJU") {
-                    token.delete()
-                    installKali()
+                val accepted=withContext(Dispatchers.IO){
+                    val token=AksaraLinuxBootstrap.consent(app)
+                    !installing && token.isFile && runCatching{token.readText().trim()=="SETUJU"&&token.delete()}.getOrDefault(false)
                 }
+                if(accepted&&!installing)installKali()
                 delay(250)
             }
         }
@@ -123,7 +122,7 @@ class AksaraLinuxViewModel(app: Application) : AndroidViewModel(app),
         problem = null
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) {
+                kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
                     AksaraLinuxRuntime.install(getApplication()) { progress ->
                         AksaraLinuxBootstrap.progress(getApplication(), progress)
                         // Install runs on Dispatchers.IO; Compose snapshot state is
@@ -144,13 +143,12 @@ class AksaraLinuxViewModel(app: Application) : AndroidViewModel(app),
                 installStatus = "Kali dipasang. Sesi Linux dimulakan."
                 AksaraLinuxBootstrap.done(getApplication()).writeText(
                     "[OK] Kali Linux sedia digunakan.\n")
+            } catch (cancelled:kotlinx.coroutines.CancellationException) { throw cancelled
             } catch (failure: Exception) {
                 problem = failure.message ?: "Pemasangan Kali gagal."
                 installStatus = "Pemasangan gagal."
-                AksaraLinuxBootstrap.output(getApplication()).appendText(
-                    "[ERROR] " + problem + "\n")
-                AksaraLinuxBootstrap.done(getApplication()).writeText(
-                    "[FAILED] Mulakan semula sesi setup untuk cuba lagi.\n")
+                runCatching { AksaraLinuxBootstrap.output(getApplication()).appendText("[ERROR] " + problem + "\n") }
+                runCatching { AksaraLinuxBootstrap.done(getApplication()).writeText("[FAILED] Mulakan semula sesi setup untuk cuba lagi.\n") }
             } finally {
                 installing = false
             }
@@ -293,6 +291,7 @@ class AksaraLinuxViewModel(app: Application) : AndroidViewModel(app),
             try {
                 val result = LinuxProjectVault.export(getApplication(), uri)
                 vaultStatus = "Backup berjaya: " + result.files + " fail. SSH keys dikecualikan."
+            } catch (cancelled:kotlinx.coroutines.CancellationException) { throw cancelled
             } catch (error: Exception) {
                 vaultStatus = "Backup gagal: " + (error.message ?: "I/O tidak diketahui").take(140)
             } finally { vaultBusy = false }

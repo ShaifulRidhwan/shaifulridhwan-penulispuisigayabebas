@@ -27,13 +27,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.withContext
 import my.aksara.nativeapp.core.design.*
 import my.aksara.nativeapp.core.network.BackendRoutes
 import my.aksara.nativeapp.core.network.BackendNetworkErrors
+import my.aksara.nativeapp.core.network.awaitBoundedText
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -45,20 +43,8 @@ import java.util.concurrent.TimeUnit
 /** Native client for the same published Studio contract, with no provider tokens in the APK. */
 internal object StudioGateway {
     private val client = OkHttpClient.Builder().connectTimeout(15,TimeUnit.SECONDS)
-        .readTimeout(80,TimeUnit.SECONDS).callTimeout(85,TimeUnit.SECONDS).build()
-    private suspend fun awaitResponse(request:Request):okhttp3.Response = suspendCancellableCoroutine { continuation ->
-        val call=client.newCall(request)
-        continuation.invokeOnCancellation { call.cancel() }
-        call.enqueue(object:okhttp3.Callback {
-            override fun onFailure(call:okhttp3.Call, error:IOException) {
-                if(continuation.isActive)continuation.resumeWithException(error)
-            }
-            override fun onResponse(call:okhttp3.Call,response:okhttp3.Response) {
-                if(continuation.isActive)continuation.resume(response)
-                else response.close()
-            }
-        })
-    }
+        .readTimeout(80,TimeUnit.SECONDS).callTimeout(85,TimeUnit.SECONDS)
+        .retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false).build()
     private val endpoint get() = BackendRoutes.configuredOrigin + BackendRoutes.STUDIO_IMAGE
     data class Result(val bitmap:Bitmap,val model:String,val elapsed:Long,val width:Int,val height:Int)
     suspend fun generate(prompt:String,model:String,style:String,quality:String,ratio:String,seed:Long?=null):Result = withContext(Dispatchers.IO) {
@@ -72,9 +58,9 @@ internal object StudioGateway {
             .put("style",style).put("quality",quality).put("ratio",ratio).apply { if(seed!=null) put("seed",seed) }
         val request=Request.Builder().url(endpoint).post(body.toString().toRequestBody("application/json".toMediaType()))
             .header("Accept","application/json").header("Origin",BackendRoutes.configuredOrigin).build()
-        val response=try{awaitResponse(request)}catch(e:IOException){throw BackendNetworkErrors.translate(e,BackendRoutes.configuredOrigin)}
-        response.use{ response ->
-            val raw=response.body?.string()?.takeIf{it.length<=7_000_000}
+        val response=try{client.newCall(request).awaitBoundedText(7_000_000)}catch(e:IOException){throw BackendNetworkErrors.translate(e,BackendRoutes.configuredOrigin)}
+        run {
+            val raw=response.text.takeIf{it.isNotBlank()}
                 ?: throw IOException("Respons Studio kosong atau terlalu besar.")
             val json=try{JSONObject(raw)}catch(_:Exception){throw IOException("Studio memulangkan respons yang tidak sah (HTTP "+response.code+").")}
             if(!response.isSuccessful||!json.optBoolean("ok"))
@@ -102,8 +88,8 @@ internal object StudioGateway {
         val req=Request.Builder().url(BackendRoutes.configuredOrigin + BackendRoutes.STUDIO_ENHANCE)
             .post(JSONObject().put("prompt",clean).toString().toRequestBody("application/json".toMediaType()))
             .header("Accept","application/json").build()
-        awaitResponse(req).use { response ->
-            val json=JSONObject(response.body?.string() ?: "{}")
+        client.newCall(req).awaitBoundedText(64_000).let { response ->
+            val json=JSONObject(response.text)
             if(!response.isSuccessful)throw IOException(json.optString("error","Perkemas A.I. gagal."))
             val enhanced=json.optString("prompt")
             require(enhanced.length in 4..1200) {"Draf A.I. tidak sah."}
@@ -125,7 +111,7 @@ internal object StudioGateway {
             resolver.openOutputStream(uri)?.use{ out->
                 if(!bitmap.compress(Bitmap.CompressFormat.PNG,100,out))throw IOException("Gagal menulis imej.")
             } ?: throw IOException("Storan galeri tidak tersedia.")
-            resolver.update(uri,ContentValues().apply{put(MediaStore.Images.Media.IS_PENDING,0)},null,null)
+            check(resolver.update(uri,ContentValues().apply{put(MediaStore.Images.Media.IS_PENDING,0)},null,null)>0) { "Gagal menerbitkan imej galeri." }
             name
         }catch(e:Exception){resolver.delete(uri,null,null);throw e}
     }
