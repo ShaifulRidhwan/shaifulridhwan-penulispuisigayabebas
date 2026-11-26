@@ -134,7 +134,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             mutable.update { it.copy(error = "Tetapan memori belum boleh disimpan. Fail asal dikekalkan.") }
             return
         }
-        if(!enabled)deviceLink.stopShared()
+        if(!enabled){deviceLink.stopShared();NativeThinkingBenchmark(getApplication<Application>()).clear()}
         savedContext = savedContext.copy(memoryEnabled = enabled, memoryNotes = notes.take(8000),
             adaptiveDrafts=if(!enabled&&notes.isBlank())emptyList() else savedContext.adaptiveDrafts,
             lastReflection=if(!enabled&&notes.isBlank())"" else savedContext.lastReflection,
@@ -427,6 +427,15 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         }catch(e:TimeoutCancellationException){"Semakan pengalaman tamat masa."}catch(e:CancellationException){throw e}catch(_:Exception){"Semakan pengalaman tidak tersedia."}
                     }
                     mutable.update{value->value.copy(messages=value.messages.map{if(it.id==assistant.id)it.copy(text=result,incomplete=false,provider="aksara_local",model="native-experience-replay")else it},responsePhase="finalizing")}
+                    return@launch
+                }
+                if(question.trim().equals("benchmark thinking",true)&&effective==null&&documentText.isBlank()){
+                    mutable.update{it.copy(responsePhase="native_tool")}
+                    val result=if(!BuildConfig.NATIVE_CORE_ENABLED)"Native Gateway belum aktif." else if(!NativeResourceGovernor.allowExtraWork(getApplication<Application>()))"Sumber peranti tidak mengizinkan benchmark." else
+                        NativeThinkingBenchmark(getApplication<Application>()).run(api,{key,status->
+                            if(activeRequestId==requestId)mutable.update{it.copy(executionTools=it.executionTools+(key to status))}
+                        },savedContext.memoryEnabled)
+                    mutable.update{value->value.copy(messages=value.messages.map{if(it.id==assistant.id)it.copy(text=result,incomplete=false,provider="aksara_local",model="native-benchmark-report")else it},lastProvider="aksara_local",lastModel="native-benchmark-report",completedRequests=value.completedRequests+1,responsePhase="finalizing")}
                     return@launch
                 }
                 if(question.trim().equals("benchmark model",true)&&effective==null&&documentText.isBlank()){
@@ -878,6 +887,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         contextStore.save(SavedConversationContext(memoryEnabled=false))
                         pendingStore.save(emptyList())
                         NativeQualityFeedback(getApplication<Application>()).clear()
+                        NativeThinkingBenchmark(getApplication<Application>()).clear()
                         NativeEcosystemBridge.reset()
                         savedContext=SavedConversationContext(memoryEnabled=false)
                         activeAttachment=null
