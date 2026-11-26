@@ -34,7 +34,7 @@ internal val AksaraHubDestinations=listOf(
 @Composable internal fun AksaraHub(onClose:()->Unit,onNavigate:(String)->Unit){
     AksaraGlassModal(onClose=onClose,preferredHeight=370.dp){
         BoxWithConstraints(Modifier.fillMaxSize().padding(16.dp)){
-            AksaraModalPages(Modifier.fillMaxSize()){
+            AksaraModalPages(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(6.dp)){
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     Column(Modifier.weight(1f)){
                         AksaraText("AKSARA HUB",size=16f,weight=700,family=AksaraTypography.heading)
