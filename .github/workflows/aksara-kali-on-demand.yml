@@ -134,6 +134,19 @@ jobs:
         run: |
           python3 android-native/tools/sync_local_knowledge.py --check
           python3 android-native/ci/performance-contracts.py
+      - name: Audit remaining distro-specific source references
+        run: |
+          set -euo pipefail
+          git grep -nIiE 'alpine|musl|apk (add|info|update|upgrade)|lib/apk/db' -- android-native/app/src/main android-native/scripts/linux netlify/functions || true
+          python3 - <<'PY'
+          from pathlib import Path
+          base = Path("android-native/app/src/main")
+          targets = [base / "assets/journey.json", base / "assets/aksara_local_knowledge_v2.json", base / "assets/linux/first-setup.sh", base / "assets/linux/terminal-theme.sh", base / "java/my/aksara/nativeapp/core/linux/AksaraLinuxScreen.kt", base / "java/my/aksara/nativeapp/core/linux/AksaraLinuxRuntime.kt"]
+          for path in targets:
+              text = path.read_text().lower()
+              assert "alpine" not in text, str(path) + ": stale active distro reference"
+          print("Active identity and installer contracts passed; see full residual audit above.")
+          PY
       - name: Enable ARM64 emulation for official Kali userland
         uses: docker/setup-qemu-action@v3
         with:
@@ -172,6 +185,8 @@ jobs:
           grep -Fxq 'lib/arm64-v8a/libaksara_proot_loader.so' <<< "$entries"
           grep -Fxq 'lib/arm64-v8a/libstockfish.so' <<< "$entries"
           grep -Fxq 'assets/linux/kali-payload.properties' <<< "$entries"
+          grep -Fxq 'assets/linux/kali-dragon.png' <<< "$entries"
+          grep -Fxq 'assets/linux/KALI-TRADEMARK.txt' <<< "$entries"
           ! grep -E 'assets/linux/.*\.(bundle|tar|tar\.gz|tar\.xz)$' <<< "$entries"
           unzip -p "$apk" assets/linux/kali-payload.properties | cmp - "$RUNNER_TEMP/kali-delivery/kali-payload.properties"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
