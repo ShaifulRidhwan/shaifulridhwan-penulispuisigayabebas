@@ -48,9 +48,15 @@ class PendingDraftStore(context:Context) {
         if(!encrypted.baseFile.exists()&&!File(encrypted.baseFile.path+".bak").exists())return@withContext emptyList()
         val data=encrypted.openRead().use{input->
             val limit=OfflineDraftPolicy.MAX_BYTES+29
-            val bytes=input.readNBytes(limit+1)
-            require(bytes.size<=limit){"Arkib draf tersulit melebihi had."}
-            bytes
+            val buffer=ByteArray(8192)
+            val output=java.io.ByteArrayOutputStream()
+            while(true){
+                val count=input.read(buffer,0,minOf(buffer.size,limit+1-output.size()))
+                if(count<0)break
+                require(output.size()+count<=limit){"Arkib draf tersulit melebihi had."}
+                output.write(buffer,0,count)
+            }
+            output.toByteArray()
         }
         require(data.size>29 && data[0].toInt()==1) { "Draf tersulit tidak boleh dibaca." }
         val cipher=Cipher.getInstance("AES/GCM/NoPadding")
