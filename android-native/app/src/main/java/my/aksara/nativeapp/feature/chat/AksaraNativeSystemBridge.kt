@@ -222,6 +222,11 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
                 if(f.freshness==TodayFreshness.STALE)return unavailable(r,"jadual lapuk; masa solat tidak dapat disahkan")
                 val now=ZonedDateTime.now(zone)
                 val times=v.times.mapNotNull{(name,time)->runCatching{name to LocalTime.parse(time.take(5))}.getOrNull()}
+                if(r.argument=="next"&&times.none{!it.first.equals("syuruk",true)&&it.second.isAfter(now.toLocalTime())}){
+                    val tomorrow=v.nextDaySubuh?.let{runCatching{LocalTime.parse(it.take(5))}.getOrNull()} ?: return unavailable(r,"jadual Subuh esok belum disahkan")
+                    val nextDate=now.toLocalDate().plusDays(1).atTime(tomorrow).atZone(zone)
+                    return answer(r,"**Waktu solat seterusnya · "+v.zone+"**\n\nSubuh esok: "+tomorrow+"\nDalam kira-kira "+Duration.between(now,nextDate).toMinutes()+" minit.\n\n"+freshness(f)+"\nSumber: [JAKIM e-Solat](https://www.e-solat.gov.my/)")
+                }
                 val selected=if(r.argument=="next") times.filter{!it.first.equals("syuruk",true)&&it.second.isAfter(now.toLocalTime())}.sortedBy{it.second}.take(1) else if(r.argument.isBlank())times else times.filter{it.first.equals(r.argument,true)}
                 if(selected.isEmpty())return unavailable(r,if(r.argument=="next") "tiada waktu solat berbaki dalam jadual hari ini; jadual esok belum disahkan" else "waktu solat diminta tiada dalam sumber")
                 val next=selected.filter{it.second.isAfter(now.toLocalTime())}.minByOrNull{it.second}
