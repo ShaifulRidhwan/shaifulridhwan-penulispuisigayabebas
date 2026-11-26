@@ -301,3 +301,13 @@ test("Master reliability: first provider leaves a bounded recovery window",()=>{
  assert.equal(G.providerWindow(24000,2),16000);
  assert.equal(G.providerWindow(24000,0),18000);
 });
+
+test("Gemini primary recovers after repeated transient failures despite Groq affinity",()=>{
+ const runtime=require("../netlify/functions/aksara-native-runtime-v5").createRuntime();
+ for(let i=0;i<4;i++){runtime.observe("gemini",false,12000,504,1000+i*20000);runtime.observe("groq",true,300,200,1001+i*20000);}
+ assert.deepEqual(runtime.order(["gemini","groq","workers_ai"],"low",61001,"groq","technical"),["groq","workers_ai"]);
+ assert.equal(runtime.order(["gemini","groq","workers_ai"],"low",76001,"groq","technical")[0],"gemini");
+ runtime.observe("gemini",false,100,429,80000,300);
+ assert.equal(runtime.order(["gemini","groq"],"low",100000,"groq")[0],"groq");
+ assert.equal(runtime.order(["gemini","groq"],"low",380001,"groq")[0],"gemini");
+});
