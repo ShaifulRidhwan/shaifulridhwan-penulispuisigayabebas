@@ -20,7 +20,7 @@ const PURPOSES=new Set(["health","summary","reflection","chat","semantic","bench
 const TASKS=new Set(["health","summary","reflection","research","creative","technical","critical","general","semantic","benchmark"]);
 const EFFORT=new Set(["low","medium","high"]);
 const MIME=new Set(["application/pdf","image/jpeg","image/png","image/webp","image/gif","audio/mpeg","audio/wav","audio/mp4","audio/ogg","audio/webm","video/mp4","video/webm"]);
-const PRIVATE=/\b(password|kata laluan|secret|api key|token|medical|kesihatan|diagnosis|alamat|nombor telefon|peribadi|bank|credential|private key|kad pengenalan|nric|passport|pasport|otp|pin number|access key|authorization|bearer)\b|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b\d{6,}\b|\b\d{6}-\d{2}-\d{4}\b/i;
+const PRIVATE=/\b(password|kata laluan|secret|api key|token|medical|kesihatan|diagnosis|alamat|nombor telefon|peribadi|bank|credential|private key|kad pengenalan|nric|passport|pasport|otp|pin number|access key|authorization|bearer|telefon|akaun|ubat|gaji|salary|social security|recovery code|seed phrase|frasa pemulihan|kata sandi|kata kunci rahsia)\b|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b\d{6,}\b|\b\d{6}-\d{2}-\d{4}\b/i;
 const recent=new Map(),rate=new Map();
 const Runtime=require("./aksara-native-runtime-v5").createRuntime();
 const ResearchV5=require("./aksara-native-research-v5");
@@ -128,6 +128,7 @@ function providerWindow(remaining,pending){
 async function gemini(r,system,question,tools,{signal,onDelta,deadline,firstBudget=18000,fetchFn=fetch}){
  let model=modelFor(r.effort);const slot=r.files.length?null:Pool.pick();
  const started=Date.now();
+ let retried=false;
  const key=r.files.length?process.env.GEMINI_API_KEY:slot?.apiKey;
  if(!key)throw fail(503,"Gemini tidak tersedia.");
  const control=requestControl(Math.max(1,Math.min(firstBudget,deadline-Date.now())),signal);
@@ -147,25 +148,25 @@ async function gemini(r,system,question,tools,{signal,onDelta,deadline,firstBudg
   const call=()=>fetchFn("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+(onDelta?":streamGenerateContent?alt=sse":":generateContent"),{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify(body),signal:control.signal});
   let response=await call();
   // Retry only a rejected optional thinking parameter, not quota, auth, timeouts or an answer.
-  if(response.status===400&&!control.signal.aborted){
+  if(response.status===400&&!retried&&!control.signal.aborted){
    const detail=await response.json().catch(()=>({}));
    if(/thinking(?:config|level|_config|_level| budget)|thinking level/i.test(String(detail?.error?.message||""))){
-    delete body.generationConfig.thinkingConfig;response=await call();
+    retried=true;delete body.generationConfig.thinkingConfig;response=await call();
    }
   }
   // A rejected model ID may use one approved alternate, within the same deadline. Never retry quota or auth failures.
-  if(response.status===404&&!control.signal.aborted&&deadline-Date.now()>2500){
+  if(response.status===404&&!retried&&!control.signal.aborted&&deadline-Date.now()>2500){
    const alternate=[process.env.GEMINI_MODEL_FAST,process.env.GEMINI_MODEL,process.env.GEMINI_MODEL_COMPLEX,"gemini-3.1-flash-lite"].find(x=>MODELS.has(x)&&x!==model);
    if(alternate){model=alternate;delete body.generationConfig.thinkingConfig;response=await call();}
   }
   // One bounded retry for a pre-stream transient 503; no quota/auth retry, no key rotation, no privacy downgrade.
-  if(response.status===503&&!control.signal.aborted&&deadline-Date.now()>3500&&!response.headers?.get("retry-after")){
+  if(response.status===503&&!retried&&!control.signal.aborted&&deadline-Date.now()>3500&&!response.headers?.get("retry-after")){
    const alternate=[process.env.GEMINI_MODEL_FAST,process.env.GEMINI_MODEL,process.env.GEMINI_MODEL_COMPLEX].find(x=>MODELS.has(x)&&x!==model);
    if(alternate){model=alternate;delete body.generationConfig.thinkingConfig;}
    if(response.body?.cancel)await response.body.cancel().catch(()=>{});
-   response=await call();
+   retried=true;response=await call();
   }
-  if(!response.ok){const error=fail(response.status,"Gemini HTTP "+response.status);const retry=Number(response.headers?.get("retry-after"));if(Number.isFinite(retry)&&retry>0)error.retryAfterSeconds=Math.min(3600,retry);throw error;}
+  if(!response.ok){const error=fail(response.status,"Gemini HTTP "+response.status);const raw=response.headers?.get("retry-after");const numeric=Number(raw);const retry=Number.isFinite(numeric)&&numeric>0?numeric:raw?Math.ceil((Date.parse(raw)-Date.now())/1000):0;if(Number.isFinite(retry)&&retry>0)error.retryAfterSeconds=Math.min(3600,retry);throw error;}
   let data,candidate={},reply="";
   const visible=c=>(c?.content?.parts||[]).filter(p=>typeof p.text==="string"&&!p.thought).map(p=>p.text).join("");
   if(onDelta&&response.body&&/text\/event-stream/i.test(response.headers.get("content-type")||"")){
