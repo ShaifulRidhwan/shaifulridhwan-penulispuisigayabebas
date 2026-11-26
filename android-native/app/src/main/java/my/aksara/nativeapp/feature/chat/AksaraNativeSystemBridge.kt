@@ -52,19 +52,19 @@ internal object NativeToolRouter {
             val symbols=coins.flatMap{when(it){"bitcoin","btc","btcusd"->listOf("BTC");"ethereum","eth","ethusd"->listOf("ETH");"solana","sol","solusd"->listOf("SOL");else->listOf("BTC","ETH","SOL")}}.distinct()
             return Request(Tool.CRYPTO,symbols.joinToString(","),refresh)
         }
-        if(Regex("^(?:(?:semak|semakkan|cek|check|berapa|apa|tolong) )*(?:cuaca|ramalan cuaca|weather)(?: (?:hari ini|hari ni|sekarang|terkini|petang nanti|malam nanti|esok|petang ini|petang ni|malam ini|malam ni|7 hari|minggu ini|di sini|kat sini|aku))*$").matches(q)) {
+        if(Regex("^(?:(?:semak|semakkan|cek|check|refresh|berapa|apa|tolong) )*(?:cuaca|ramalan cuaca|weather)(?: (?:hari ini|hari ni|sekarang|terkini|petang nanti|malam nanti|esok|petang ini|petang ni|malam ini|malam ni|7 hari|minggu ini|di sini|kat sini|aku))*$").matches(q)) {
             val period=when{q.contains("esok")->"esok";q.contains("petang")->"petang";q.contains("malam")->"malam";q.contains("7 hari")||q.contains("minggu")->"minggu";q.contains("ramalan")->"hari";else->""}
             return Request(if(period.isBlank())Tool.WEATHER else Tool.FORECAST,period,refresh)
         }
-        if(Regex("^(?:(?:semak|semakkan|cek|check|berapa|apa|pukul|jam|minit|lagi|tolong) )*(?:waktu solat|waktu sembahyang|solat|subuh|syuruk|zohor|asar|maghrib|isyak)(?: (?:hari ini|hari ni|sekarang|terkini|seterusnya|lagi|berapa|pukul|jam|minit|aku|kat sini|di sini|subuh|syuruk|zohor|asar|maghrib|isyak))*$").matches(q)){
+        if(Regex("^(?:(?:semak|semakkan|cek|check|refresh|berapa|apa|pukul|jam|minit|lagi|tolong) )*(?:waktu solat|waktu sembahyang|solat|subuh|syuruk|zohor|asar|maghrib|isyak)(?: (?:hari ini|hari ni|sekarang|terkini|seterusnya|lagi|berapa|pukul|jam|minit|aku|kat sini|di sini|subuh|syuruk|zohor|asar|maghrib|isyak))*$").matches(q)){
             val name=Regex("\\b(subuh|syuruk|zohor|asar|maghrib|isyak)\\b").find(q)?.value.orEmpty()
             return Request(Tool.PRAYER,if(name.isBlank()&&q.contains("seterusnya")) "next" else name,refresh)
         }
-        if(Regex("^(?:(?:semak|semakkan|cek|check|apa|tolong) )*(?:commit|git commit|github|status commit)(?: (?:terbaru|terkini|latest|kita|apa|sekarang|android|aksara|hari ini|hari ni))*$").matches(q))return Request(Tool.COMMIT,refresh=refresh)
-        if(Regex("^(?:(?:semak|semakkan|cek|check|berapa|apa|tolong) )*(?:ram|memori peranti|bateri|battery|storage|storan|suhu|thermal|rangkaian|system monitor|status sistem|status peranti)(?: (?:aku|telefon|peranti|tinggal|berapa|sekarang|terkini|ni|ini|aksara|lagi))*$").matches(q))return Request(Tool.MONITOR,refresh=refresh)
-        val pkg=Regex("^(?:(?:semak|semakkan|cek|check|apa|tolong|adakah) )*(gcc|g\\+\\+|clang|python3?|ffmpeg|tmux|git|node(?:js)?|rustc|go)(?: (?:dah|sudah|ada|dipasang|terpasang|ke|tak|belum|dalam|aksara|linux|kali|alpine|versi))*$").matchEntire(q)
+        if(Regex("^(?:(?:semak|semakkan|cek|check|refresh|apa|tolong) )*(?:commit|git commit|github|status commit)(?: (?:terbaru|terkini|latest|kita|apa|sekarang|android|aksara|hari ini|hari ni))*$").matches(q))return Request(Tool.COMMIT,refresh=refresh)
+        if(Regex("^(?:(?:semak|semakkan|cek|check|refresh|berapa|apa|tolong) )*(?:ram|memori peranti|bateri|battery|storage|storan|suhu|thermal|rangkaian|system monitor|status sistem|status peranti)(?: (?:aku|telefon|peranti|tinggal|berapa|sekarang|terkini|ni|ini|aksara|lagi))*$").matches(q))return Request(Tool.MONITOR,refresh=refresh)
+        val pkg=Regex("^(?:(?:semak|semakkan|cek|check|refresh|apa|tolong|adakah) )*(gcc|g\\+\\+|clang|python3?|ffmpeg|tmux|git|node(?:js)?|rustc|go)(?: (?:dah|sudah|ada|dipasang|terpasang|ke|tak|belum|dalam|aksara|linux|kali|alpine|versi))*$").matchEntire(q)
         if(pkg!=null && q.contains(' '))return Request(Tool.LINUX,pkg.groupValues[1],refresh)
-        if(Regex("^(?:(?:semak|semakkan|cek|check|apa|tolong|senarai|senaraikan|tunjuk|tunjukkan) )*(?:status linux|aksara linux status|linux status|pakej linux|pakej alpine|pakej kali|tool linux|tools linux|compiler linux|linux inventory)(?: (?:aku|terkini|semua|sekarang|dah pasang|yang dipasang))*$").matches(q))return Request(Tool.LINUX,refresh=refresh)
+        if(Regex("^(?:(?:semak|semakkan|cek|check|refresh|apa|tolong|senarai|senaraikan|tunjuk|tunjukkan) )*(?:status linux|aksara linux status|linux status|pakej linux|pakej alpine|pakej kali|tool linux|tools linux|compiler linux|linux inventory)(?: (?:aku|terkini|semua|sekarang|dah pasang|yang dipasang))*$").matches(q))return Request(Tool.LINUX,refresh=refresh)
         if(Regex("^(?:senarai|senaraikan|tunjuk|tunjukkan|list|lihat|apa) (?:semua )?(?:fail|file|folder)(?: (?:python|csv|aku|linux|workspace|aksara|dalam|di|ada|yang))*$").matches(q) && Regex("\\b(python|csv|aku|linux|workspace|aksara)\\b").containsMatchIn(q))return Request(Tool.EXPLORER,when{q.contains("python")->"py";q.contains("csv")->"csv";else->""},refresh)
         return null
     }
