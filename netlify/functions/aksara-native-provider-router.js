@@ -215,6 +215,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
       e.reason="free_quota_exhausted";e.quotaKind="free_exhausted";
       // No upstream reset promise: back off instead of hammering provider.
     }
+    if(res.status===503||res.status===408)e.retryAfterSeconds=retrySeconds(res,15);
     if(res.status===429){
       e.quotaKind=quotaKind(message);
       e.retryAfterSeconds=retrySeconds(res,e.quotaKind==="daily"?3600:30);
@@ -287,7 +288,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
     const wait=Math.max(standardWait,circuit.retryMs);
    cooldown.set(provider.id,Date.now()+wait);
    if(quotaExhausted)freeQuotaFailures.set(provider.id,Date.now()+wait);
-   if(preferredProvider===provider.id)preferredProvider="";
+   if(!synthetic&&preferredProvider===provider.id)preferredProvider="";
    attempts.push({provider:provider.id,status:status||"unavailable",reason:err.reason||(err.name==="AbortError"?"timeout":status===429?"rate_limit":status>=500?"upstream":"request_failed"),...(err.quota?{quota:err.quota}:{}),...(err.quotaKind?{quotaKind:err.quotaKind}:{}),...(err.fieldIssue?{fieldIssue:err.fieldIssue}:{}),...(err.errorType?{errorType:err.errorType}:{}),...(err.reason==="empty_output"?{finishReason:err.finishReason,outputTokens:err.outputTokens}:{}),elapsedMs:Date.now()-attemptStarted,retryAfterSeconds:Math.ceil(wait/1000)});
   }finally{control.close();}
  }
