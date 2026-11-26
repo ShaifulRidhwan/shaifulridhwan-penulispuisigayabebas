@@ -27,7 +27,7 @@ internal object NativeToolRouter {
     private val coin=Regex("\\b(bitcoin|btc(?:usd)?|ethereum|eth(?:usd)?|solana|sol(?:usd)?|kripto|crypto)\\b")
     private val other=Regex("\\b(puisi|cerita|caption|skrip|kod|tutorial|terjemah|sejarah|ramalan harga|beli|jual|trade|invest|pelaburan|bandingkan|kenapa|mengapa|analisis|strategi)\\b")
     fun explicit(text:String):Request? {
-        val q=norm(text)
+        val q=norm(text).replace(Regex("\\bwakti\\b(?= solat)"),"waktu")
         if(q.length>500 || text.contains('\n'))return null
         if(q in setOf("distro apa","distro linux apa","kita guna distro apa","kita guna linux apa","linux apa kita guna","kita pakai distro apa","apa distro kita","status kali","status kali linux","status aksara kali linux","kali dah dipasang","kali dah pasang","kali dah dipasang ke","kali sudah dipasang","kali dah install"))return Request(Tool.LINUX,"identity",true)
         if(q in setOf("status ekosistem","status native bridge","senarai keupayaan native"))return Request(Tool.REGISTRY)
@@ -57,7 +57,7 @@ internal object NativeToolRouter {
         }
         if(Regex("^(?:(?:semak|semakkan|cek|check|berapa|apa|pukul|jam|minit|lagi|tolong) )*(?:waktu solat|waktu sembahyang|solat|subuh|syuruk|zohor|asar|maghrib|isyak)(?: (?:hari ini|hari ni|sekarang|terkini|seterusnya|lagi|berapa|pukul|jam|minit|aku|kat sini|di sini|subuh|syuruk|zohor|asar|maghrib|isyak))*$").matches(q)){
             val name=Regex("\\b(subuh|syuruk|zohor|asar|maghrib|isyak)\\b").find(q)?.value.orEmpty()
-            return Request(Tool.PRAYER,name,refresh)
+            return Request(Tool.PRAYER,if(name.isBlank()&&q.contains("seterusnya")) "next" else name,refresh)
         }
         if(Regex("^(?:(?:semak|semakkan|cek|check|apa|tolong) )*(?:commit|git commit|github|status commit)(?: (?:terbaru|terkini|latest|kita|apa|sekarang|android|aksara|hari ini|hari ni))*$").matches(q))return Request(Tool.COMMIT,refresh=refresh)
         if(Regex("^(?:(?:semak|semakkan|cek|check|berapa|apa|tolong) )*(?:ram|memori peranti|bateri|battery|storage|storan|suhu|thermal|rangkaian|system monitor|status sistem|status peranti)(?: (?:aku|telefon|peranti|tinggal|berapa|sekarang|terkini|ni|ini|aksara|lagi))*$").matches(q))return Request(Tool.MONITOR,refresh=refresh)
@@ -222,8 +222,8 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
                 if(f.freshness==TodayFreshness.STALE)return unavailable(r,"jadual lapuk; masa solat tidak dapat disahkan")
                 val now=ZonedDateTime.now(zone)
                 val times=v.times.mapNotNull{(name,time)->runCatching{name to LocalTime.parse(time.take(5))}.getOrNull()}
-                val selected=if(r.argument.isBlank())times else times.filter{it.first.equals(r.argument,true)}
-                if(selected.isEmpty())return unavailable(r,"waktu solat diminta tiada dalam sumber")
+                val selected=if(r.argument=="next") times.filter{!it.first.equals("syuruk",true)&&it.second.isAfter(now.toLocalTime())}.sortedBy{it.second}.take(1) else if(r.argument.isBlank())times else times.filter{it.first.equals(r.argument,true)}
+                if(selected.isEmpty())return unavailable(r,if(r.argument=="next") "tiada waktu solat berbaki dalam jadual hari ini; jadual esok belum disahkan" else "waktu solat diminta tiada dalam sumber")
                 val next=selected.filter{it.second.isAfter(now.toLocalTime())}.minByOrNull{it.second}
                 val countdown=next?.let{ "\n\n"+it.first+" dalam kira-kira "+Duration.between(now.toLocalTime(),it.second).toMinutes()+" minit."}.orEmpty()
                 answer(r,"**Waktu solat · "+v.zone+"**\n"+v.hijri+"\n\n"+selected.joinToString("\n"){it.first+": "+it.second}+countdown+"\n\n"+freshness(f)+"\nSumber: [JAKIM e-Solat](https://www.e-solat.gov.my/)")
