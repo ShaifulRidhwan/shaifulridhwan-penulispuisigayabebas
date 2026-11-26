@@ -550,7 +550,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     learningLedger=savedContext.learning,semanticTopics=semanticTopics
                 )
                 if(BuildConfig.NATIVE_CORE_ENABLED){
-                    if(episode?.cloud==true&&recalled.isNotEmpty())payload.put("episodicContext",NativeEpisodicMemory.context(recalled))
+                    if(!publicOnly&&episode?.cloud==true&&recalled.isNotEmpty())payload.put("episodicContext",NativeEpisodicMemory.context(recalled))
                     payload.put("contextFallback",getApplication<Application>().getSharedPreferences("aksara_native_routing",android.content.Context.MODE_PRIVATE).getBoolean("context_fallback",true))
                     completed.lastOrNull{it.role=="assistant"&&!it.incomplete}?.provider?.let{payload.put("preferredProvider",it)}
                     if(!publicOnly&&savedContext.memoryEnabled&&deviceLink.shared&&deviceLink.linked()){
@@ -618,7 +618,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     pending.flush()
 
                     if(event is ChatEvent.Done){finishedEvent=event;if(BuildConfig.NATIVE_CORE_ENABLED)NativeEcosystemBridge.chatCompleted()}
-                    if(event is ChatEvent.Done && event.thoughtLedger.isNotEmpty()) {
+                    if(!publicOnly && event is ChatEvent.Done && event.thoughtLedger.isNotEmpty()) {
                         savedContext = savedContext.copy(thoughtLedger = ContextPolicy.mergeThoughtLedger(savedContext.thoughtLedger,event.thoughtLedger))
                     }
                     mutable.update { value -> value.copy(messages = value.messages.map { m ->
@@ -649,7 +649,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 }
                 val finished=finishedEvent
-                if(finished!=null && episode==null && savedContext.memoryEnabled && contextReadable && effective==null && documentText.isBlank() && news==null && activeRequestId==requestId){
+                if(!publicOnly && finished!=null && episode==null && savedContext.memoryEnabled && contextReadable && effective==null && documentText.isBlank() && news==null && activeRequestId==requestId){
                     // Review is separate from the answer: no replacement of a successful reply.
                     val audit=AksaraReflection.audit(question,finished)
                     var updated=AksaraReflection.record(savedContext,audit)
