@@ -23,6 +23,10 @@ internal object MaturityContracts {
             "Retry hanya alat bacaan" to (NativeRuntimePlanner.retrySafe(NativeToolRouter.Tool.MONITOR)&&!NativeRuntimePlanner.retrySafe(NativeToolRouter.Tool.STUDIO_GENERATE)&&!NativeRuntimePlanner.retrySafe(NativeToolRouter.Tool.RESEARCH)),
             "Alias workspace setempat" to (NativeRuntimePlanner.plan(LiveExecutionIntent.nativeQuestion("semak workspace"))?.requests?.singleOrNull()?.tool==NativeToolRouter.Tool.EXPLORER),
             "Alias Studio hanya sejarah" to (NativeRuntimePlanner.plan(LiveExecutionIntent.nativeQuestion("semak sejarah studio"))?.requests?.singleOrNull()?.tool==NativeToolRouter.Tool.STUDIO),
+            "Gelap adaptif pada penerangan" to (NativeCognitivePlan.adaptiveEffort("jelaskan entropi","general","normal","default","gelap")=="medium"),
+            "Gelap tidak membebankan sapaan" to (NativeCognitivePlan.adaptiveEffort("hai","general","normal","default","gelap")=="low"),
+            "Gabungan pemerhatian setempat" to (NativeRuntimePlanner.plan("status peranti; semak workspace; status studio")?.requests?.size==3),
+            "Tiada campuran private dan cloud automatik" to (NativeRuntimePlanner.plan("status peranti; jana imej: bulan")==null),
             "Hub empat aplikasi" to (AksaraHubDestinations.size==4&&AksaraHubDestinations.last().description=="Stockfish Engine")
         )
     }
