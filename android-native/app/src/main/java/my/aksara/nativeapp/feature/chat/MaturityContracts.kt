@@ -24,6 +24,8 @@ internal object MaturityContracts {
             "Alias workspace setempat" to (NativeRuntimePlanner.plan(LiveExecutionIntent.nativeQuestion("semak workspace"))?.requests?.singleOrNull()?.tool==NativeToolRouter.Tool.EXPLORER),
             "Alias Studio hanya sejarah" to (NativeRuntimePlanner.plan(LiveExecutionIntent.nativeQuestion("semak sejarah studio"))?.requests?.singleOrNull()?.tool==NativeToolRouter.Tool.STUDIO),
             "Gelap adaptif pada penerangan" to (NativeCognitivePlan.adaptiveEffort("jelaskan entropi","general","normal","default","gelap")=="medium"),
+            "Gelap menggunakan strategi analisis" to (NativeCognitivePlan.plan("jelaskan entropi",null,"medium","gelap").reasoning=="analysis"),
+            "Cahaya penerangan biasa" to (NativeCognitivePlan.plan("jelaskan entropi",null,"medium","cahaya").reasoning=="direct"),
             "Gelap tidak membebankan sapaan" to (NativeCognitivePlan.adaptiveEffort("hai","general","normal","default","gelap")=="low"),
             "Gabungan pemerhatian setempat" to (NativeRuntimePlanner.plan("status peranti; semak workspace; status studio")?.requests?.size==3),
             "Tiada campuran private dan cloud automatik" to (NativeRuntimePlanner.plan("status peranti; jana imej: bulan")==null),
