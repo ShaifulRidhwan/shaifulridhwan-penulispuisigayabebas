@@ -85,6 +85,8 @@ object AksaraSpacing { val shellSide = 7.dp; val shellBottom = 7.dp; val headerT
     BasicText(text, modifier, style = AksaraTypography.style(size, line, weight, color).copy(letterSpacing = tracking.sp,fontFamily=family))
 }
 val LocalBackdrop = staticCompositionLocalOf<HazeState> { error("Backdrop source missing") }
+// Optional screen-local outline accent; the default preserves the shared gold palette.
+val LocalGlassOutlineAccent = staticCompositionLocalOf<Color?> { null }
 // Paint between the nearest backdrop root and a descendant filter, e.g. the status bar tint.
 val LocalBackdropPaints=staticCompositionLocalOf<List<HazeState>>{emptyList()}
 /** CSS gradient angles use physical viewport geometry, rather than corner-to-corner offsets. */
@@ -114,7 +116,10 @@ val DialogGradient: Brush get() = SharedDialogGradient
     val saturationEffect=remember(saturation){android.graphics.RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply{setSaturation(saturation)})).asComposeRenderEffect()}
     val effectStyle=remember(blur) { HazeStyle(tints=emptyList(),backgroundColor=Color.Transparent,blurRadius=blur*1.75f,noiseFactor=0f) }
     val backdropEffects=ancestorPaints.fold(Modifier.hazeEffect(haze,effectStyle)){m,paint->m.hazeEffect(paint,effectStyle)}
-    Box(modifier.clip(shape).border(1.dp,border,shape)) {
+    val outlineAccent = LocalGlassOutlineAccent.current
+    val outline = if (outlineAccent != null && border.alpha > 0f)
+        outlineAccent.copy(alpha = border.alpha.coerceAtLeast(.82f)) else border
+    Box(modifier.clip(shape).border(1.dp,outline,shape)) {
         // CSS backdrop-filter establishes a backdrop root. Descendant filters sample
         // this surface's translucent paint, while the parent backdrop stays behind it.
         // Keep the incoming filtered image outside the descendant source recording.

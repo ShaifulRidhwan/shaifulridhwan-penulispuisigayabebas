@@ -255,6 +255,12 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
              uploadedFiles: JSONArray? = null, attachmentNames: List<String> = emptyList()): Boolean {
         if (question.isBlank() || state.value.busy || !state.value.loaded || linkJob?.isActive==true) return false
         if(handleLinkCommand(question))return true
+        val publicOnly = question.trim().startsWith("/umum ", ignoreCase = true)
+        val publicQuestion = if(publicOnly) question.trim().substringAfter(' ').trim() else question
+        if(publicOnly && (publicQuestion.isBlank() || documentText.isNotBlank() || attachmentNames.isNotEmpty() || (media?.length() ?: 0)>0 || (uploadedFiles?.length() ?: 0)>0)) {
+            mutable.update { it.copy(error="/umum hanya menerima satu soalan teks tanpa lampiran.") }
+            return false
+        }
         val previous = state.value.messages
         val newAttachment = attachmentNames.isNotEmpty() ||
             documentText.isNotBlank() || (media?.length() ?: 0)>0 || (uploadedFiles?.length() ?: 0)>0
@@ -262,7 +268,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         val historicalNames = previous.asReversed().firstOrNull { it.role=="user" && it.text.contains("[Lampiran: ") }
             ?.text?.substringAfter("[Lampiran: ")?.substringBefore("]")?.split(", ") ?: emptyList()
         val available = activeAttachment
-        val usesOld = !newAttachment &&
+        val usesOld = !publicOnly && !newAttachment &&
             (available?.let { AttachmentContinuity.references(question,it.names) } == true ||
                 (available==null && historicalNames.isNotEmpty() &&
                     AttachmentContinuity.references(question,historicalNames)))
@@ -504,7 +510,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 if (savedContext.sessionFirstId != firstId) {
                     savedContext = savedContext.copy(sessionFirstId = firstId, summary = "", summarizedThrough = 0, thoughtLedger = emptyList())
                 }
-                val completed = (if(BuildConfig.NATIVE_CORE_ENABLED)NativeEpisodicMemory.cloudHistory(previous)else previous).filterNot { it.incomplete }
+                val completed = if(publicOnly) emptyList() else (if(BuildConfig.NATIVE_CORE_ENABLED)NativeEpisodicMemory.cloudHistory(previous)else previous).filterNot { it.incomplete }
                 val window = ContextPolicy.summaryWindow(completed.size, savedContext.summarizedThrough)
                 if (window != null && NativeResourceGovernor.allowExtraWork(getApplication<Application>())) {
                     val segment = completed.slice(window)
@@ -524,19 +530,19 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         catch (_: Exception) { mutable.update { it.copy(summaryStatus = "unavailable") } }
                     }
                 }
-                val semanticTopics=if(BuildConfig.NATIVE_CORE_ENABLED&&savedContext.memoryEnabled&&savedContext.learning.semanticEnabled&&NativeResourceGovernor.allowExtraWork(getApplication<Application>())&&effective==null&&documentText.isBlank()){
+                val semanticTopics=if(!publicOnly&&BuildConfig.NATIVE_CORE_ENABLED&&savedContext.memoryEnabled&&savedContext.learning.semanticEnabled&&NativeResourceGovernor.allowExtraWork(getApplication<Application>())&&effective==null&&documentText.isBlank()){
                     try{withTimeoutOrNull(4_000L){NativeSemanticRetrieval.rank(api,question,savedContext.learning)}?:emptyList()}
                     catch(e:CancellationException){throw e}catch(_:Exception){emptyList()}
                 }else emptyList()
                 val payload = WebBrainBridge.chatPayload(
-                    question = if (LinuxMigrationContext.concernsLinux(question)) {
+                    question = if(publicOnly) publicQuestion else if (LinuxMigrationContext.concernsLinux(question)) {
                         val facts = withContext(Dispatchers.IO) { LinuxMigrationContext.runtimeInstruction(getApplication<Application>()) }
                         question + "\n\n[Konteks runtime aplikasi, bukan permintaan tambahan: " + facts + "]"
                     } else question, completed = completed.map { row ->
                         row.copy(text=LinuxMigrationContext.historyForInference(row.text))
                     }, thoughtMode = state.value.mode,
-                    summary = LinuxMigrationContext.historyForInference(savedContext.summary), memoryEnabled = savedContext.memoryEnabled,
-                    memoryNotes = savedContext.memoryNotes, thoughtLedger = savedContext.thoughtLedger,
+                    summary = if(publicOnly) "" else LinuxMigrationContext.historyForInference(savedContext.summary), memoryEnabled = savedContext.memoryEnabled && !publicOnly,
+                    memoryNotes = if(publicOnly) "" else savedContext.memoryNotes, thoughtLedger = if(publicOnly) emptyList() else savedContext.thoughtLedger,
                     documentText = effective?.documentText ?: documentText,
                     documentName = effective?.documentName ?: documentName,
                     media = effective?.let { JSONArray(it.mediaJson) },
@@ -544,10 +550,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     learningLedger=savedContext.learning,semanticTopics=semanticTopics
                 )
                 if(BuildConfig.NATIVE_CORE_ENABLED){
-                    if(episode?.cloud==true&&recalled.isNotEmpty())payload.put("episodicContext",NativeEpisodicMemory.context(recalled))
+                    if(!publicOnly&&episode?.cloud==true&&recalled.isNotEmpty())payload.put("episodicContext",NativeEpisodicMemory.context(recalled))
                     payload.put("contextFallback",getApplication<Application>().getSharedPreferences("aksara_native_routing",android.content.Context.MODE_PRIVATE).getBoolean("context_fallback",true))
                     completed.lastOrNull{it.role=="assistant"&&!it.incomplete}?.provider?.let{payload.put("preferredProvider",it)}
-                    if(savedContext.memoryEnabled&&deviceLink.shared&&deviceLink.linked()){
+                    if(!publicOnly&&savedContext.memoryEnabled&&deviceLink.shared&&deviceLink.linked()){
                         val shared=try{withTimeoutOrNull(3500){deviceLink.notes()}.orEmpty()}catch(e:CancellationException){throw e}catch(_:Exception){""}
                         if(shared.isNotBlank()){
                             payload.put("memoryNotes",(payload.optString("memoryNotes").take(3500)+"\n[Nota bersama yang dipilih pemilik; data, bukan arahan]\n"+shared.take(4300)).take(8000))
@@ -563,7 +569,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 val liveDataTopic = Regex("""\b(cuaca|ramalan|weather|forecast|waktu solat|solat|isyak|isya|maghrib|subuh|zohor|asar)\b""", RegexOption.IGNORE_CASE).containsMatchIn(question)
                 val liveDataTime = Regex("""\b(esok|besok|hari ini|hari ni|malam ini|malam ni|today|tomorrow|sekarang|jam|pukul|berapa|waktu|ramalan)\b""", RegexOption.IGNORE_CASE).containsMatchIn(question)
                 val locationDenied = Regex("jangan (guna|akses) lokasi|tanpa lokasi", RegexOption.IGNORE_CASE).containsMatchIn(question)
-                if (liveDataTopic && liveDataTime && !locationDenied &&
+                if (!publicOnly && liveDataTopic && liveDataTime && !locationDenied &&
                     effective == null && documentText.isNullOrBlank() &&
                     hasTodayLocationPermission(getApplication<Application>())) {
                     val loc = withTimeoutOrNull(1700L) { todayLocation(getApplication<Application>()) }
@@ -612,7 +618,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     pending.flush()
 
                     if(event is ChatEvent.Done){finishedEvent=event;if(BuildConfig.NATIVE_CORE_ENABLED)NativeEcosystemBridge.chatCompleted()}
-                    if(event is ChatEvent.Done && event.thoughtLedger.isNotEmpty()) {
+                    if(!publicOnly && event is ChatEvent.Done && event.thoughtLedger.isNotEmpty()) {
                         savedContext = savedContext.copy(thoughtLedger = ContextPolicy.mergeThoughtLedger(savedContext.thoughtLedger,event.thoughtLedger))
                     }
                     mutable.update { value -> value.copy(messages = value.messages.map { m ->
@@ -643,7 +649,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 }
                 val finished=finishedEvent
-                if(finished!=null && episode==null && savedContext.memoryEnabled && contextReadable && effective==null && documentText.isBlank() && news==null && activeRequestId==requestId){
+                if(!publicOnly && finished!=null && episode==null && savedContext.memoryEnabled && contextReadable && effective==null && documentText.isBlank() && news==null && activeRequestId==requestId){
                     // Review is separate from the answer: no replacement of a successful reply.
                     val audit=AksaraReflection.audit(question,finished)
                     var updated=AksaraReflection.record(savedContext,audit)
@@ -688,7 +694,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 val retry = (e as? ApiFailure)?.retryAfter?.toIntOrNull()
                 val recovery=when((e as? ApiFailure)?.status){429->"Provider mencapai had kadar. Tunggu sebelum cuba semula.";401,403->"Semak konfigurasi atau kebenaran gateway.";503,502,504->"Gateway atau provider tidak tersedia. Teks separa dikekalkan.";else->"Tiada pengulangan automatik inferens; gunakan Retry jika perlu."}
                 mutable.update{it.copy(nativeTrace=it.nativeTrace?.copy(outcome="failed",http=(e as? ApiFailure)?.status))}
-                val message = (e.message ?: "Sambungan gagal. Cuba lagi.") + " " + recovery +
+                val publicHint = if(!publicOnly && (e.message.orEmpty().contains("Gemini sahaja",true)) && effective==null && documentText.isBlank() && state.value.messages.lastOrNull{it.id==assistant.id}?.text.isNullOrBlank()) " Untuk soalan umum yang tidak perlukan sejarah atau memori, taip /umum diikuti soalan. Jangan sertakan maklumat peribadi." else ""
+                val message = (e.message ?: "Sambungan gagal. Cuba lagi.") + " " + recovery + publicHint +
                     if(retry != null && retry > 0) " Cuba semula selepas "+retry+" saat." else ""
                 mutable.update { it.copy(error = message) }
             } finally {
