@@ -28,6 +28,15 @@ class LiveExecutionIntentTest {
         assertEquals("compiler linux",LiveExecutionIntent.nativeQuestion("semak semua compiler dalam Linux aku"))
         assertEquals("hasilkan imej bulan?",LiveExecutionIntent.nativeQuestion("hasilkan imej bulan?"))
     }
+    @Test fun prayerTypoStaysNative(){
+        for(query in listOf("wakti solat seterusnya","waktu solat seterusnya")){
+            val request=NativeRuntimePlanner.plan(LiveExecutionIntent.nativeQuestion(query))?.requests?.singleOrNull()
+            assertEquals(NativeToolRouter.Tool.PRAYER,request?.tool)
+            assertEquals("next",request?.argument)
+        }
+        assertNull(NativeToolRouter.explicit("tulis puisi tentang wakti solat"))
+        assertEquals("subuh",NativeToolRouter.explicit("waktu solat subuh")?.argument)
+    }
     @Test fun lifecycleLabel(){
         assertEquals("Mencari ingatan sesi setempat",ChatResponseLifecycle.label("recall"))
         assertEquals("",ChatResponseLifecycle.label("unknown"))
