@@ -135,11 +135,9 @@ internal object AksaraContinuousLearning {
             return AksaraReflection.Command(if(mode=="lupakan fakta:")"Fakta pengguna dan cap masa dibuang." else "Fakta pengguna disimpan sebagai revisi terbaru, bukan bukti disahkan.",s.copy(memoryNotes=next,learning=event(l.copy(factStamps=updated),"user-knowledge-updated")))
         }
         if(name=="peta pengetahuan"){
-            val topics=(l.skills.map{it.topic}+s.memoryNotes.lines().filter{it.startsWith(factMarker)}.map{it.removePrefix(factMarker).substringBefore(" => ")}).distinct().take(40)
-            val edges=topics.flatMapIndexed{i,a->topics.drop(i+1).mapNotNull{b->
-                if(ContextPolicy.conceptTokens(a).intersect(ContextPolicy.conceptTokens(b)).isNotEmpty())"$a ↔ $b" else null
-            }}.take(20)
-            return AksaraReflection.Command("Hubungan konsep berdasarkan istilah dan sinonim setempat, bukan fakta yang disahkan:\n"+edges.joinToString("\n").ifBlank{"Tiada hubungan dikesan."})
+            val nodes=MaturityKnowledgeGraph.nodes(s.memoryNotes,snapshot(s).detail)
+            val edges=MaturityKnowledgeGraph.edges(nodes)
+            return AksaraReflection.Command("Hubungan konsep berdasarkan istilah dan sinonim setempat, bukan fakta yang disahkan:\n".replace("\n","\n")+edges.joinToString("\n"){edge->edge.first.topic+" ("+edge.first.kind+") ↔ "+edge.second.topic+" ("+edge.second.kind+") · "+edge.overlap+" istilah berkaitan"}.ifBlank{"Tiada hubungan dikesan."})
         }
         if(name=="uji pembelajaran"){
             val checks=localChecks()
