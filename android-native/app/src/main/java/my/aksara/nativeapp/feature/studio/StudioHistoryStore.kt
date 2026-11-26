@@ -92,7 +92,14 @@ internal class StudioHistoryStore(context: Context) {
         }
     }
     suspend fun bitmap(record: StudioRecord): Bitmap? = withContext(Dispatchers.IO) {
-        if (!record.id.matches(Regex("[a-f0-9-]{36}"))) null else BitmapFactory.decodeFile(file(record.id).path)
+        if (!record.id.matches(Regex("[a-f0-9-]{36}"))) return@withContext null
+        val path=file(record.id).path
+        val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+        BitmapFactory.decodeFile(path,bounds)
+        if(bounds.outWidth !in 1..8192||bounds.outHeight !in 1..8192)return@withContext null
+        var sample=1
+        while(bounds.outWidth.toLong()/sample*(bounds.outHeight/sample)>4_000_000L)sample*=2
+        BitmapFactory.decodeFile(path,BitmapFactory.Options().apply{inSampleSize=sample;inScaled=false})
     }
     /** Decode persistent originals at thumbnail scale to avoid loading many full images into gallery RAM. */
     suspend fun thumbnail(record: StudioRecord, maxEdge: Int = 320): Bitmap? = withContext(Dispatchers.IO) {
@@ -103,7 +110,7 @@ internal class StudioHistoryStore(context: Context) {
         BitmapFactory.decodeFile(path,bounds)
         if (bounds.outWidth<=0 || bounds.outHeight<=0) return@withContext null
         var sample=1
-        while (bounds.outWidth/sample>edge*2 || bounds.outHeight/sample>maxEdge*2) sample*=2
+        while (bounds.outWidth/sample>edge*2 || bounds.outHeight/sample>edge*2) sample*=2
         val opts=BitmapFactory.Options().apply {
             inSampleSize=sample
             inPreferredConfig=Bitmap.Config.RGB_565

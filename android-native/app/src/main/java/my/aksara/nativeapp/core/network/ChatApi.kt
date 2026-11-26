@@ -80,9 +80,11 @@ private fun retryAfter(response: Response, payload: JSONObject): String? =
     payload.optInt("retryAfterSeconds", 0).takeIf { it > 0 }?.toString()
         ?: response.header("Retry-After")
 
-class ChatApi(val origin: String, private val client: OkHttpClient = OkHttpClient.Builder()
+private val sharedChatClient = OkHttpClient.Builder()
     .connectTimeout(20, TimeUnit.SECONDS).readTimeout(165, TimeUnit.SECONDS).callTimeout(170, TimeUnit.SECONDS)
-    .retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false).build(),
+    .retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false).build()
+
+class ChatApi(val origin: String, private val client: OkHttpClient = sharedChatClient,
     private val nativeCore:Boolean = my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED && origin.trimEnd('/') in setOf(BackendRoutes.PRODUCTION,BackendRoutes.configuredOrigin.trimEnd('/')),
     private val nativeOrigin:String = if(origin.trimEnd('/') in setOf(BackendRoutes.PRODUCTION,BackendRoutes.configuredOrigin.trimEnd('/'))) my.aksara.nativeapp.BuildConfig.NATIVE_API_ORIGIN else origin) {
     private fun targetOrigin(path:String):String = if(nativeCore && BackendRoutes.resolve(path,true) in setOf(BackendRoutes.NATIVE_CHAT,BackendRoutes.NATIVE_STREAM)) nativeOrigin else origin
@@ -108,7 +110,7 @@ class ChatApi(val origin: String, private val client: OkHttpClient = OkHttpClien
             override fun onFailure(call:Call,e:IOException){if(continuation.isActive)continuation.resumeWith(Result.failure(BackendNetworkErrors.translate(e,targetOrigin(path))))}
             override fun onResponse(call:Call,response:Response){
                 val result=runCatching {response.use { res ->
-                    val data=try{JSONObject(res.body?.string().orEmpty())}catch(e:Exception){if(res.isSuccessful)throw IOException("Backend memulangkan JSON tidak sah.",e) else JSONObject()}
+                    val data=try{JSONObject(res.body?.boundedText(2_000_000).orEmpty())}catch(e:Exception){if(res.isSuccessful)throw IOException("Backend memulangkan JSON tidak sah.",e) else JSONObject()}
                     if(!res.isSuccessful)throw ApiFailure(res.code,if(nativeCore && BackendRoutes.resolve(path,true)==BackendRoutes.NATIVE_CHAT && res.code==404) "Native Gateway belum dideploy. Web Brain tidak digunakan." else data.optString("error","HTTP ${res.code}"),retryAfter(res,data))
                     verifyNative(data,path)
                     data
@@ -137,7 +139,7 @@ class ChatApi(val origin: String, private val client: OkHttpClient = OkHttpClien
                     }
                     if (res.isSuccessful && !res.header("Content-Type").orEmpty().contains("application/x-ndjson",ignoreCase=true)) {
                         // A successful JSON response may ALREADY have run the model. Never replay it.
-                        val data=runCatching { JSONObject(res.body?.string().orEmpty()) }
+                        val data=runCatching { JSONObject(res.body?.boundedText(2_000_000).orEmpty()) }
                             .getOrElse { throw IOException("Pelayan tidak memulangkan NDJSON atau JSON yang sah.") }
                         if(data.optString("reply").isBlank())throw IOException("Pelayan memulangkan respons tanpa jawapan.")
                         verifyNative(data,BackendRoutes.STREAM)
@@ -145,7 +147,7 @@ class ChatApi(val origin: String, private val client: OkHttpClient = OkHttpClien
                         close(); return@launchSafely
                     }
                     if (!res.isSuccessful) {
-                        val body = runCatching { JSONObject(res.body?.string().orEmpty()) }.getOrDefault(JSONObject())
+                        val body = runCatching { JSONObject(res.body?.boundedText(2_000_000).orEmpty()) }.getOrDefault(JSONObject())
                         throw ApiFailure(res.code, body.optString("error", "HTTP ${res.code}"), retryAfter(res,body))
                     }
                     val source = res.body?.source() ?: throw IOException("Aliran respons kosong.")

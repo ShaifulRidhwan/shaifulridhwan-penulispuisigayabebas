@@ -399,7 +399,7 @@ internal fun AksaraSystemMonitor(state:ChatState) {
                 it.pssKiB?.let{value->pssHistory=(pssHistory+value/1024.0).takeLast(30)}
                 previous=it
                 current=it
-                notice="Sampel OS · setiap 2 saat semasa panel dibuka"
+                notice="Sampel OS · selang adaptif 2–5 saat semasa panel aktif"
             }.onFailure {
                 previous=null; current=null; cpu=null
                 notice="Sampel OS tidak tersedia."

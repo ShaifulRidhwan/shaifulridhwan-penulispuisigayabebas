@@ -354,6 +354,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
     // Pixel-by-pixel effect restarts caused expensive repeated LazyColumn scrolling.
     val imeDensity=LocalDensity.current
     val chatImeInsets=WindowInsets.ime
+    val hasMessages by rememberUpdatedState(state.messages.isNotEmpty())
     // A single collector owns programmatic scrolling. Dragging suspends following,
     // while composer focus or returning to the bottom explicitly resumes it.
     LaunchedEffect(list) {
@@ -380,7 +381,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
         snapshotFlow { chatImeInsets.getBottom(imeDensity) > 0 }
             .distinctUntilChanged()
             .collect { opening ->
-                if (opening && autoFollow && state.messages.isNotEmpty()) {
+                if (opening && autoFollow && hasMessages) {
                     withFrameNanos { }
                     val last = list.layoutInfo.totalItemsCount - 1
                     if (last >= 0 && list.layoutInfo.visibleItemsInfo.none { it.index == last }) {

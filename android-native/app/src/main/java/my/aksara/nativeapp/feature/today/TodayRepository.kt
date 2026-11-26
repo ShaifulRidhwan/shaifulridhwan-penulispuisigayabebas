@@ -14,6 +14,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import my.aksara.nativeapp.core.network.awaitBoundedText
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -235,14 +236,16 @@ internal suspend fun todayLocation(context:Context):Location? {
 
 internal class TodayRepository(context:Context) {
     private val prefs=context.applicationContext.getSharedPreferences("aksara_today_v1",Context.MODE_PRIVATE)
-    private val client=OkHttpClient.Builder().connectTimeout(8,TimeUnit.SECONDS)
-        .readTimeout(10,TimeUnit.SECONDS).callTimeout(14,TimeUnit.SECONDS).build()
+    private companion object {
+        val client=OkHttpClient.Builder().connectTimeout(8,TimeUnit.SECONDS)
+            .readTimeout(10,TimeUnit.SECONDS).callTimeout(14,TimeUnit.SECONDS).build()
+    }
 
     private suspend fun request(url:String):String=withContext(Dispatchers.IO) {
         client.newCall(Request.Builder().url(url).header("Accept","application/json")
-            .header("User-Agent","AksaraTodayAndroid/1.0").build()).execute().use { response ->
+            .header("User-Agent","AksaraTodayAndroid/1.0").build()).awaitBoundedText(1_000_000).let { response ->
             if(!response.isSuccessful)throw IllegalStateException("HTTP "+response.code)
-            response.body?.string()?.takeIf { it.isNotBlank() }
+            response.text.takeIf { it.isNotBlank() }
                 ?: throw IllegalStateException("Respons kosong")
         }
     }
