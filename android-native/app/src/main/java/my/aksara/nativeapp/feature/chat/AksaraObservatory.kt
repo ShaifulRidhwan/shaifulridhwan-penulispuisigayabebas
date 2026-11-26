@@ -70,7 +70,7 @@ internal object ObservatoryPolicy {
     val local by produceState<String?>(null,route,context){
         value=withContext(Dispatchers.IO){
             when(route){
-                "linux-observe"->if(AksaraLinuxRuntime.installed(context))"Alpine disahkan dipasang" else "Alpine belum disahkan"
+                "linux-observe"->if(AksaraLinuxRuntime.installed(context))"Kali disahkan dipasang" else "Kali belum disahkan"
                 "explorer"->if(File(context.filesDir,"linux-workspace").isDirectory)"Direktori workspace tersedia" else "Workspace belum tersedia"
                 "studio-observe","studio"->runCatching{my.aksara.nativeapp.feature.studio.StudioHistoryStore(context).list().size.toString()+" rekod imej setempat"}.getOrElse{"Sejarah tidak dapat dibaca"}
                 else->null
@@ -97,7 +97,7 @@ internal object ObservatoryPolicy {
                 "explorer"->AksaraText("Workspace → Inventori → Pemerhatian. Minta senarai fail dalam chat; pilih workspace untuk pengurusan fail.",size=10f,line=15f,color=AksaraColors.muted)
                 "monitor"->AksaraText("Pemerhatian sumber melalui Native System Bridge; snapshot peranti di bawah.",size=10f,line=15f,color=AksaraColors.muted)
                 "media"->AksaraText("Pemilihan fail → FFmpeg setempat → Output. Fail dan jenis operasi mesti dipilih secara eksplisit.",size=10f,line=15f,color=AksaraColors.muted)
-                "linux-observe"->AksaraText("Alpine → Inventori pakej → Diagnostik binari. Terminal kekal berasingan; tiada arahan shell automatik.",size=10f,line=15f,color=AksaraColors.muted)
+                "linux-observe"->AksaraText("Kali → Inventori pakej → Diagnostik binari. Terminal kekal berasingan; tiada arahan shell automatik.",size=10f,line=15f,color=AksaraColors.muted)
                 "studio-observe","studio"->AksaraText("Prompt → Gateway → FLUX → Sejarah. Minta imej melalui chat atau buka workspace kreatif.",size=10f,line=15f,color=AksaraColors.muted)
                 "router","network"->{
                     ObservationFact("Provider terakhir",state.lastProvider.ifBlank{"Belum dilaporkan"})
