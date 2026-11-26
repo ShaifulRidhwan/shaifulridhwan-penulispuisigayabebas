@@ -34,8 +34,8 @@ internal fun AksaraModalPages(
             .verticalScroll(scroll,enabled=false),verticalArrangement=verticalArrangement,content=content)
         if(overflow) {
             val step=(viewport-48).coerceAtLeast(1)
-            val page=if(scroll.value==scroll.maxValue) (scroll.maxValue+step-1)/step+1 else scroll.value/step+1
-            val total=(scroll.maxValue+step-1)/step+1
+            val page=if(scroll.value==scroll.maxValue) ((scroll.maxValue.toLong()+step-1)/step+1).toInt() else scroll.value/step+1
+            val total=((scroll.maxValue.toLong()+step-1)/step+1).toInt()
             Row(Modifier.fillMaxWidth().padding(top=5.dp),verticalAlignment=Alignment.CenterVertically,
                 horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 AksaraButton("‹", {scope.launch{scroll.scrollTo((scroll.value-step).coerceAtLeast(0))}},
