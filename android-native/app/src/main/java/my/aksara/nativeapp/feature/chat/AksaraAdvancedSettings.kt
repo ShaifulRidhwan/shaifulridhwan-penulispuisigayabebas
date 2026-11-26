@@ -38,7 +38,7 @@ internal object AksaraTechRegistry {
         Triple(CAPABILITIES, "network", "Chat, Voice, Studio, Tools dan Memory"),
         Triple(DIAGNOSTICS, "activity", "Android, prestasi dan sambungan backend")
     )
-    val moduleIcons=mapOf("intelligence-v8" to "brain","context" to "book","router" to "network","thinking" to "moon","recovery" to "activity","chat" to "chat","voice" to "voice","studio" to "image","research" to "research","memory" to "shield","compose" to "grid","network" to "external","metrics" to "clock","explorer" to "file-text")
+    val moduleIcons=mapOf("intelligence-v8" to "brain","context" to "book","router" to "network","thinking" to "moon","recovery" to "activity","chat" to "chat","voice" to "voice","studio" to "image","research" to "research","memory" to "shield","compose" to "grid","network" to "external","metrics" to "clock","explorer" to "file-text","media" to "video")
     // Each reference is relative to android-native/app/src/main/java/my/aksara/nativeapp.
     val modules = listOf(
         AksaraTechModule("intelligence-v8", SYSTEM, if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED)"Aksara Native Intelligence V5.8" else "Aksara Intelligence V8", "Native cognitive policy · context dan runtime",
@@ -91,6 +91,11 @@ internal object AksaraTechRegistry {
             listOf("Workspace", "Inventori", "Pemeriksaan fail", "Operasi eksplisit"),
             listOf("feature/chat/AksaraNativeCapabilities.kt", "feature/chat/WorkspaceArchives.kt"),
             "Tiada akses fail di luar skop yang dibenarkan; operasi fail memerlukan tindakan pengguna."),
+        AksaraTechModule("media", CAPABILITIES, "Media Engine", "FFmpeg · pemprosesan setempat",
+            "Ekstrak audio WAV atau klip MP4 daripada fail pilihan pengguna.",
+            listOf("Pilih media", "FFmpeg setempat", "Output workspace", "Eksport pilihan"),
+            listOf("feature/chat/AksaraMediaPanel.kt", "core/linux/AksaraMediaEngine.kt"),
+            "Tiada upload. Operasi memerlukan pilihan fail dan tindakan eksplisit; keserasian codec bergantung pada input."),
         AksaraTechModule("memory", CAPABILITIES, "Memory & Privacy", "Consent, encrypted drafts, sessions",
             "Sesi, draf tersulit dan pilihan memori dikawal dalam aplikasi.",
             listOf("User consent", "Local storage", "Restore", "Optional export"),
@@ -157,6 +162,7 @@ internal object AksaraTechRegistry {
                 AksaraModuleObservatory(if(selected.id=="metrics")"monitor" else selected.id,state)
                 when(selected.id){
                     "explorer"->AksaraExplorer()
+                    "media"->AksaraMediaPanel()
                     "research"->{
                         AdvancedHeading("Research & Evidence")
                         AdvancedFact("Alat terakhir",state.lastToolsUsed.joinToString().ifBlank{"Tidak dilaporkan"})
