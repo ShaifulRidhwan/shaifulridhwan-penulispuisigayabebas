@@ -33,7 +33,7 @@ data class ChatState(val messages: List<Message> = emptyList(), val archive: Lis
     val modelRegistry: List<P3Intelligence.ModelInfo> = emptyList(),
     val pendingDrafts: List<PendingDraft> = emptyList(),
     val completedRequests: Int = 0, val failedRequests: Int = 0,
-    val executionTools:Map<String,String> = emptyMap(), val nativeTrace:NativeRequestTrace?=null, val responsePhase: String = "idle", val lastRequestMs:Long?=null, val lastFirstTokenMs:Long?=null, val healthRoundTripMs:Long?=null)
+    val executionTools:Map<String,String> = emptyMap(), val nativeTrace:NativeRequestTrace?=null, val responsePhase: String = "idle", val lastRequestMs:Long?=null, val lastFirstTokenMs:Long?=null, val healthRoundTripMs:Long?=null, val providerRefreshing:Boolean=false)
 
 /** Real request stages only; no simulated provider connection or fake progress %. */
 internal object ChatResponseLifecycle {
@@ -177,11 +177,11 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         val requestId = providerRefreshGate.begin()
         val completedAtStart=state.value.completedRequests
         providerRefreshJob?.cancel()
+        mutable.update { it.copy(providerRefreshing=true) }
         return viewModelScope.launch {
         try {
             val started=android.os.SystemClock.elapsedRealtime()
-            val response = api.post(BackendRoutes.CHAT, JSONObject().put("providerStatus", true).apply{// Refresh reads observed health without spending inference quota.
-                put("probe",false)})
+            val response = api.post(BackendRoutes.CHAT, JSONObject().put("providerStatus", true).put("probe",probe))
             val healthMs=android.os.SystemClock.elapsedRealtime()-started
             val capabilities = P3Intelligence.inventory(response)
             val modelRegistry = P3Intelligence.models(response)
@@ -217,6 +217,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 it.copy(providers = listOf("backend" to reason), providerDetails = mapOf("backend" to reason),
                     capabilities = emptyList(), modelRegistry = emptyList(), providerHealth = null, healthRoundTripMs=null)
             }
+        } finally {
+            if(providerRefreshGate.isCurrent(requestId)) mutable.update { it.copy(providerRefreshing=false) }
         }
         }.also { providerRefreshJob = it }
     }
