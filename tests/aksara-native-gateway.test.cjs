@@ -244,3 +244,22 @@ test("Phase 4: Gemini recovery cannot chain multiple speculative retries",async(
   assert.equal(calls,2);
  }finally{if(old===undefined)delete process.env.GEMINI_API_KEY;else process.env.GEMINI_API_KEY=old;}
 });
+
+test("Phase 7: streaming ingress bounds bytes before JSON materialization",async()=>{
+ const {readNativeBody}=await import("../netlify/functions/aksara-native-stream.mjs");
+ const request=(chunks)=>new Request("https://example.invalid/",{method:"POST",duplex:"half",body:new ReadableStream({start(c){for(const chunk of chunks)c.enqueue(chunk);c.close();}})});
+ const bytes=new TextEncoder().encode("A漢");
+ assert.equal(await readNativeBody(request([bytes.slice(0,2),bytes.slice(2)]),4),"A漢");
+ await assert.rejects(readNativeBody(request([bytes]),3),e=>e.status===413);
+ await assert.rejects(readNativeBody(request([new Uint8Array([0xc3,0x28])]),8));
+});
+test("Phase 7: aborted request releases pending ingress reader",async()=>{
+ const {readNativeBody}=await import("../netlify/functions/aksara-native-stream.mjs");
+ let cancelled=false;
+ const abort=new AbortController();
+ const request=new Request("https://example.invalid/",{method:"POST",duplex:"half",signal:abort.signal,body:new ReadableStream({cancel(){cancelled=true;}})});
+ const reading=readNativeBody(request,100);
+ abort.abort();
+ await assert.rejects(reading,e=>e.status===499);
+ assert.equal(cancelled,true);
+});
