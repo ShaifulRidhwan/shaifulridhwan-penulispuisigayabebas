@@ -168,7 +168,7 @@ async function gemini(r,system,question,tools,{signal,onDelta,deadline,firstBudg
    if(response.body?.cancel)await response.body.cancel().catch(()=>{});
    retried=true;response=await call();
   }
-  if(!response.ok){const error=fail(response.status,"Gemini HTTP "+response.status);const raw=response.headers?.get("retry-after");const numeric=Number(raw);const retry=Number.isFinite(numeric)&&numeric>0?numeric:raw?Math.ceil((Date.parse(raw)-Date.now())/1000):0;if(Number.isFinite(retry)&&retry>0)error.retryAfterSeconds=Math.min(3600,retry);throw error;}
+  if(!response.ok){const error=fail(response.status,"Gemini HTTP "+response.status);const detail=await response.json().catch(()=>({}));const code=String(detail?.error?.status||"");if(/^[A-Z][A-Z_0-9]{1,63}$/.test(code))error.geminiReason=code;const raw=response.headers?.get("retry-after");const numeric=Number(raw);const retry=Number.isFinite(numeric)&&numeric>0?numeric:raw?Math.ceil((Date.parse(raw)-Date.now())/1000):0;if(Number.isFinite(retry)&&retry>0)error.retryAfterSeconds=Math.min(3600,retry);throw error;}
   let data,candidate={},reply="";
   const visible=c=>(c?.content?.parts||[]).filter(p=>typeof p.text==="string"&&!p.thought).map(p=>p.text).join("");
   if(onDelta&&response.body&&/text\/event-stream/i.test(response.headers.get("content-type")||"")){
@@ -255,10 +255,10 @@ function statusSnapshot(ai,freeModels=null,probes=[]){
   const allSlotsBad=id==="gemini"&&pool.length>0&&pool.every(p=>p.status==="offline"||p.status==="degraded");
   const status=!enabled?"off":cooldown?"offline":allSlotsBad?"degraded":old&&now-old.at<90000&&old.at>=observed.at?"online":"ready";
   const probe=probes.find(p=>p.id===id);
-  if(probe&&enabled&&!cooldown&&!(id==="gemini"&&old&&now-old.at<90000&&old.at>=observed.at)&&(!old||old.at<=(probe.checkedAt||0))&&observed.at<=(probe.checkedAt||0))return {...probe,...(id==="gemini"?{pool}:{})};
-  return {id,status,model:old?.model||(id==="gemini"?modelFor("low"):undefined),reason:!enabled?"not_configured":cooldown?(observed.status===429?"rate_limit":"cooldown"):allSlotsBad?"gemini_slots_degraded":status==="online"?"recent_reply":"native_gateway_configured",...(cooldown?{retryAfterSeconds:cooldown,http:observed.status||undefined}:status==="online"?{http:200,latencyMs:observed.ms||undefined}:{}),...(id==="gemini"?{pool}:{})};
+  if(probe&&enabled&&!cooldown&&!(id==="gemini"&&observed.at>0&&now-observed.at<90000)&&!(id==="gemini"&&old&&now-old.at<90000&&old.at>=observed.at)&&(!old||old.at<=(probe.checkedAt||0))&&observed.at<=(probe.checkedAt||0))return {...probe,...(id==="gemini"?{pool}:{})};
+  return {id,status,model:old?.model||(id==="gemini"?modelFor("low"):undefined),reason:!enabled?"not_configured":cooldown?(observed.status===429?"rate_limit":"cooldown"):allSlotsBad?"gemini_slots_degraded":status==="online"?"recent_reply":"native_gateway_configured",...(cooldown?{retryAfterSeconds:cooldown,http:observed.status||undefined}:status==="online"?{http:200,latencyMs:observed.ms||undefined}:{}),...(id==="gemini"?{pool,...(observed.at?{lastInference:{http:observed.status,checkedAt:observed.at,latencyMs:observed.ms}}:{}),...(probe?{connectionProbe:{http:probe.http,reason:probe.reason,checkedAt:probe.checkedAt,latencyMs:probe.latencyMs}}:{})}:{})};
  });
- return {ok:true,providers,checkedAt:Date.now(),capabilities:Cap.manifest(),nativeCore:true,nativeRevision:5,nativePatch:"context-routing-v5.7",skillRegistryRevision:9,coreSkillCount:CoreSkills.rows.length,externalSkillCount:CoreSkills.external.length,identityRevision:IDENTITY_REVISION,providerHealthRevision:3,nativeParityRevision:3,freeModels:freeModels||{status:"unavailable",models:[],total:0},runtime:Runtime.diagnostics()};
+ return {ok:true,providers,checkedAt:Date.now(),capabilities:Cap.manifest(),nativeCore:true,nativeRevision:5,nativePatch:"gemini-primary-recovery-v1",skillRegistryRevision:9,coreSkillCount:CoreSkills.rows.length,externalSkillCount:CoreSkills.external.length,identityRevision:IDENTITY_REVISION,providerHealthRevision:3,nativeParityRevision:3,freeModels:freeModels||{status:"unavailable",models:[],total:0},runtime:Runtime.diagnostics()};
 }
 const healthProbes={at:0,rows:[],pending:null};
 const manualProbeAllowed=env=>env.AKSARA_NATIVE_ALLOW_SYNTHETIC_PROBE!=="false";
@@ -362,6 +362,7 @@ async function handler(event){
   const allowed=Router.configured(ai).map(x=>x.id);
   let answer=null,lastStatus=503;
   const attempted=[];
+  const routeStarted=Date.now();
   const configured=r.providers.filter(id=>id==="gemini"?Pool.configured().length>0:allowed.includes(id));
   const order=Runtime.order(configured,r.effort,Date.now(),r.preferred,r.task);
   for(const [index,provider] of order.entries()){
@@ -372,10 +373,10 @@ async function handler(event){
     else if(allowed.includes(provider)){
      answer=await Router.complete({cloudflareAI:ai,system,history:r.history,question,maxTokens:Math.min(3500,r.outputBudget||2500),only:[provider],nativeTransport:true,deadline,timeoutMs:Math.min(r.effort==="high"?11000:8000,providerWindow(deadline-Date.now(),order.length-index-1)),signal:control.signal,onDelta:emit,reasoningLevel:r.effort,task:r.task==="critical"?"critique":r.task,webIntent:flags.toolExecutionEnabled?{question:r.q,search:r.search,hasLink:!!r.url,privateContext:r.privateContext}:null});
     }
-    if(answer?.reply){if(r.purpose==="chat")Runtime.observe(provider,true,Date.now()-started);break;}
+    if(answer?.reply){attempted.push({provider,status:200,latencyMs:Date.now()-started});if(r.purpose==="chat")Runtime.observe(provider,true,Date.now()-started);break;}
     const failed=answer?.attempts?.find(a=>a.provider===provider);
-    if(failed){lastStatus=Number(failed.status)||503;attempted.push({provider,status:lastStatus});if(r.purpose==="chat"){recent.delete(provider);Runtime.observe(provider,false,Date.now()-started,lastStatus,Date.now(),failed.retryAfterSeconds);}}
-   }catch(e){lastStatus=e.status||502;attempted.push({provider,status:lastStatus});if(!control.signal.aborted&&r.purpose==="chat"){recent.delete(provider);Runtime.observe(provider,false,Date.now()-started,lastStatus,Date.now(),e.retryAfterSeconds);}if(emitted)throw e;}
+    if(failed){lastStatus=Number(failed.status)||503;attempted.push({provider,status:lastStatus,latencyMs:Date.now()-started});if(r.purpose==="chat"){recent.delete(provider);Runtime.observe(provider,false,Date.now()-started,lastStatus,Date.now(),failed.retryAfterSeconds);}}
+   }catch(e){lastStatus=e.status||502;attempted.push({provider,status:lastStatus,latencyMs:Date.now()-started,...(provider==="gemini"&&e.geminiReason?{reason:e.geminiReason}:{})});if(!control.signal.aborted&&r.purpose==="chat"){recent.delete(provider);Runtime.observe(provider,false,Date.now()-started,lastStatus,Date.now(),e.retryAfterSeconds);}if(emitted)throw e;}
    answer=null;
   }
   if(!answer?.reply){
@@ -400,7 +401,7 @@ async function handler(event){
   if(r.verify&&flags.reviewEnabled&&deadline-Date.now()>3500&&!control.signal.aborted){
    cross=await Router.crossReview({question:r.q,reply:answer.reply,originalProvider:answer.provider,task:r.task==="critical"?"critique":r.task,timeoutMs:Math.min(3000,deadline-Date.now()),signal:control.signal});
   }
-  const output={reply:answer.reply,provider:answer.provider,model:answer.model,acceptedCoreSkills:r.coreSkills,sources,toolsUsed:[...new Set(used)],researchStatus:research.status,researchCacheHit:research.cacheHit===true,researchGapRetry:research.gapRetry===true,reviewApplied:cross?.checked===true,...(cross?.checked?{crossReview:{reviewer:cross.reviewer,flagged:!!cross.flag,scope:"internal_consistency_not_fact_verification"}}:{}),...(trace?{urlTrace:trace}:{})};
+  const output={reply:answer.reply,provider:answer.provider,model:answer.model,routing:{order,attempts:attempted,elapsedMs:Date.now()-routeStarted,skipped:configured.filter(id=>!order.includes(id)).map(id=>({provider:id,reason:"cooldown",status:Runtime.get(id).status||0}))},acceptedCoreSkills:r.coreSkills,sources,toolsUsed:[...new Set(used)],researchStatus:research.status,researchCacheHit:research.cacheHit===true,researchGapRetry:research.gapRetry===true,reviewApplied:cross?.checked===true,...(cross?.checked?{crossReview:{reviewer:cross.reviewer,flagged:!!cross.flag,scope:"internal_consistency_not_fact_verification"}}:{}),...(trace?{urlTrace:trace}:{})};
   if(r.url&&research.status!=="page-read"&&trace?.status!=="success")output.reply="Kandungan URL belum disahkan dibaca. Aku tidak akan mereka hasil audit halaman.";
   else if(r.search&&!sources.length)output.reply="Carian belum memberikan sumber yang boleh disahkan. Maklumat semasa belum dapat dipastikan.";
   if(cross?.flag)output.reply+="\n\n**Semakan kedua:** "+cross.flag+" (pandangan model kedua, bukan fakta disahkan).";
