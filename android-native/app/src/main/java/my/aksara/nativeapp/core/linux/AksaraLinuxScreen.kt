@@ -27,6 +27,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.roundToInt
 import androidx.compose.ui.viewinterop.AndroidView
 import android.graphics.Bitmap
 import android.graphics.Typeface
@@ -276,11 +279,21 @@ fun AksaraLinuxScreen(
                         modifier = Modifier.fillMaxSize()
                     )
                     kaliMark?.let { mark ->
-                        Image(bitmap = mark.asImageBitmap(), contentDescription = null,
-                            // Center the visible artwork, not the padded PNG canvas.
-                            modifier = Modifier.align(Alignment.Center).fillMaxWidth(0.58f)
-                                .testTag("linux-dragon-watermark"),
-                            alpha = 0.10f)
+                        val dragon = remember(mark) { mark.asImageBitmap() }
+                        // Draw against the actual PTY viewport, independent of intrinsic image
+                        // constraints, text history, scroll position and keyboard reflow.
+                        Canvas(Modifier.matchParentSize().testTag("linux-dragon-watermark")) {
+                            val scale = minOf(size.width * 0.58f / dragon.width,
+                                size.height * 0.58f / dragon.height)
+                            if (scale > 0f) {
+                                val w = (dragon.width * scale).roundToInt().coerceAtLeast(1)
+                                val h = (dragon.height * scale).roundToInt().coerceAtLeast(1)
+                                drawImage(dragon,
+                                    dstOffset = IntOffset(((size.width - w) / 2f).roundToInt(),
+                                        ((size.height - h) / 2f).roundToInt()),
+                                    dstSize = IntSize(w, h), alpha = 0.10f)
+                            }
+                        }
                     }
                     }
                 }
@@ -416,7 +429,7 @@ fun AksaraLinuxScreen(
     }
 }
 
-/** Remove transparent asset margins once so alignment uses the visible dragon bounds. */
+/** Remove transparent and opaque-black asset margins against the black PTY. */
 private fun trimKaliDragonPadding(bitmap: Bitmap): Bitmap {
     val width = bitmap.width
     val height = bitmap.height
@@ -428,7 +441,10 @@ private fun trimKaliDragonPadding(bitmap: Bitmap): Bitmap {
     for (y in 0 until height) {
         bitmap.getPixels(row, 0, width, 0, y, width, 1)
         for (x in 0 until width) {
-            if ((row[x] ushr 24) >= 8) {
+            val pixel = row[x]
+            val alpha = pixel ushr 24
+            val brightness = maxOf((pixel ushr 16) and 255, (pixel ushr 8) and 255, pixel and 255)
+            if (alpha * brightness / 255 >= 8) {
                 left = minOf(left, x)
                 right = maxOf(right, x)
                 top = minOf(top, y)
