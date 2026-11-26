@@ -44,6 +44,7 @@ internal object NativeRequestPolicy {
         }
         val depth=NativeCognitivePlan.depth(q,out.optJSONArray("history"))
         val skills=if(purpose=="chat")NativeCognitivePlan.skills(q,task,out.optString("documentText").isNotBlank()||(out.optJSONArray("fileUploads")?.length()?:0)>0,(out.optJSONArray("media")?.length()?:0)>0)else emptyList()
+        val coreSkills=if(purpose=="chat") NativeSkillRegistryV9.route(q,out.optString("documentText").isNotBlank()||(out.optJSONArray("fileUploads")?.length()?:0)>0,(out.optJSONArray("media")?.length()?:0)>0).map{it.id} else emptyList()
         val effort=if(purpose=="chat")NativeCognitivePlan.adaptiveEffort(q,task,depth,format,out.optString("thoughtMode")) else "low"
         val strategy=NativeCognitivePlan.plan(q,out.optJSONArray("history"),effort,out.optString("thoughtMode"))
         val history=out.optJSONArray("history")
@@ -59,7 +60,7 @@ internal object NativeRequestPolicy {
             .put("purpose",purpose).put("task",task).put("effort",effort)
             .put("search",task=="research"&&!privateContext&&purpose=="chat"&&!out.optBoolean("nativeSynthesis")&&!NativeCognitivePlan.deniesSearch(q))
             .put("publicQuery",if(purpose=="chat"&&out.optString("episodicContext").isBlank()&&out.optString("documentText").isBlank()&&(out.optJSONArray("media")?.length()?:0)==0&&(out.optJSONArray("fileUploads")?.length()?:0)==0)strategy.publicQuery else JSONObject.NULL)
-            .put("depth",depth).put("skills",JSONArray(skills)).put("domain",domain).put("format",format).put("preferredProvider",out.optString("preferredProvider").takeIf{it in providers}.orEmpty())
+            .put("depth",depth).put("coreSkills",JSONArray(coreSkills)).put("skills",JSONArray(skills)).put("domain",domain).put("format",format).put("preferredProvider",out.optString("preferredProvider").takeIf{it in providers}.orEmpty())
             .put("contextFallback",contextFallback).put("reasoning",strategy.reasoning).put("outputBudget",strategy.budget)
             .put("url",url&&!privateContext&&purpose=="chat"&&!out.optBoolean("nativeSynthesis")&&!NativeCognitivePlan.deniesSearch(q)).put("private",privateContext||purpose in setOf("summary","reflection","semantic","benchmark"))
             .put("hypothesis",purpose=="chat"&&hypothesis.containsMatchIn(q))

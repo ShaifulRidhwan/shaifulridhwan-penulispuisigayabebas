@@ -18,7 +18,7 @@ import my.aksara.nativeapp.core.design.*
     AksaraText("Ekosistem Android yang menyatukan sastera, kecerdasan adaptif dan runtime setempat.",size=11f,line=16f)
     AboutSection("BUILD & IDENTITY",listOf(
         "Versi APK" to BuildConfig.VERSION_NAME,
-        "Intelligence" to if(native)"Native V8 · System Maturity candidate" else "Legacy Web Gateway",
+        "Intelligence" to if(native)"Native V9 · 100 Core Skill Playbooks" else "Legacy Web Gateway",
         "Source commit" to BuildConfig.SOURCE_COMMIT_SHA.ifBlank{"Tidak dilaporkan"},
         "Android" to (android.os.Build.VERSION.RELEASE+" · API "+android.os.Build.VERSION.SDK_INT),
         "ABI peranti" to android.os.Build.SUPPORTED_ABIS.joinToString()

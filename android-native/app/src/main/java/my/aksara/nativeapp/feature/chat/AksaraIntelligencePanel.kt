@@ -11,10 +11,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import my.aksara.nativeapp.core.design.*
+import my.aksara.nativeapp.core.network.NativeSkillRegistryV9
 
 internal object IntelligenceCatalogue{
     data class Entry(val title:String,val subtitle:String,val icon:String)
     val entries=listOf(
+        Entry("Skill Intelligence","100 core playbook · aktiviti sebenar","brain"),
         Entry("Cognitive Engine","Strategi dan profil respons","brain"),
         Entry("Memory Architecture","Ingatan, retrieval dan pemilihan konteks","book"),
         Entry("Continuous Learning","Draf, revisi dan kemahiran","research"),
@@ -33,7 +35,7 @@ internal object IntelligenceCatalogue{
     val m=state.learning
     fun ask(q:String){if(!state.busy&&q.isNotBlank())onAsk(q)}
     if(page.isBlank()){
-        AksaraText("Native Cognitive Architecture · V8 candidate",size=10.5f,color=AksaraColors.gold)
+        AksaraText("Native Cognitive Architecture · V9",size=10.5f,color=AksaraColors.gold)
         IntelligenceCatalogue.entries.forEach{entry->
             AksaraGlassSurface(Modifier.fillMaxWidth(),radius=13.dp,border=AksaraModalStyle.border){
                 Row(Modifier.fillMaxWidth().clickable{page=entry.title}.padding(horizontal=10.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
@@ -52,6 +54,24 @@ internal object IntelligenceCatalogue{
     AksaraText(page,size=16f,weight=700,family=AksaraTypography.heading)
     AksaraText(IntelligenceCatalogue.entries.first{it.title==page}.subtitle,size=11f,color=AksaraColors.gold)
     when(page){
+        "Skill Intelligence"->{
+            val registry=NativeSkillRegistryV9.all
+            val bus by NativeRuntimeBus.state.collectAsState()
+            val selected=state.nativeTrace?.coreSkills.orEmpty()
+            IntelligenceFact("Core skills",registry.size.toString()+" berdaftar")
+            IntelligenceFact("Domain",registry.map{it.domain}.distinct().size.toString())
+            IntelligenceFact("Permintaan terakhir",registry.filter{it.id in selected}.joinToString{it.title}.ifBlank{"Belum ada pemilihan cloud"})
+            IntelligenceFact("Outcome request",state.nativeTrace?.outcome?:"Belum dilaporkan")
+            val metrics=bus.metrics.filterKeys{it.startsWith("skill.v9.")}
+            IntelligenceFact("Core skill pernah dipilih (sesi proses)",metrics.size.toString()+" / "+registry.size)
+            registry.groupBy{it.domain}.forEach{(domain,skills)->
+                val observed=skills.count{metrics.containsKey("skill.v9."+it.id)}
+                IntelligenceFact(domain,observed.toString()+" / "+skills.size+" pernah dipilih · "+skills.joinToString{it.title})
+            }
+            if(state.memoryEnabled)AksaraLearningLaboratory(state)
+            else IntelligenceNote("Memori OFF: pembelajaran dihormati.")
+            IntelligenceNote("Pemilihan bukan bukti kemahiran berjaya. Pengukuran setempat ialah aktiviti proses; draf, kelulusan dan rollback guna ledger sedia ada.")
+        }
         "Cognitive Engine"->{
             val trace=state.nativeTrace
             if(trace==null)IntelligenceNote("Belum ada permintaan Native dalam sesi ini.")
