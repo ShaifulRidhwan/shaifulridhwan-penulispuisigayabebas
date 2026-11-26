@@ -531,8 +531,8 @@ class LiveVoiceClient(
             .setAudioFormat(AudioFormat.Builder().setSampleRate(16000)
                 .setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_IN_MONO).build())
             .setBufferSizeInBytes(maxOf(3200, minInput * 2)).build()
+        recorder = input // teardown owns even an uninitialized native handle
         check(input.state == AudioRecord.STATE_INITIALIZED) { "AudioRecord gagal." }
-        recorder = input
         preferMatchedMicrophone()
         if (AcousticEchoCanceler.isAvailable()) echo = runCatching { AcousticEchoCanceler.create(input.audioSessionId)?.apply { enabled = true } }.getOrNull()
         if (NoiseSuppressor.isAvailable()) noise = runCatching { NoiseSuppressor.create(input.audioSessionId)?.apply { enabled = true } }.getOrNull()
@@ -546,8 +546,8 @@ class LiveVoiceClient(
             .setAudioFormat(AudioFormat.Builder().setSampleRate(24000)
                 .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
             .setBufferSizeInBytes(maxOf(4800, minOutput * 2)).setTransferMode(AudioTrack.MODE_STREAM).build()
+        outputTrack = playback // teardown owns even an uninitialized native handle
         check(playback.state == AudioTrack.STATE_INITIALIZED) { "AudioTrack gagal." }
-        outputTrack = playback
         playback.setVolume(if (state.value.speaker) state.value.volume else 0f)
         playback.play()
         playbackJob = scope.launch {
@@ -593,7 +593,13 @@ class LiveVoiceClient(
             var levelAt = 0L
             while (active(id) && isActive) {
                 val frameBytes = VoiceAudioPolicy.captureBytes(runCatching { manager.communicationDevice?.type }.getOrNull())
-                val n = input.read(frame, 0, frameBytes, AudioRecord.READ_BLOCKING)
+                if(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
+                    if(active(id))recover(id,"Izin mikrofon ditarik balik. Benarkan semula sebelum memulakan Voice.",false)
+                    break
+                }
+                val n = try { input.read(frame, 0, frameBytes, AudioRecord.READ_BLOCKING) }
+                    catch(e:SecurityException){if(active(id))recover(id,"Izin mikrofon tidak tersedia.",false);break}
+                    catch(e:Exception){if(active(id))recover(id,"Mikrofon terputus.",true);break}
                 if (n < 0) { if (active(id)) recover(id, "AudioRecord read: " + n, true); break }
                 if (n > 0 && !routeSampled) {
                     routeSampled = true
@@ -667,9 +673,9 @@ class LiveVoiceClient(
         nativeToolJobs.values.forEach{it.cancel()};nativeToolJobs.clear();nativeToolIds.clear()
         socket?.cancel(); socket = null
         microphoneJob?.cancel(); microphoneJob = null
-        runCatching { recorder?.stop() }; recorder?.release(); recorder = null
-        echo?.release(); echo = null
-        noise?.release(); noise = null
+        runCatching { recorder?.stop() }; runCatching { recorder?.release() }; recorder = null
+        runCatching { echo?.release() }; echo = null
+        runCatching { noise?.release() }; noise = null
         playbackGeneration.incrementAndGet()
         packetQueue.close()
         playbackJob?.cancel(); playbackJob = null
