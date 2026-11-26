@@ -30,7 +30,7 @@ internal object NativeCognitivePlan {
     /** Explicit format remains stronger than complexity; effort never expands tool permission. */
     fun adaptiveEffort(question:String,task:String,depth:String,format:String,mode:String):String {
         if(format in setOf("concise","one_sentence","two_sentences","three_sentences"))return if(task in setOf("research","technical","critical"))"medium" else "low"
-        if(depth=="deep"||deep.containsMatchIn(normalizeIntent(question)))return "high"
+        if(depth=="deep"||deep.containsMatchIn(normalizeIntent(question))||Regex("""\b(andaian|bagaimana jika|what if|jika benar|komprehensif|step by step)\b""",RegexOption.IGNORE_CASE).containsMatchIn(question))return "high"
         if(task in setOf("research","technical","critical")&&(question.length>100||mode=="gelap"))return "high"
         return if(task in setOf("technical","critical","creative","research"))"medium" else "low"
     }
