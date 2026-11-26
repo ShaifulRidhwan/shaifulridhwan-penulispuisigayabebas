@@ -6,6 +6,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import my.aksara.nativeapp.core.linux.AksaraLinuxRuntime
+import java.io.File
 import my.aksara.nativeapp.core.design.*
 import java.text.DateFormat
 import java.util.Date
@@ -13,8 +16,26 @@ import java.util.Date
 /** Compact fixed provider cards; no swipe scrolling and no fake HTTP success. */
 @Composable internal fun ProviderHealthContent(
     state:ChatState,onRefresh:()->Unit,modifier:Modifier=Modifier,
-    expandedId:String,onExpandedChange:(String)->Unit
+    expandedId:String,onExpandedChange:(String)->Unit,onOpenLinux:()->Unit
 ){
+    val context=LocalContext.current
+    val agentNames=listOf("OpenCode","OpenClaw","Hermes Agent")
+    var installedAgents by remember(context){mutableStateOf(emptySet<String>())}
+    LaunchedEffect(context){
+        while(true){
+            installedAgents=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
+                runCatching{
+                    val root=AksaraLinuxRuntime.rootfs(context)
+                    if(!AksaraLinuxRuntime.installed(context))emptySet<String>() else buildSet {
+                        if(File(root,"usr/local/bin/opencode").isFile)add("OpenCode")
+                        if(File(root,"root/.local/state/aksara-agents/installed-openclaw").isFile)add("OpenClaw")
+                        if(File(root,"root/.local/state/aksara-agents/installed-hermes").isFile)add("Hermes Agent")
+                    }
+                }.getOrDefault(emptySet())
+            }
+            kotlinx.coroutines.delay(3000)
+        }
+    }
     val snapshot=state.providerHealth
     val backend=state.providers.firstOrNull{it.first=="backend"}?.second
     val status=ProviderConnectionStatus.label(state.providers)
@@ -36,14 +57,44 @@ import java.util.Date
                         AksaraIcon(ProviderIdentity.of(id)?.icon?:"network",Modifier.size(18.dp),AksaraColors.gold)
                         Column(Modifier.weight(1f)){
                             AksaraText(label(id),size=11.5f,line=15f,weight=650)
-                            AksaraText(listOfNotNull(detail?.http?.let{"HTTP $it"},detail?.latencyMs?.let{"$it ms"}).joinToString(" · ").ifBlank{if(normalized=="ready")"Dikonfigurasi · belum diuji" else "Belum ada kod HTTP"},size=9f,line=12f,color=AksaraColors.muted)
+                            AksaraText(healthSummary(detail,normalized),size=9f,line=12f,color=AksaraColors.muted)
                         }
                         AksaraText(healthLabel(normalized),size=9.5f,color=ProviderStatusPalette.color(normalized),weight=600)
                         AksaraText("›",size=16f,color=AksaraColors.gold)
                     }
                 }
             }
+            AksaraGlassSurface(Modifier.fillMaxWidth().height(47.dp).clickable{onExpandedChange("opencode")},radius=12.dp,blur=4.dp){
+                Row(Modifier.fillMaxSize().padding(horizontal=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                    AksaraIcon("terminal",Modifier.size(18.dp),AksaraColors.gold)
+                    Column(Modifier.weight(1f)){
+                        AksaraText("Agentic AI",size=11.5f,line=15f,weight=650)
+                        AksaraText("OpenCode · OpenClaw · Hermes",size=9f,line=12f,color=AksaraColors.muted)
+                    }
+                    AksaraText("${installedAgents.size}/3 Installed",size=9.5f,color=if(installedAgents.size==3)ProviderStatusPalette.online else ProviderStatusPalette.ready,weight=600)
+                    AksaraText("›",size=16f,color=AksaraColors.gold)
+                }
+            }
             if(snapshot?.probeStatus=="restricted_or_rate_limited") AksaraText("Ujian langsung dihadkan oleh gateway.",size=9f,line=12f,color=AksaraColors.muted)
+        }else if(expandedId=="opencode"){
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                AksaraButton("‹",{onExpandedChange("")},Modifier.width(36.dp),height=32.dp,size=17f)
+                AksaraIcon("terminal",Modifier.size(19.dp))
+                AksaraText("Agentic AI",Modifier.weight(1f),size=13f,weight=650)
+            }
+            AksaraGlassSurface(Modifier.fillMaxWidth(),radius=12.dp){
+                Column(Modifier.fillMaxWidth().padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    agentNames.forEach{name->
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                            AksaraText(name,size=11f,line=15f,weight=650)
+                            AksaraText(if(name in installedAgents)"Installed" else "Setup pending",size=10f,color=if(name in installedAgents)ProviderStatusPalette.online else ProviderStatusPalette.ready)
+                        }
+                    }
+                    AksaraText("Auto-start dalam Kali · 3 sesi tmux. Guna aksara-agents attach untuk melihat agent. Provider perlu setup sendiri.",size=10f,line=14f,color=AksaraColors.muted)
+                    AksaraText("Bukan fallback chat. Tiada tugasan atau penghantaran kod automatik.",size=10f,line=14f,color=AksaraColors.muted)
+                    AksaraButton("Buka Kali Linux",onOpenLinux,Modifier.fillMaxWidth(),height=32.dp,size=10f)
+                }
+            }
         }else{
             val detail=snapshot?.providers?.firstOrNull{it.id==expandedId}
             val normalized=state.providers.firstOrNull{it.first==expandedId}?.second?:"Unverified"
@@ -55,10 +106,19 @@ import java.util.Date
             }
             AksaraGlassSurface(Modifier.fillMaxWidth(),radius=12.dp){
                 Column(Modifier.fillMaxWidth().padding(9.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
-                    AksaraText(listOfNotNull(detail?.http?.let{"HTTP $it"},detail?.latencyMs?.let{"$it ms"}).joinToString(" · ").ifBlank{"HTTP belum disahkan"},size=12f,line=16f,weight=650,color=ProviderStatusPalette.color(normalized))
+                    AksaraText(healthSummary(detail,normalized),size=12f,line=16f,weight=650,color=ProviderStatusPalette.color(normalized))
                     if(!detail?.model.isNullOrBlank()) AksaraText(detail!!.model,size=10f,line=14f)
                     val reason=detail?.reason.orEmpty()
-                    AksaraText(when(reason){"native_gateway_configured"->"Dikonfigurasi · belum diuji";"synthetic_inference_verified"->"Ujian inferens berjaya";"model_metadata_verified"->"Sambungan API disahkan · inferens belum diuji";"metadata_rate_limit"->"Had API metadata Google";"recent_reply"->"Inferens sebenar berjaya";"cooldown"->"Cooldown provider";"not_configured"->"Belum dikonfigurasi";else->reason.ifBlank{backend?:"Belum disahkan"}},size=10f,line=14f,color=AksaraColors.muted)
+                    AksaraText(when(reason){"native_gateway_configured"->"Dikonfigurasi · belum diuji";"synthetic_inference_verified"->"Ujian inferens berjaya";"model_metadata_verified"->"Sambungan API disahkan · inferens belum diuji";"metadata_rate_limit"->"Had API metadata Google";"recent_reply"->"Inferens sebenar berjaya";"cooldown"->"Cooldown provider";"not_configured"->"Belum dikonfigurasi";else->healthReason(reason).ifBlank{backend?:"Belum disahkan"}},size=10f,line=14f,color=AksaraColors.muted)
+                    detail?.connectionProbe?.let{probe->
+                        AksaraText("Probe: "+(probe.http?.let{"HTTP $it"}?:healthReason(probe.reason))+(probe.latencyMs?.let{" · $it ms"}.orEmpty()),size=9f,line=12f,color=AksaraColors.muted)
+                    }
+                    detail?.lastInference?.let{inference->
+                        AksaraText("Inferens terakhir: "+(inference.http?.let{"HTTP $it"}?:"Tiada respons HTTP"),size=9f,line=12f,color=AksaraColors.muted)
+                    }
+                    detail?.retryAfterSeconds?.takeIf{it>0}?.let{
+                        AksaraText("Semak semula dalam $it s",size=9f,line=12f,color=AksaraColors.muted)
+                    }
                     if(expandedId=="gemini"&&detail!=null&&detail.slots.isNotEmpty()){
                         AksaraText("Slot Gemini · "+detail.slots.joinToString("  |  "){it.slot.toString()+": "+(it.http?.let{code->"HTTP $code"}?:healthLabel(it.status))},size=9f,line=13f,color=AksaraColors.muted)
                     }
@@ -67,14 +127,41 @@ import java.util.Date
             }
         }
         Spacer(Modifier.weight(1f))
-        AksaraButton(if(state.providerRefreshing)"Refreshing…" else "Refresh",onRefresh,Modifier.fillMaxWidth(),height=36.dp,radius=12.dp,enabled=!state.providerRefreshing)
+        if(expandedId!="opencode") AksaraButton(if(state.providerRefreshing)"Refreshing…" else "Refresh",onRefresh,Modifier.fillMaxWidth(),height=36.dp,radius=12.dp,enabled=!state.providerRefreshing)
     }
 }
 private fun healthLabel(value:String):String=when(value.lowercase()){
     "online","connected"->"Online"
     "ready"->"Ready"
     "rate limited"->"Rate Limited"
-    "offline","off","unavailable","misconfigured"->"Unavailable"
+    "offline","off","unavailable"->"Unavailable"
+    "misconfigured"->"Misconfigured"
+    "auth error"->"Auth Error"
+    "cooldown"->"Cooldown"
+    "timeout"->"Timeout"
     "degraded"->"Degraded"
     else->"Unverified"
+}
+
+private fun healthReason(reason:String):String=when(reason){
+    "probe_timeout"->"Had masa probe dicapai"
+    "probe_not_attempted"->"Probe belum dijalankan"
+    "probe_inconclusive"->"Inferens probe belum disahkan"
+    "probe_transport_or_no_output","probe_timeout_or_transport"->"Sambungan atau output tidak disahkan"
+    "metadata_inconclusive"->"Metadata belum disahkan"
+    "probe_rate_limit","rate_limit"->"Had permintaan provider"
+    "recent_inference_failure"->"Inferens sebenar terakhir gagal"
+    "probe_rejected","metadata_rejected"->"Permintaan pemeriksaan ditolak"
+    else->reason
+}
+private fun healthSummary(detail:ProviderHealthDetail?,status:String):String {
+    val evidence=listOfNotNull(detail?.http?.let{"HTTP $it"},detail?.latencyMs?.takeIf{detail?.http!=null}?.let{"$it ms"}).joinToString(" · ")
+    if(evidence.isNotBlank())return evidence
+    return when(status.lowercase()){
+        "ready"->"Dikonfigurasi · belum diuji"
+        "timeout"->"Probe tamat masa"
+        "cooldown"->"Cooldown · semakan ditangguh"
+        "unverified"->"Probe belum disahkan"
+        else->"HTTP belum disahkan"
+    }
 }

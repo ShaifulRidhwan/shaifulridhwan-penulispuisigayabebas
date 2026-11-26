@@ -35,5 +35,13 @@ jobs:
         run: npm run test:aksara-platform
       - name: Physical performance evidence status
         run: node scripts/aksara-p0-p3-performance-gate.cjs
+      - name: Agentic Suite shell syntax and first-install wiring
+        run: |
+          bash -n android-native/app/src/main/assets/linux/aksara-agents.sh
+          sh -n android-native/app/src/main/assets/linux/zz-aksara-agents.sh
+          sh -n android-native/app/src/main/assets/linux/first-setup.sh
+          bash -n android-native/scripts/build-aksara-kali-payload.sh
+          grep -Fq '"linux/aksara-agents.sh" to "usr/local/bin/aksara-agents"' android-native/app/src/main/java/my/aksara/nativeapp/core/linux/AksaraLinuxRuntime.kt
+          grep -Fq '"linux/zz-aksara-agents.sh" to "etc/profile.d/zz-aksara-agents.sh"' android-native/app/src/main/java/my/aksara/nativeapp/core/linux/AksaraLinuxRuntime.kt
       - name: Android feature preservation contracts
         run: python3 android-native/ci/performance-contracts.py
