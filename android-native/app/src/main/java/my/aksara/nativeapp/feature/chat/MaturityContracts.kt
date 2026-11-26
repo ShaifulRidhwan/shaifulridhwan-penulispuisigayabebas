@@ -1,0 +1,26 @@
+package my.aksara.nativeapp.feature.chat
+
+import my.aksara.nativeapp.core.network.NativeCognitivePlan
+import my.aksara.nativeapp.core.storage.Message
+
+/** Fixed local fixtures, no network calls, no owner data and no model-quality claims. */
+internal object MaturityContracts {
+    fun evaluate():List<Pair<String,Boolean>> {
+        val notes="[Kemahiran Aksara] Kotlin => uji secara terasing\n[Pengetahuan pengguna] Kotlin coroutine => kajian\n[Pengetahuan pengguna] Kotlin coroutine => versi baharu"
+        val skill=SkillMetric("Kotlin",1,0,0,2,false)
+        val list=Message("list","assistant","1. Mula\n12. System maturity")
+        val history=listOf(Message("q","user","cadangan pembangunan"),list)+
+            (1..12).map{Message("u$it","user","topik biasa $it")}
+        val nodes=MaturityKnowledgeGraph.nodes(notes,listOf(skill.copy(negative=0)))
+        return listOf(
+            "Analisis adaptif" to (NativeCognitivePlan.adaptiveEffort("audit Kotlin","technical","normal","default","cahaya")=="high"),
+            "Format ringkas diutamakan" to (NativeCognitivePlan.adaptiveEffort("audit Kotlin","technical","deep","one_sentence","gelap")=="medium"),
+            "Rujukan pilihan 12" to ContextPolicy.selectHistory(history,"betulkan nombor 12").any{it.id=="list"},
+            "Memori nilai terakhir" to (NativeMemoryIntegrity.consolidate(notes).contains("versi baharu")&&!NativeMemoryIntegrity.consolidate(notes).contains("=> kajian")),
+            "Voice kuarantin" to !NativeMemoryIntegrity.voiceNotes(notes,LearningSnapshot(detail=listOf(skill))).contains("Kemahiran Aksara"),
+            "Graf hubungan berjenis" to MaturityKnowledgeGraph.edges(nodes).any{it.first.kind!=it.second.kind},
+            "Agent setempat tidak dihantar semula" to NativeEpisodicMemory.cloudHistory(listOf(Message("x","user","audit peranti"),Message("y","assistant","private",model="native-agent"))).isEmpty(),
+            "Hub empat aplikasi" to (AksaraHubDestinations.size==4&&AksaraHubDestinations.last().description=="Stockfish Engine")
+        )
+    }
+}
