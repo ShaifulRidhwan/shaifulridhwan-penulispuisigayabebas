@@ -31,8 +31,8 @@ internal object NativeToolRouter {
         if(q.length>500 || text.contains('\n'))return null
         if(q in setOf("status ekosistem","status native bridge","senarai keupayaan native"))return Request(Tool.REGISTRY)
         if(q in setOf("diagnostik multi ai","diagnostik multi a.i","status provider","status multi ai","status multi a.i"))return Request(Tool.PROVIDER_HEALTH)
-        if(q in setOf("senarai semua pakej linux","senarai semua pakej alpine"))return Request(Tool.LINUX,"all:1")
-        Regex("^(?:senarai )?pakej (?:linux|alpine) (?:halaman|page) ([1-9][0-9]?)$").matchEntire(q)?.let{return Request(Tool.LINUX,"all:"+it.groupValues[1])}
+        if(q in setOf("senarai semua pakej linux","senarai semua pakej alpine","senarai semua pakej kali"))return Request(Tool.LINUX,"all:1")
+        Regex("^(?:senarai )?pakej (?:linux|kali|alpine) (?:halaman|page) ([1-9][0-9]?)$").matchEntire(q)?.let{return Request(Tool.LINUX,"all:"+it.groupValues[1])}
         if(q in setOf("status studio","sejarah studio","senarai imej studio","imej terakhir studio"))return Request(Tool.STUDIO)
         if(q.startsWith("jana imej:")&&text.substringAfter(':').trim().isNotBlank())return Request(Tool.STUDIO_GENERATE,text.substringAfter(':').trim())
         if(q.startsWith("uji binari ")){
@@ -60,9 +60,9 @@ internal object NativeToolRouter {
         }
         if(Regex("^(?:(?:semak|semakkan|cek|check|apa|tolong) )*(?:commit|git commit|github|status commit)(?: (?:terbaru|terkini|latest|kita|apa|sekarang|android|aksara|hari ini|hari ni))*$").matches(q))return Request(Tool.COMMIT,refresh=refresh)
         if(Regex("^(?:(?:semak|semakkan|cek|check|berapa|apa|tolong) )*(?:ram|memori peranti|bateri|battery|storage|storan|suhu|thermal|rangkaian|system monitor|status sistem|status peranti)(?: (?:aku|telefon|peranti|tinggal|berapa|sekarang|terkini|ni|ini|aksara|lagi))*$").matches(q))return Request(Tool.MONITOR,refresh=refresh)
-        val pkg=Regex("^(?:(?:semak|semakkan|cek|check|apa|tolong|adakah) )*(gcc|g\\+\\+|clang|python3?|ffmpeg|tmux|git|node(?:js)?|rustc|go)(?: (?:dah|sudah|ada|dipasang|terpasang|ke|tak|belum|dalam|aksara|linux|alpine|versi))*$").matchEntire(q)
+        val pkg=Regex("^(?:(?:semak|semakkan|cek|check|apa|tolong|adakah) )*(gcc|g\\+\\+|clang|python3?|ffmpeg|tmux|git|node(?:js)?|rustc|go)(?: (?:dah|sudah|ada|dipasang|terpasang|ke|tak|belum|dalam|aksara|linux|kali|alpine|versi))*$").matchEntire(q)
         if(pkg!=null && q.contains(' '))return Request(Tool.LINUX,pkg.groupValues[1],refresh)
-        if(Regex("^(?:(?:semak|semakkan|cek|check|apa|tolong|senarai|senaraikan|tunjuk|tunjukkan) )*(?:status linux|aksara linux status|linux status|pakej linux|pakej alpine|tool linux|tools linux|compiler linux|linux inventory)(?: (?:aku|terkini|semua|sekarang|dah pasang|yang dipasang))*$").matches(q))return Request(Tool.LINUX,refresh=refresh)
+        if(Regex("^(?:(?:semak|semakkan|cek|check|apa|tolong|senarai|senaraikan|tunjuk|tunjukkan) )*(?:status linux|aksara linux status|linux status|pakej linux|pakej alpine|pakej kali|tool linux|tools linux|compiler linux|linux inventory)(?: (?:aku|terkini|semua|sekarang|dah pasang|yang dipasang))*$").matches(q))return Request(Tool.LINUX,refresh=refresh)
         if(Regex("^(?:senarai|senaraikan|tunjuk|tunjukkan|list|lihat|apa) (?:semua )?(?:fail|file|folder)(?: (?:python|csv|aku|linux|workspace|aksara|dalam|di|ada|yang))*$").matches(q) && Regex("\\b(python|csv|aku|linux|workspace|aksara)\\b").containsMatchIn(q))return Request(Tool.EXPLORER,when{q.contains("python")->"py";q.contains("csv")->"csv";else->""},refresh)
         return null
     }
@@ -123,7 +123,7 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
             val installed=AksaraLinuxRuntime.installed(context)
             val gcc=File(AksaraLinuxRuntime.rootfs(context),"usr/bin/gcc").exists()
             val cpp=File(AksaraLinuxRuntime.rootfs(context),"usr/bin/g++").exists()
-            val assessment=when{!installed||!gcc||!cpp->"Belum sedia: Alpine/GCC/G++ belum disahkan.";NativeResourceGovernor.heavyWorkBatteryWarning(context)->"Tangguh kompilasi berat: bateri di bawah 20% dan tidak dicas.";!resources->"Tangguh kompilasi berat: sumber peranti di bawah ambang kerja tambahan.";else->"Sedia untuk ujian kompilasi kecil; saiz projek besar masih perlu diukur."}
+            val assessment=when{!installed||!gcc||!cpp->"Belum sedia: Linux/GCC/G++ belum disahkan.";NativeResourceGovernor.heavyWorkBatteryWarning(context)->"Tangguh kompilasi berat: bateri di bawah 20% dan tidak dicas.";!resources->"Tangguh kompilasi berat: sumber peranti di bawah ambang kerja tambahan.";else->"Sedia untuk ujian kompilasi kecil; saiz projek besar masih perlu diukur."}
             "## Penilaian kesiapsiagaan\n"+assessment+"\nIni saringan sumber, bukan benchmark."
         }else "## Semakan rentas modul"
         ChatEvent.Done(summary+"\n\n"+results.joinToString("\n\n---\n\n"){it.reply},"aksara_local",results.flatMap{it.sources}.distinctBy{it.second},
@@ -239,17 +239,13 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
         answer(r,"**Aksara System Monitor**\n\n- **RAM:** "+s.memory+"\n- **Storan:** "+s.storage+"\n- **Heap aplikasi:** "+s.heap+"\n- **Thermal:** "+s.thermal+"\n- **Bateri:** "+s.battery+"\n- **Rangkaian:** "+s.network+"\n\nUkuran Android pada "+stamp(System.currentTimeMillis())+".")
     }
     private suspend fun linux(r:NativeToolRouter.Request)=withContext(Dispatchers.IO){
-        if(!AksaraLinuxRuntime.installed(context))return@withContext unavailable(r,"runtime Alpine belum disahkan tersedia; buka Aksara Linux")
-        val db=File(AksaraLinuxRuntime.rootfs(context),"lib/apk/db/installed")
-        if(!db.isFile||java.nio.file.Files.isSymbolicLink(db.toPath())||!db.canonicalFile.toPath().startsWith(AksaraLinuxRuntime.rootfs(context).canonicalFile.toPath())||db.length()>8_000_000)return@withContext unavailable(r,"pangkalan data pakej Alpine tidak boleh dibaca")
-        val packages=mutableMapOf<String,String>()
-        var name=""
-        db.useLines{lines->lines.forEach{line->when{
-            line.startsWith("P:")->name=line.substring(2)
-            line.startsWith("V:")&&name.isNotBlank()->packages[name]=line.substring(2)
-            line.isBlank()->name=""
-        }}}
-        val alias=mapOf("python" to "python3","node" to "nodejs","rustc" to "rust")
+        if(!AksaraLinuxRuntime.installed(context))return@withContext unavailable(r,"runtime Linux belum disahkan tersedia; buka Aksara Linux")
+        val root=AksaraLinuxRuntime.rootfs(context)
+        val identity=my.aksara.nativeapp.core.linux.LinuxRuntimeIdentity.detect(root)
+            ?:return@withContext unavailable(r,"identiti distro Linux belum disahkan")
+        val packages=my.aksara.nativeapp.core.linux.LinuxRuntimeIdentity.packages(root,identity)
+            ?:return@withContext unavailable(r,"pangkalan data pakej Linux tidak boleh dibaca")
+        val alias=mapOf("python" to "python3","node" to "nodejs","rustc" to if(identity.packageManager=="APT/DPKG") "rustc" else "rust","go" to if(identity.packageManager=="APT/DPKG") "golang-go" else "go")
         val all=r.argument.startsWith("all")
         val pageSize=40
         val pages=maxOf(1,(packages.size+pageSize-1)/pageSize)
@@ -260,7 +256,7 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
             return if(packages[key]==null)"tiada rekod pakej sepadan" else (if(key!=n)"$key · " else "")+packages[key]
         }
         val pageInfo=if(all)"\n\nHalaman "+page+"/"+pages+" · "+names.size+" daripada "+packages.size+" pakej. "+(if(page<pages)"Taip: pakej Linux halaman "+(page+1) else "Halaman terakhir.") else ""
-        answer(r,"**Aksara Linux · inventori setempat**\n\n"+names.joinToString("\n"){ "- **"+it+"**: "+pkg(it)}+pageInfo+"\n\nAlpine "+AksaraLinuxRuntime.alpineVersion+" · "+packages.size+" rekod pakej. Sesi PTY: "+my.aksara.nativeapp.core.linux.LinuxMonitorSnapshot.sessions.value.size+". Status daripada pangkalan data APK Alpine; bukan ujian menjalankan binari.")
+        answer(r,"**Aksara Linux · inventori setempat**\n\n"+names.joinToString("\n"){ "- **"+it+"**: "+pkg(it)}+pageInfo+"\n\n"+identity.label+" · "+packages.size+" rekod pakej. Sesi PTY: "+my.aksara.nativeapp.core.linux.LinuxMonitorSnapshot.sessions.value.size+". Status daripada pangkalan data "+identity.packageManager+"; bukan ujian menjalankan binari.")
     }
     private suspend fun files(r:NativeToolRouter.Request)=withContext(Dispatchers.IO){
         val root=File(context.filesDir,"linux-workspace")
@@ -272,7 +268,7 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
     private suspend fun registry(r:NativeToolRouter.Request)=withContext(Dispatchers.IO){
         val installed=AksaraLinuxRuntime.installed(context)
         val state=NativeRuntimeBus.state.value
-        answer(r,"**Native System Bridge V6.6**\n\nAlpine: "+(if(installed)"dipasang" else "belum disahkan")+"\n\nLokasi: "+(if(hasTodayLocationPermission(context))"diizinkan" else "belum diizinkan")+"\n\nWorkspace: "+(if(File(context.filesDir,"linux-workspace").isDirectory)"tersedia" else "belum tersedia")+"\n\n"+NativeToolRouter.Tool.entries.joinToString("\n"){tool->"- **"+tool.id+"**"+": "+(state.latest[tool.id]?.status?:"belum diuji dalam proses ini")})
+        answer(r,"**Native System Bridge V6.6**\n\nLinux: "+(if(installed) my.aksara.nativeapp.core.linux.LinuxRuntimeIdentity.detect(AksaraLinuxRuntime.rootfs(context))?.label ?: "identiti belum disahkan" else "belum disahkan")+"\n\nLokasi: "+(if(hasTodayLocationPermission(context))"diizinkan" else "belum diizinkan")+"\n\nWorkspace: "+(if(File(context.filesDir,"linux-workspace").isDirectory)"tersedia" else "belum tersedia")+"\n\n"+NativeToolRouter.Tool.entries.joinToString("\n"){tool->"- **"+tool.id+"**"+": "+(state.latest[tool.id]?.status?:"belum diuji dalam proses ini")})
     }
     private suspend fun studio(r:NativeToolRouter.Request):ChatEvent.Done{
         val rows=my.aksara.nativeapp.feature.studio.StudioHistoryStore(context).list()
