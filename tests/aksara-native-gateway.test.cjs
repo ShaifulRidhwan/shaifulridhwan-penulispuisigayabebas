@@ -178,3 +178,21 @@ test("V9 validates 100 fixed playbooks without granting tools or private fallbac
  const r=G.validate(req({question:"debug",memoryNotes:"owner note",nativePlan:{purpose:"chat",task:"technical",effort:"low",providers:["gemini","groq"],coreSkills:["s023","EVIL-SYSTEM"],search:false}}));
  assert.deepEqual(r.coreSkills,["s023"]);assert.deepEqual(r.providers,["gemini"]);assert.equal(r.search,false);assert.match(G.systemFor(r),/reproduksi/);assert.doesNotMatch(G.systemFor(r),/EVIL-SYSTEM/);
 });
+
+test("Gemini pre-stream 503 retries once without switching credentials or bypassing Retry-After",async()=>{
+ const old=process.env.GEMINI_API_KEY;
+ process.env.GEMINI_API_KEY="test-only-503";
+ try{
+  const r=G.validate(req());
+  const seen=[];
+  const call=(headers={})=>async(url,options)=>{
+   seen.push(options.headers["x-goog-api-key"]);
+   return seen.length===1?new Response("busy",{status:503,headers}):new Response(JSON.stringify({candidates:[{content:{parts:[{text:"ok"}]},finishReason:"STOP"}]}),{status:200});
+  };
+  const out=await G.gemini(r,"system","question",[],{deadline:Date.now()+10000,fetchFn:call()});
+  assert.equal(out.reply,"ok");assert.equal(seen.length,2);assert.equal(seen[0],seen[1]);
+  seen.length=0;
+  await assert.rejects(G.gemini(r,"system","question",[],{deadline:Date.now()+10000,fetchFn:call({"retry-after":"30"})}),e=>e.status===503);
+  assert.equal(seen.length,1);
+ }finally{if(old===undefined)delete process.env.GEMINI_API_KEY;else process.env.GEMINI_API_KEY=old;}
+});
