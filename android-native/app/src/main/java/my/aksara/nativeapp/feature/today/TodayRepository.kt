@@ -347,7 +347,9 @@ internal class TodayRepository(context:Context) {
             result.toString()
         }
 
-    suspend fun github(force:Boolean=false,branch:String=TodayDevelopmentSource.ANDROID_BRANCH):TodayFeed<TodayCommit> {
+    suspend fun github(force:Boolean=false):TodayFeed<TodayCommit> = github(force,TodayDevelopmentSource.ANDROID_BRANCH)
+
+    suspend fun github(force:Boolean,branch:String):TodayFeed<TodayCommit> {
         require(branch in setOf(TodayDevelopmentSource.ANDROID_BRANCH,TodayDevelopmentSource.GATEWAY_BRANCH))
         val encoded=java.net.URLEncoder.encode(branch,"UTF-8")
         return cached(if(branch==TodayDevelopmentSource.ANDROID_BRANCH)"github-native-v5-current" else "github-native-gateway-current",TodayRefreshCoordinator.GITHUB_TTL_MS,force,TodayParsers::commit) {
