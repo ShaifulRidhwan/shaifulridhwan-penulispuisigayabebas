@@ -28,8 +28,8 @@ import java.util.Date
                     val root=AksaraLinuxRuntime.rootfs(context)
                     if(!AksaraLinuxRuntime.installed(context))emptySet<String>() else buildSet {
                         if(File(root,"usr/local/bin/opencode").isFile)add("OpenCode")
-                        if(File(root,"usr/local/bin/openclaw").isFile||File(root,"usr/bin/openclaw").isFile)add("OpenClaw")
-                        if(File(root,"root/.local/bin/hermes").isFile||File(root,"usr/local/bin/hermes").isFile)add("Hermes Agent")
+                        if(File(root,"root/.local/state/aksara-agents/installed-openclaw").isFile)add("OpenClaw")
+                        if(File(root,"root/.local/state/aksara-agents/installed-hermes").isFile)add("Hermes Agent")
                     }
                 }.getOrDefault(emptySet())
             }
