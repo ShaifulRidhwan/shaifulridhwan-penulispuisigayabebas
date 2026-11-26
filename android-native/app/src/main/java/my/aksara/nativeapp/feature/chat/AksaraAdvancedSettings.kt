@@ -117,8 +117,8 @@ internal object AksaraTechRegistry {
     fun presentationModules(group:String)=modules.filter{it.group==group && it.id !in related.values}.map { module ->
         val extra=modules.firstOrNull{it.id==related[module.id]}
         when(module.id){
-            "context"->module.copy(title="Chat & Context Pipeline",subtitle="Session, NDJSON, lampiran dan konteks",description=module.description+" "+extra!!.description,flow=(module.flow+extra.flow).distinct(),sources=(module.sources+extra.sources).distinct(),caveat=module.caveat+" "+extra.caveat)
-            "router"->module.copy(title="Multi-AI & Provider Health",subtitle="Routing, provenance dan network health",description=module.description+" "+extra!!.description,flow=(module.flow+extra.flow).distinct(),sources=(module.sources+extra.sources).distinct(),caveat=module.caveat+" "+extra.caveat)
+            "context"->module.copy(title="Chat & Context Pipeline",subtitle="Session, NDJSON, lampiran dan konteks",description=module.description+" "+extra!!.description,flow=listOf("Input & lampiran","Session & context","Backend request / NDJSON stream","Message state & Compose rendering"),sources=(module.sources+extra.sources).distinct(),caveat=module.caveat+" "+extra.caveat)
+            "router"->module.copy(title="Multi-AI & Provider Health",subtitle="Routing, provenance dan network health",description=module.description+" "+extra!!.description,flow=listOf("Chat request & API origin","Routing & transport","Provider result / fallback","Health snapshot & provenance"),sources=(module.sources+extra.sources).distinct(),caveat=module.caveat+" "+extra.caveat)
             "metrics"->module.copy(title="System Monitor & Diagnostics",subtitle="CPU, RAM, bateri, proses dan diagnostik")
             "research"->module.copy(title="Deep Research & Evidence",subtitle="Kajian, tools, sumber dan bukti")
             else->module
@@ -154,7 +154,7 @@ internal object AksaraTechRegistry {
                 AksaraText(selected.title, size=16f, weight=700, family=AksaraTypography.heading)
                 AksaraText(selected.subtitle, size=10.5f, color=AksaraColors.gold)
                 AksaraText(selected.description, size=11f, line=17f)
-                AksaraModuleObservatory(selected.id,state)
+                AksaraModuleObservatory(if(selected.id=="metrics")"monitor" else selected.id,state)
                 when(selected.id){
                     "explorer"->AksaraExplorer()
                     "research"->{
