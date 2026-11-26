@@ -256,7 +256,7 @@ const healthProbes={at:0,rows:[],pending:null};
 const manualProbeAllowed=env=>env.AKSARA_NATIVE_ALLOW_SYNTHETIC_PROBE!=="false";
 async function probeProviders(ai){
  const now=Date.now();
- if(healthProbes.rows.length&&now-healthProbes.at<90000)return healthProbes.rows;
+ if(healthProbes.at>0&&now-healthProbes.at<90000)return healthProbes.rows;
  if(healthProbes.pending)return healthProbes.pending;
  healthProbes.pending=(async()=>{
   const ids=["gemini",...Router.configured(ai).map(p=>p.id)].filter(id=>id!=="gemini"||Pool.configured().length>0);
@@ -271,19 +271,19 @@ async function probeProviders(ai){
       await Router.complete({system,history:[],question,maxTokens:512,only:[id],nativeTransport:true,cloudflareAI:ai,deadline:start+10500,timeoutMs:10000,signal:control.signal,reasoningLevel:"low",synthetic:true});
     if(result?.reply&&/\bOK\b/i.test(result.reply)){
      // Synthetic checks never override real chat health or consume chat throttle.
-     return {id,status:"online",model:result.model,reason:"synthetic_inference_verified",http:200,latencyMs:Date.now()-start};
+     return {id,status:"online",model:result.model,reason:"synthetic_inference_verified",http:200,latencyMs:Date.now()-start,checkedAt:Date.now()};
     }
     const failure=result?.attempts?.find(a=>a.provider===id);
     const http=Number(failure?.status)||0;
 
-    return {id,status:http?"offline":"ready",reason:http?"probe_rejected":"probe_inconclusive",...(http?{http}:{}),latencyMs:Date.now()-start};
+    return {id,status:http?"offline":"ready",reason:http?"probe_rejected":"probe_inconclusive",...(http?{http}:{}),latencyMs:Date.now()-start,checkedAt:Date.now()};
    }catch(error){
     const http=Number(error.status)||0;
 
-    return {id,status:http?"offline":"ready",reason:http?"probe_rejected":"probe_timeout_or_transport",...(http?{http}:{}),latencyMs:Date.now()-start};
+    return {id,status:http?"offline":"ready",reason:http?"probe_rejected":"probe_timeout_or_transport",...(http?{http}:{}),latencyMs:Date.now()-start,checkedAt:Date.now()};
    }finally{control.close();}
   }));
-  healthProbes.at=Date.now();healthProbes.rows=rows.filter(Boolean).map(row=>({...row,checkedAt:healthProbes.at}));return healthProbes.rows;
+  healthProbes.at=Date.now();healthProbes.rows=rows.filter(Boolean);return healthProbes.rows;
  })();
  try{return await healthProbes.pending;}finally{healthProbes.pending=null;}
 }
@@ -299,7 +299,7 @@ async function handler(event){
   const catalog=Router.configured(ai).some(x=>x.id==="openrouter")?Router.freeCatalog():Promise.resolve(null);
   const ip=String(event.headers?.["x-nf-client-connection-ip"]||"unknown").split(",")[0];
   let probe=p.probe===true&&flags.aiEnabled&&manualProbeAllowed(process.env);
-  const cached=healthProbes.rows.length&&Date.now()-healthProbes.at<90000;
+  const cached=healthProbes.at>0&&Date.now()-healthProbes.at<90000;
   if(probe&&!cached&&!healthProbes.pending){
    if(throttle(ip))probe=false;
    if(probe&&process.env.AKSARA_V5_GLOBAL_GUARD==="true"){
