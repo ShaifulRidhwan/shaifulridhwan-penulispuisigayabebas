@@ -36,8 +36,8 @@ internal class StudioHistoryStore(context: Context) {
     private val index = File(root, "history.json")
     private fun file(id: String) = File(root, "$id.png")
     private fun parse(): List<StudioRecord> {
-        if (!index.exists()) return emptyList()
-        val array = JSONArray(index.readText())
+        if (!index.exists()&&!File(index.path+".bak").exists()) return emptyList()
+        val array = JSONArray(String(android.util.AtomicFile(index).readFully(),Charsets.UTF_8))
         return (0 until array.length()).map { i ->
             val obj = array.getJSONObject(i)
             StudioRecord(
@@ -59,9 +59,9 @@ internal class StudioHistoryStore(context: Context) {
                 .put("durationMs", item.durationMs).put("seed", item.seed ?: JSONObject.NULL)
                 .put("ratio", item.ratio).put("quality", item.quality).put("style",item.style))
         }
-        val temp = File(root, "history.json.tmp")
-        temp.writeText(array.toString())
-        check(temp.renameTo(index)) { "Tidak dapat menyimpan indeks sejarah." }
+        val atomic=android.util.AtomicFile(index)
+        val stream=atomic.startWrite()
+        try{stream.write(array.toString().toByteArray(Charsets.UTF_8));atomic.finishWrite(stream)}catch(e:Exception){atomic.failWrite(stream);throw e}
     }
     suspend fun list(): List<StudioRecord> = withContext(Dispatchers.IO) {
         mutex.withLock { parse().sortedByDescending { it.createdAt } }
@@ -98,11 +98,12 @@ internal class StudioHistoryStore(context: Context) {
     suspend fun thumbnail(record: StudioRecord, maxEdge: Int = 320): Bitmap? = withContext(Dispatchers.IO) {
         if (!record.id.matches(Regex("[a-f0-9-]{36}"))) return@withContext null
         val path=file(record.id).path
+        val edge=maxEdge.coerceIn(64,1024)
         val bounds=BitmapFactory.Options().apply { inJustDecodeBounds=true }
         BitmapFactory.decodeFile(path,bounds)
         if (bounds.outWidth<=0 || bounds.outHeight<=0) return@withContext null
         var sample=1
-        while (bounds.outWidth/sample>maxEdge*2 || bounds.outHeight/sample>maxEdge*2) sample*=2
+        while (bounds.outWidth/sample>edge*2 || bounds.outHeight/sample>maxEdge*2) sample*=2
         val opts=BitmapFactory.Options().apply {
             inSampleSize=sample
             inPreferredConfig=Bitmap.Config.RGB_565
