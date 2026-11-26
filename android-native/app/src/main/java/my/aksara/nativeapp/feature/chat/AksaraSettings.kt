@@ -106,7 +106,7 @@ internal fun AksaraSettings(
                         tabs.forEach { (name,description,icon) ->
                             SettingsGroup(name,description,icon,false,{notice="";expanded=name}) {}
                         }
-                        SettingsGroup("Advanced Settings","Seni bina, integrasi dan diagnostik runtime","settings",false,{notice="";expanded="";advancedDetail=false;advancedPage=true}) {}
+                        SettingsGroup("Advanced Settings","Seni bina, Explorer, Deep Research dan System Monitor","settings",false,{notice="";expanded="";advancedDetail=false;advancedPage=true}) {}
                         SettingsGroup("Aksara Intelligence","Pemerhatian kognitif dan evolusi kecerdasan","research",false,{notice="";expanded="";intelligenceDetail=false;intelligencePage=true}) {}
                     } else {
                         when(expanded) {
