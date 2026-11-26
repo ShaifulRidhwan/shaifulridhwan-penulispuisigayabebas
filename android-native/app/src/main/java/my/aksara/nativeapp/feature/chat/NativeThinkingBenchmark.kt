@@ -26,7 +26,7 @@ internal class NativeThinkingBenchmark(context:Context){
     fun clear(){prefs.edit().clear().apply()}
     suspend fun run(api:ChatApi,progress:(String,String)->Unit,keepHistory:Boolean):String{
         val fixtures=listOf(
-            Triple("arithmetic-v1","Balas nombor sahaja: 37 darab 24.","888"),
+            Triple("arithmetic-v1","Balas nombor sahaja: kira 37 darab 24.","888"),
             Triple("correction-v1","Dalam senarai ini 1=A, 2=B, 3=C. Pembetulan: nombor 2 menjadi D. Balas huruf pilihan nombor 2 sahaja.","D")
         )
         val results=mutableListOf<Row>()
