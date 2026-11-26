@@ -137,7 +137,7 @@ internal object AksaraContinuousLearning {
         if(name=="peta pengetahuan"){
             val nodes=MaturityKnowledgeGraph.nodes(s.memoryNotes,snapshot(s).detail)
             val edges=MaturityKnowledgeGraph.edges(nodes)
-            return AksaraReflection.Command("Hubungan konsep berdasarkan istilah dan sinonim setempat, bukan fakta yang disahkan:\n".replace("\n","\n")+edges.joinToString("\n"){edge->edge.first.topic+" ("+edge.first.kind+") ↔ "+edge.second.topic+" ("+edge.second.kind+") · "+edge.overlap+" istilah berkaitan"}.ifBlank{"Tiada hubungan dikesan."})
+            return AksaraReflection.Command("Hubungan konsep berdasarkan istilah dan sinonim setempat, bukan fakta yang disahkan:\n"+edges.joinToString("\n"){edge->edge.first.topic+" ("+edge.first.kind+") ↔ "+edge.second.topic+" ("+edge.second.kind+") · "+edge.overlap+" istilah berkaitan"}.ifBlank{"Tiada hubungan dikesan."})
         }
         if(name=="uji pembelajaran"){
             val checks=localChecks()
