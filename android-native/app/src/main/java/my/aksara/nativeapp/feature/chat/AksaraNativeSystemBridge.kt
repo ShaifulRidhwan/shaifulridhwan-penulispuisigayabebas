@@ -29,6 +29,7 @@ internal object NativeToolRouter {
     fun explicit(text:String):Request? {
         val q=norm(text)
         if(q.length>500 || text.contains('\n'))return null
+        if(q in setOf("distro apa","distro linux apa","kita guna distro apa","kita guna linux apa","linux apa kita guna","kita pakai distro apa","apa distro kita","status kali","status kali linux","status aksara kali linux","kali dah dipasang","kali dah pasang","kali dah dipasang ke","kali sudah dipasang","kali dah install"))return Request(Tool.LINUX,"identity",true)
         if(q in setOf("status ekosistem","status native bridge","senarai keupayaan native"))return Request(Tool.REGISTRY)
         if(q in setOf("diagnostik multi ai","diagnostik multi a.i","status provider","status multi ai","status multi a.i"))return Request(Tool.PROVIDER_HEALTH)
         if(q in setOf("senarai semua pakej linux","senarai semua pakej alpine","senarai semua pakej kali"))return Request(Tool.LINUX,"all:1")
@@ -239,7 +240,12 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
         answer(r,"**Aksara System Monitor**\n\n- **RAM:** "+s.memory+"\n- **Storan:** "+s.storage+"\n- **Heap aplikasi:** "+s.heap+"\n- **Thermal:** "+s.thermal+"\n- **Bateri:** "+s.battery+"\n- **Rangkaian:** "+s.network+"\n\nUkuran Android pada "+stamp(System.currentTimeMillis())+".")
     }
     private suspend fun linux(r:NativeToolRouter.Request)=withContext(Dispatchers.IO){
-        if(!AksaraLinuxRuntime.installed(context))return@withContext unavailable(r,"runtime Linux belum disahkan tersedia; buka Aksara Linux")
+        if(!AksaraLinuxRuntime.installed(context))return@withContext unavailable(r,"Kali Linux ARM64 ialah distro sasaran APK ini, tetapi runtime aktif belum disahkan. Buka Aksara Kali Linux dan taip setuju jika installer tersedia.")
+        if(r.argument=="identity"){
+            val identity=my.aksara.nativeapp.core.linux.LinuxRuntimeIdentity.detect(AksaraLinuxRuntime.rootfs(context))
+                ?:return@withContext unavailable(r,"identiti distro belum disahkan")
+            return@withContext answer(r,"**Distro Linux aktif:** "+identity.label+" · ARM64\\n\\nPackage manager: "+identity.packageManager+". PRoot rootless; bukan root Android. Identiti dibaca daripada fail os-release guest.")
+        }
         val root=AksaraLinuxRuntime.rootfs(context)
         val identity=my.aksara.nativeapp.core.linux.LinuxRuntimeIdentity.detect(root)
             ?:return@withContext unavailable(r,"identiti distro Linux belum disahkan")
@@ -256,7 +262,7 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
             return if(packages[key]==null)"tiada rekod pakej sepadan" else (if(key!=n)"$key · " else "")+packages[key]
         }
         val pageInfo=if(all)"\n\nHalaman "+page+"/"+pages+" · "+names.size+" daripada "+packages.size+" pakej. "+(if(page<pages)"Taip: pakej Linux halaman "+(page+1) else "Halaman terakhir.") else ""
-        answer(r,"**Aksara Linux · inventori setempat**\n\n"+names.joinToString("\n"){ "- **"+it+"**: "+pkg(it)}+pageInfo+"\n\n"+identity.label+" · "+packages.size+" rekod pakej. Sesi PTY: "+my.aksara.nativeapp.core.linux.LinuxMonitorSnapshot.sessions.value.size+". Status daripada pangkalan data "+identity.packageManager+"; bukan ujian menjalankan binari.")
+        answer(r,"**Aksara Kali Linux · inventori setempat**\n\n"+names.joinToString("\n"){ "- **"+it+"**: "+pkg(it)}+pageInfo+"\n\n"+identity.label+" · "+packages.size+" rekod pakej. Sesi PTY: "+my.aksara.nativeapp.core.linux.LinuxMonitorSnapshot.sessions.value.size+". Status daripada pangkalan data "+identity.packageManager+"; bukan ujian menjalankan binari.")
     }
     private suspend fun files(r:NativeToolRouter.Request)=withContext(Dispatchers.IO){
         val root=File(context.filesDir,"linux-workspace")

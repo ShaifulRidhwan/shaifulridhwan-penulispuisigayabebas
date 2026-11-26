@@ -28,7 +28,7 @@ internal object AksaraIntelligenceV8 {
         }.filter{it.facts.isNotEmpty()}
     }
     fun matching(question:String,raw:String):List<Entry>{
-        val q=LocalJourneyMatcher.normalize(question)
+        val q=LocalJourneyMatcher.normalize(question).replace("aksara kali linux","aksara linux")
         return entries(raw).filter{entry->
             val name=LocalJourneyMatcher.normalize(entry.title)
             val short=when(entry.id){"monitor"->"system monitor";"research"->"deep research";"media"->"media engine";"explorer"->"aksara explorer";"linux"->"aksara linux";else->name}
@@ -43,7 +43,7 @@ internal object AksaraIntelligenceV8 {
         val compare=Regex("\\b(?:beza|perbezaan|bezakan|bandingkan|difference)\\b",RegexOption.IGNORE_CASE).containsMatchIn(q)
         if(compare&&hits.size<2)return null
         // Only answer straightforward requests mentioning complete known names.
-        var rest=LocalJourneyMatcher.normalize(q)
+        var rest=LocalJourneyMatcher.normalize(q).replace("aksara kali linux","aksara linux")
         hits.forEach{entry->
             rest=rest.replace(LocalJourneyMatcher.normalize(entry.title)," ")
             if(entry.id=="monitor")rest=rest.replace("system monitor"," ")

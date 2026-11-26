@@ -91,7 +91,7 @@ internal object NativeRuntimePlanner {
         }
         if(Regex("\\b(ram|bateri|storage|storan|thermal|memori peranti)\\b").containsMatchIn(q)&&Regex("\\b(aku|telefon|peranti|sekarang|tinggal)\\b").containsMatchIn(q))
             return NativeToolRouter.Request(NativeToolRouter.Tool.MONITOR)
-        if(Regex("\\b(gcc|python3?|clang|ffmpeg|tmux|rustc)\\b").containsMatchIn(q)&&Regex("\\b(linux|alpine|aksara|aku|sekarang)\\b").containsMatchIn(q)){
+        if(Regex("\\b(gcc|python3?|clang|ffmpeg|tmux|rustc)\\b").containsMatchIn(q)&&Regex("\\b(linux|kali|alpine|aksara|aku|sekarang)\\b").containsMatchIn(q)){
             val pkg=Regex("\\b(gcc|python3?|clang|ffmpeg|tmux|rustc)\\b").find(q)!!.value
             return NativeToolRouter.Request(NativeToolRouter.Tool.LINUX,pkg)
         }
@@ -119,7 +119,7 @@ internal object NativeLinuxProbe {
         "ffmpeg" to listOf("/usr/bin/ffmpeg","-version"),"tmux" to listOf("/usr/bin/tmux","-V"))
     fun supported(name:String)=name in commands
     suspend fun run(context:Context,name:String):String=withContext(Dispatchers.IO){
-        require(AksaraLinuxRuntime.installed(context)){"Alpine belum dipasang/disahkan"}
+        require(AksaraLinuxRuntime.installed(context)){"Kali belum dipasang/disahkan"}
         require(NativeResourceGovernor.allowExtraWork(context)){"Sumber peranti tidak mengizinkan diagnostik"}
         val command=requireNotNull(commands[name])
         val root=AksaraLinuxRuntime.rootfs(context)

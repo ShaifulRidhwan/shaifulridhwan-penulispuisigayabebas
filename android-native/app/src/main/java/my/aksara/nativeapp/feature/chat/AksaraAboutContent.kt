@@ -29,7 +29,7 @@ import my.aksara.nativeapp.core.design.*
         "Gateway" to if(native)BuildConfig.NATIVE_API_ORIGIN else BuildConfig.API_ORIGIN,
         "Inferens" to "Gemini · Groq · Cloudflare Workers AI · OpenRouter",
         "Voice" to "Gemini Live · audio dupleks",
-        "Linux" to "Alpine · terminal rootless",
+        "Aksara Kali Linux" to "ARM64 · rootless · on-demand",
         "Studio" to "FLUX · Cloudflare Workers AI",
         "Game" to "Stockfish Engine"
     ))
