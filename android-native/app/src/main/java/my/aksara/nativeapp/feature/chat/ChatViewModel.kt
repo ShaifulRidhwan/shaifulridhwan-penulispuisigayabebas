@@ -70,7 +70,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     val state = mutable.asStateFlow()
     private var requestJob: Job? = null
     private var archiveMutation = false
-    private var eraseEpoch = 0L
+    @Volatile private var eraseEpoch = 0L
     private var activeRequestId: String? = null
     private val providerRefreshGate = LatestRefreshGate()
     private var providerRefreshJob: Job? = null
@@ -189,7 +189,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         return viewModelScope.launch {
         try {
             val started=android.os.SystemClock.elapsedRealtime()
-            val response = api.post(BackendRoutes.CHAT, JSONObject().put("providerStatus", true).put("probe",probe))
+            val response = withTimeout(20_000L){api.post(BackendRoutes.CHAT, JSONObject().put("providerStatus", true).put("probe",probe))}
             val healthMs=android.os.SystemClock.elapsedRealtime()-started
             val capabilities = P3Intelligence.inventory(response)
             val modelRegistry = P3Intelligence.models(response)
@@ -218,8 +218,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 capabilities = capabilities, modelRegistry = modelRegistry,
                 providerHealth = resolvedHealth, healthRoundTripMs=healthMs) }
         } catch (e: Exception) {
-            if (e !is CancellationException && providerRefreshGate.isCurrent(requestId)) mutable.update {
-                val reason = if (e.message?.startsWith("Backend unreachable") == true) "Backend unreachable"
+            if ((e !is CancellationException || e is TimeoutCancellationException) && providerRefreshGate.isCurrent(requestId)) mutable.update {
+                val reason = if(e is TimeoutCancellationException) "Backend error: health timeout" else if (e.message?.startsWith("Backend unreachable") == true) "Backend unreachable"
                     else "Backend error: " + (e.message ?: "unavailable").take(90)
                 // Do not retain old model/capability metadata beside an unreachable backend.
                 it.copy(providers = listOf("backend" to reason), providerDetails = mapOf("backend" to reason),
@@ -765,7 +765,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     fun forkFrom(messageId: String): Boolean {
         val snapshot = state.value
-        if (!snapshot.loaded || snapshot.busy || !storageReadable) return false
+        if (!snapshot.loaded || snapshot.busy || archiveMutation || !storageReadable) return false
         val copy = ChatBranching.prefix(snapshot.messages, messageId, includeSelected = true)
             ?: return false
         if (copy.isEmpty()) return false
