@@ -105,8 +105,10 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
             "\nVerify: "+status+" (bukan pengesahan fakta luar)\n\n"+result.reply)
     }
     suspend fun executePlan(plan:NativeRuntimePlanner.Plan,progress:(String,String)->Unit={_,_->}):ChatEvent.Done=coroutineScope {
-        val results=if(plan.sequential||!NativeResourceGovernor.allowExtraWork(context))plan.requests.map{execute(it,progress)}
-            else plan.requests.map{r->async{execute(r,progress)}}.awaitAll()
+        val limit=if(plan.sequential)1 else NativeResourceGovernor.parallelism(context)
+        val results=plan.requests.chunked(limit).flatMap{batch->
+            if(batch.size==1)listOf(execute(batch.first(),progress)) else batch.map{r->async{execute(r,progress)}}.awaitAll()
+        }
         if(results.size==1)return@coroutineScope results.first()
         val ok=results.count{it.researchStatus=="native_observation"}
         val any=results.any{it.researchStatus!="native_unavailable"}
@@ -125,7 +127,11 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
     suspend fun execute(r:NativeToolRouter.Request,progress:(String,String)->Unit={_,_->}):ChatEvent.Done{
         progress(r.tool.id,"running")
         val started=android.os.SystemClock.elapsedRealtime()
-        val result=executeOne(r,progress)
+        val result=try{executeOne(r,progress)}catch(e:CancellationException){
+            progress(r.tool.id,"cancelled")
+            NativeRuntimeBus.publish(r.tool.id,"cancelled",android.os.SystemClock.elapsedRealtime()-started)
+            throw e
+        }
         progress(r.tool.id,when(result.researchStatus){"native_unavailable"->"unavailable";"research_partial","native_partial","native_stale"->"partial";else->"returned"})
         NativeRuntimeBus.publish(r.tool.id,if(result.researchStatus=="native_unavailable")"unavailable" else if(result.researchStatus in setOf("research_partial","native_partial","native_stale"))"partial" else "ok",android.os.SystemClock.elapsedRealtime()-started,true)
         return result
