@@ -320,3 +320,35 @@ test("Gemini quota diagnostics respect RetryInfo without exposing project or quo
  assert.deepEqual(data,{reason:"RESOURCE_EXHAUSTED",quotaKinds:["daily","minute"],retryAfterSeconds:44});
  assert.doesNotMatch(JSON.stringify(data),/private-project|GenerateRequests/);
 });
+
+test("health probe classifies missing HTTP without fabricating provider rejection",()=>{
+ const timeout=G.healthProbeResult("nvidia",{attempts:[{provider:"nvidia",status:"unavailable",reason:"timeout"}]},1000,16000);
+ assert.equal(timeout.status,"timeout");assert.equal(timeout.reason,"probe_timeout");assert.equal(timeout.http,undefined);
+ const skipped=G.healthProbeResult("openrouter",{attempts:[]},1000,1001);
+ assert.equal(skipped.status,"unverified");assert.equal(skipped.http,undefined);
+ const quota=G.healthProbeResult("openrouter",{attempts:[{provider:"openrouter",status:429,retryAfterSeconds:60}]},1000,1100);
+ assert.equal(quota.http,429);assert.equal(quota.reason,"probe_rate_limit");
+});
+test("metadata success cannot hide real inference quota or displace a real reply",()=>{
+ const probe={id:"gemini",status:"ready",http:200,reason:"model_metadata_verified",checkedAt:1200};
+ const state={id:"gemini",enabled:true,observed:{at:1100,status:429,ms:0},cooldown:60,probe,now:1300,pool:[]};
+ const row=G.resolveProviderHealth(state);
+ assert.equal(row.http,429);assert.equal(row.connectionProbe.http,200);assert.equal(row.lastInference.http,429);
+ const success=G.resolveProviderHealth({...state,observed:{at:1100,status:200,ms:55},cooldown:0,old:{at:1100,model:"test"},probe:{...probe,status:"timeout",http:undefined}});
+ assert.equal(success.status,"online");assert.equal(success.http,200);
+});
+test("synthetic router failure never opens the real inference cooldown",async()=>{
+ const Router=require("../netlify/functions/aksara-native-provider-router");
+ const names=["AKSARA_FREE_FALLBACKS","NVIDIA_FREE_CONFIRMED","NVIDIA_API_KEY"];
+ const saved=names.map(k=>process.env[k]);const original=global.fetch;
+ try{
+  process.env.AKSARA_FREE_FALLBACKS="true";process.env.NVIDIA_FREE_CONFIRMED="true";process.env.NVIDIA_API_KEY="test-only";
+  global.fetch=async()=>{throw Object.assign(new Error("test transport failure"),{name:"AbortError"});};
+  const args={system:"Test",question:"OK",history:[],only:["nvidia"],synthetic:true,deadline:Date.now()+5000};
+  await Router.complete(args);await Router.complete(args);
+  assert.equal(Router.availability().find(x=>x.provider==="nvidia").retryAfterSeconds,0);
+  global.fetch=async()=>Response.json({model:"test-model",choices:[{message:{content:"OK"},finish_reason:"stop"}]});
+  const actual=await Router.complete({...args,synthetic:false,deadline:Date.now()+5000});
+  assert.equal(actual.provider,"nvidia");assert.equal(actual.reply,"OK");
+ }finally{global.fetch=original;names.forEach((k,i)=>{if(saved[i]===undefined)delete process.env[k];else process.env[k]=saved[i]});}
+});

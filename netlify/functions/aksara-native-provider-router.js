@@ -258,8 +258,10 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
    if(!text.trim())throw Object.assign(new Error("Empty response"),{reason:"empty_output",finishReason:data?.choices?.[0]?.finish_reason||"",outputTokens:data?.usage?.completion_tokens});
    validateChatReply(text,data.model||provider.model);
    if(onDelta&&!emitted){emitted=true;onDelta(text);}
+   if(!synthetic){
    cooldown.delete(provider.id);CircuitV7.success(provider.id);
-   if(!synthetic){preferredProvider=provider.id;
+   freeQuotaFailures.delete(provider.id);
+   preferredProvider=provider.id;
    Registry.observe(provider.id,{ok:true,latencyMs:Date.now()-attemptStarted});
    if(provider.id==="openrouter")recentOpenRouter={model:data.model||provider.model,at:Date.now()};
    if(provider.id==="workers_ai")recentWorkersAI={model:data.model||provider.model,at:Date.now()};
@@ -269,7 +271,6 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
     healthCache.time=Date.now();
    }
    }
-   freeQuotaFailures.delete(provider.id);
    const finishReason=String(data?.choices?.[0]?.finish_reason||"");
    return {reply:text.trim().slice(0,40000),provider:provider.id,model:data.model||provider.model,usage:data.usage||null,partial:finishReason==="length"||text.length>40000,task,attempts,elapsedMs:Date.now()-attemptStarted,
      toolsOffered:builtTools.map(t=>t.type),toolsUsed:Capabilities.executed(provider.id,data)};
@@ -283,12 +284,14 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
    if(!synthetic)Registry.observe(provider.id,{ok:false,latencyMs:Date.now()-attemptStarted});
    const status=Number(err.status||0);
    const quotaExhausted=status===402&&err.errorType==="free_quota_exhausted";
-   const circuit=CircuitV7.failure(provider.id,{status,reason:err.reason||err.name});
+   const circuit=synthetic?{retryMs:0}:CircuitV7.failure(provider.id,{status,reason:err.reason||err.name});
     const standardWait=quotaExhausted?FREE_QUOTA_RECHECK_MS:(err.retryAfterSeconds?err.retryAfterSeconds*1000:errorToCooldown(status));
     const wait=Math.max(standardWait,circuit.retryMs);
-   cooldown.set(provider.id,Date.now()+wait);
-   if(quotaExhausted)freeQuotaFailures.set(provider.id,Date.now()+wait);
-   if(!synthetic&&preferredProvider===provider.id)preferredProvider="";
+   if(!synthetic){
+    cooldown.set(provider.id,Date.now()+wait);
+    if(quotaExhausted)freeQuotaFailures.set(provider.id,Date.now()+wait);
+    if(preferredProvider===provider.id)preferredProvider="";
+   }
    attempts.push({provider:provider.id,status:status||"unavailable",reason:err.reason||(err.name==="AbortError"?"timeout":status===429?"rate_limit":status>=500?"upstream":"request_failed"),...(err.quota?{quota:err.quota}:{}),...(err.quotaKind?{quotaKind:err.quotaKind}:{}),...(err.fieldIssue?{fieldIssue:err.fieldIssue}:{}),...(err.errorType?{errorType:err.errorType}:{}),...(err.reason==="empty_output"?{finishReason:err.finishReason,outputTokens:err.outputTokens}:{}),elapsedMs:Date.now()-attemptStarted,retryAfterSeconds:Math.ceil(wait/1000)});
   }finally{control.close();}
  }
@@ -392,7 +395,7 @@ async function checkStatus(cloudflareAI=null){
       method:"GET",headers:{Authorization:"Bearer "+process.env[provider.key]},signal:ctrl.signal
      });
      if(!response.ok){
-      if([401,403,429].includes(response.status))cooldown.set(provider.id,Date.now()+errorToCooldown(response.status));
+      // Metadata health checks never mutate inference cooldown.
       return {id:provider.id,status:"offline",http:response.status};
      }
      const body=await response.json();
@@ -409,21 +412,18 @@ async function checkStatus(cloudflareAI=null){
      const details=response.status===429?await response.json().catch(()=>({})):null;
      const kind=quotaKind(String(details?.error?.message||details?.message||""));
      const wait=response.status===429?retrySeconds(response,kind==="daily"?3600:30)*1000:errorToCooldown(response.status);
-     if([401,403,404,429].includes(response.status))cooldown.set(provider.id,Date.now()+wait);
+     // Health checks report upstream rejection without opening the inference circuit.
      return {id:provider.id,status:"offline",http:response.status,...(response.status===429?{reason:"quota",quotaKind:kind,retryAfterSeconds:Math.ceil(wait/1000)}:{})};
     }
     const data=await response.json(),content=data?.choices?.[0]?.message?.content;
     const valid=typeof content==="string"?content.trim().length>0:Array.isArray(content)&&content.some(x=>x?.type==="text"&&String(x.text||"").trim());
     const online=valid&&!classifierModel(data.model)&&!classifierReply(content);
-    if(online)cooldown.delete(provider.id);
-    return {id:provider.id,status:online?"online":"offline",latencyMs:Date.now()-started,...(!online?{finishReason:data?.choices?.[0]?.finish_reason||"",outputTokens:data?.usage?.completion_tokens,reasoningTokens:data?.usage?.completion_tokens_details?.reasoning_tokens}:{})};
+    return {id:provider.id,status:online?"online":"ready",http:response.status,latencyMs:Date.now()-started,...(!online?{finishReason:data?.choices?.[0]?.finish_reason||"",outputTokens:data?.usage?.completion_tokens,reasoningTokens:data?.usage?.completion_tokens_details?.reasoning_tokens}:{})};
    }catch(_){
     return {id:provider.id,status:"offline"};
    }finally{clearTimeout(timer);}
   }));
-  const fastest=checks.filter(p=>p.status==="online").sort((a,b)=>a.latencyMs-b.latencyMs)[0];
-  // Never let a one-word probe displace a provider that completed a real chat.
-  if(fastest&&!preferredProvider)preferredProvider=fastest.id;
+  // Health-only observations never alter inference preference.
   healthCache.time=Date.now();healthCache.value=checks;
   return reflectCooldown(checks);
  })();

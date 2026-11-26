@@ -264,19 +264,35 @@ function throttle(ip,purpose="chat",now=Date.now(),buckets=rate){
  if(buckets.size>=4500&&!buckets.has(key))return true;
  const slot=buckets.get(key)||{start:now,count:0};slot.count++;buckets.set(key,slot);return slot.count>limit;
 }
+function healthProbeResult(id,result,start,now=Date.now(),error=null){
+ if(result?.reply&&/\bOK\b/i.test(result.reply))return {id,status:"online",model:result.model,reason:"synthetic_inference_verified",http:200,latencyMs:now-start,checkedAt:now};
+ const failure=result?.attempts?.find(a=>a.provider===id);
+ const code=Number(error?.status||failure?.status)||0;
+ const reason=error?.name==="AbortError"||error?.name==="TimeoutError"||failure?.reason==="timeout"?"probe_timeout":code===429?"probe_rate_limit":code?"probe_rejected":result?.reply?"probe_inconclusive":failure||error?"probe_transport_or_no_output":"probe_not_attempted";
+ return {id,status:code?"offline":reason==="probe_timeout"?"timeout":"unverified",reason,...(code>=100&&code<=599?{http:code}:{}),...(failure?.retryAfterSeconds?{retryAfterSeconds:failure.retryAfterSeconds}:{}),latencyMs:now-start,checkedAt:now};
+}
+function resolveProviderHealth({id,enabled,old,observed,cooldown,pool=[],probe,now,model}){
+ const inferenceRecent=observed.at>0&&now-observed.at<90000;
+ const realSuccess=old&&now-old.at<90000&&old.at>=observed.at;
+ const allSlotsBad=id==="gemini"&&pool.length>0&&pool.every(p=>p.status==="offline"||p.status==="degraded");
+ const extra={...(id==="gemini"?{pool}:{}),...(observed.at?{lastInference:{http:observed.status,checkedAt:observed.at,latencyMs:observed.ms}}:{}),...(probe?{connectionProbe:{http:probe.http,reason:probe.reason,checkedAt:probe.checkedAt,latencyMs:probe.latencyMs}}:{})};
+ if(!enabled)return {id,status:"off",reason:"not_configured",...extra};
+ if(cooldown)return {id,status:"offline",model,reason:observed.status===429?"rate_limit":"cooldown",retryAfterSeconds:cooldown,...(observed.status>=400?{http:observed.status}:{}),...extra};
+ if(realSuccess)return {id,status:"online",model:old.model,reason:"recent_reply",http:200,latencyMs:observed.ms||undefined,...extra};
+ if(inferenceRecent&&observed.status>=400)return {id,status:"degraded",model,reason:"recent_inference_failure",http:observed.status,...extra};
+ if(allSlotsBad)return {id,status:"degraded",model,reason:"gemini_slots_degraded",...extra};
+ if(probe)return {...probe,...extra};
+ return {id,status:"ready",model,reason:"native_gateway_configured",...extra};
+}
 function statusSnapshot(ai,freeModels=null,probes=[]){
  const available=Router.configured(ai).map(p=>p.id);
  const pool=Pool.snapshot(process.env,modelFor("low"));
  const now=Date.now(),routerHealth=Router.availability(ai);
- const providers=PROVIDERS.map(id=>{
-  const enabled=id==="gemini"?pool.length>0:available.includes(id),old=recent.get(id),observed=Runtime.get(id,now);
-  const cooldown=Math.max(0,Math.ceil((observed.until-now)/1000),routerHealth.find(p=>p.provider===id)?.retryAfterSeconds||0);
-  const allSlotsBad=id==="gemini"&&pool.length>0&&pool.every(p=>p.status==="offline"||p.status==="degraded");
-  const status=!enabled?"off":cooldown?"offline":allSlotsBad?"degraded":old&&now-old.at<90000&&old.at>=observed.at?"online":"ready";
-  const probe=probes.find(p=>p.id===id);
-  if(probe&&enabled&&!cooldown&&!(id==="gemini"&&observed.at>0&&now-observed.at<90000)&&!(id==="gemini"&&old&&now-old.at<90000&&old.at>=observed.at)&&(!old||old.at<=(probe.checkedAt||0))&&observed.at<=(probe.checkedAt||0))return {...probe,...(id==="gemini"?{pool}:{})};
-  return {id,status,model:old?.model||(id==="gemini"?modelFor("low"):undefined),reason:!enabled?"not_configured":cooldown?(observed.status===429?"rate_limit":"cooldown"):allSlotsBad?"gemini_slots_degraded":status==="online"?"recent_reply":"native_gateway_configured",...(cooldown?{retryAfterSeconds:cooldown,http:observed.status||undefined}:status==="online"?{http:200,latencyMs:observed.ms||undefined}:{}),...(id==="gemini"?{pool,...(observed.at?{lastInference:{http:observed.status,checkedAt:observed.at,latencyMs:observed.ms}}:{}),...(probe?{connectionProbe:{http:probe.http,reason:probe.reason,checkedAt:probe.checkedAt,latencyMs:probe.latencyMs}}:{})}:{})};
- });
+ const providers=PROVIDERS.map(id=>resolveProviderHealth({
+  id,enabled:id==="gemini"?pool.length>0:available.includes(id),old:recent.get(id),observed:Runtime.get(id,now),
+  cooldown:Math.max(0,Math.ceil((Runtime.get(id,now).until-now)/1000),routerHealth.find(p=>p.provider===id)?.retryAfterSeconds||0),
+  pool,probe:probes.find(p=>p.id===id),now,model:id==="gemini"?modelFor("low"):recent.get(id)?.model
+ }));
  return {ok:true,providers,checkedAt:Date.now(),capabilities:Cap.manifest(),nativeCore:true,nativeRevision:5,nativePatch:"gemini-primary-recovery-v1",skillRegistryRevision:9,coreSkillCount:CoreSkills.rows.length,externalSkillCount:CoreSkills.external.length,identityRevision:IDENTITY_REVISION,providerHealthRevision:3,nativeParityRevision:3,freeModels:freeModels||{status:"unavailable",models:[],total:0},runtime:Runtime.diagnostics()};
 }
 const healthProbes={at:0,rows:[],pending:null};
@@ -304,24 +320,18 @@ async function probeProviders(ai){
   const rows=await Promise.all(ids.map(async id=>{
    const start=Date.now();
    if(Runtime.get(id,start).until>start)return null;
-   const control=requestControl(11000);
+   const routerWait=Router.availability(ai).find(p=>p.provider===id)?.retryAfterSeconds||0;
+   if(routerWait>0)return null;
+   const budget=id==="nvidia"||id==="openrouter"?15000:11000;
+   const control=requestControl(budget);
    try{
     if(id==="gemini")return await probeGeminiConnection({signal:control.signal});
     const question="Balas dengan perkataan OK sahaja.";
     const system="Ujian sambungan sintetik. Balas OK sahaja.";
-    const result=await Router.complete({system,history:[],question,maxTokens:512,only:[id],nativeTransport:true,cloudflareAI:ai,deadline:start+10500,timeoutMs:10000,signal:control.signal,reasoningLevel:"low",synthetic:true});
-    if(result?.reply&&/\bOK\b/i.test(result.reply)){
-     // Synthetic checks never override real chat health or consume chat throttle.
-     return {id,status:"online",model:result.model,reason:"synthetic_inference_verified",http:200,latencyMs:Date.now()-start,checkedAt:Date.now()};
-    }
-    const failure=result?.attempts?.find(a=>a.provider===id);
-    const http=Number(failure?.status)||0;
-
-    return {id,status:http?"offline":"ready",reason:http?"probe_rejected":"probe_inconclusive",...(http?{http}:{}),latencyMs:Date.now()-start,checkedAt:Date.now()};
+    const result=await Router.complete({system,history:[],question,maxTokens:512,only:[id],nativeTransport:true,cloudflareAI:ai,deadline:start+budget-500,timeoutMs:budget-1000,signal:control.signal,reasoningLevel:"low",synthetic:true});
+    return healthProbeResult(id,result,start);
    }catch(error){
-    const http=Number(error.status)||0;
-
-    return {id,status:http?"offline":"ready",reason:http?"probe_rejected":"probe_timeout_or_transport",...(http?{http}:{}),latencyMs:Date.now()-start,checkedAt:Date.now()};
+    return healthProbeResult(id,null,start,Date.now(),error);
    }finally{control.close();}
   }));
   healthProbes.at=Date.now();healthProbes.rows=rows.filter(Boolean);return healthProbes.rows;
@@ -428,5 +438,5 @@ async function handler(event){
  }catch(e){return response(event.signal?.aborted?499:emitted?502:503,{code:emitted?"STREAM_INTERRUPTED":"NATIVE_UNAVAILABLE",error:emitted?"Aliran native terputus. Teks separa dikekalkan.":"Native Gateway belum berjaya menjawab."});}
  finally{control.close();}
 }
-module.exports={handler,validate,systemFor,contextFor,cosine,semanticRank,providerWindow,providerFailure,gemini,manualProbeAllowed,probeGeminiConnection,throttle,geminiErrorDetails};
+module.exports={handler,validate,systemFor,contextFor,cosine,semanticRank,providerWindow,providerFailure,gemini,manualProbeAllowed,probeGeminiConnection,throttle,geminiErrorDetails,resolveProviderHealth,healthProbeResult};
 module.exports.config={path:"/.netlify/functions/aksara-native-chat",rateLimit:{windowLimit:30,windowSize:60,aggregateBy:["ip","domain"]}};
