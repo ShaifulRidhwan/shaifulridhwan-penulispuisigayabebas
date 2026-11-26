@@ -64,8 +64,8 @@ internal object LiveExecutionIntent {
                     "system.registry"->"Registry sistem"
                     else->if(id.startsWith("research.angle."))"Sudut kajian "+id.substringAfterLast('.') else id
                 }
-                val mark=when(status){"running"->"●";"returned"->"✓";"partial"->"~";"unavailable"->"!";else->"○"}
-                val detail=when(status){"running"->"Berjalan";"returned"->"Hasil diterima";"partial"->"Separa / lapuk";"unavailable"->"Tidak tersedia";else->"Menunggu"}
+                val mark=when(status){"running"->"●";"returned"->"✓";"partial"->"~";"unavailable"->"!";"cancelled"->"×";else->"○"}
+                val detail=when(status){"running"->"Berjalan";"returned"->"Hasil diterima";"partial"->"Separa / lapuk";"unavailable"->"Tidak tersedia";"cancelled"->"Dihentikan";else->"Menunggu"}
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
                     AksaraText(mark,size=12f,color=if(status=="running")AksaraColors.gold else AksaraColors.muted)
                     AksaraText(label,Modifier.weight(1f),size=10.5f,line=14f)
