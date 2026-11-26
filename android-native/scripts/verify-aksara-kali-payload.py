@@ -12,7 +12,7 @@ with tarfile.open(archive, "r|gz") as tar:
         assert ".." not in pathlib.PurePosixPath(name).parts, name
         seen.add(name)
 assert 0 < count <= 800000 and 0 < size <= 12 * 1024**3, (count,size)
-for name in ("usr/bin/sh","usr/bin/apt","usr/bin/dpkg","usr/bin/gcc","usr/bin/python3","usr/bin/ffmpeg","var/lib/dpkg/status","etc/aksara-preinstalled-packages.txt"):
+for name in ("usr/bin/sh","usr/bin/apt","usr/bin/dpkg","usr/bin/gcc","usr/bin/python3","usr/bin/ffmpeg","var/lib/dpkg/status","etc/aksara-preinstalled-packages.txt","usr/local/bin/opencode","usr/share/aksara/opencode-version"):
     assert name in seen, name
 with archive.open("rb") as f:
     digest = hashlib.file_digest(f,"sha256").hexdigest()
