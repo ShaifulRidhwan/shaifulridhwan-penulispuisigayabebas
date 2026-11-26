@@ -44,7 +44,7 @@ internal object AksaraContinuousLearning {
             l.evolutions,l.rollbacks,l.skills.sumOf{it.uses},l.skills.sumOf{it.positive},l.skills.sumOf{it.negative},
             l.skills.count{it.updatedAt>0&&now-it.updatedAt>staleMs},s.memoryNotes.length,l.events.takeLast(8).reversed(),
             l.skills.map{SkillMetric(it.topic,it.revision,it.uses,it.positive,it.negative,it.updatedAt>0&&now-it.updatedAt>staleMs,it.retired)},
-            l.samples.filter{it.at in (now-86_400_000L)..now},l.skillChecks,l.skillPasses,if(l.reviewDay==now/86_400_000L)l.dailyReviews else 0)
+            l.samples.filter{it.at in (now-86_400_000L)..now},l.skillChecks,l.skillPasses,if(l.reviewDay==now/86_400_000L)l.dailyReviews else 0, evidenceLinks=l.evidenceLinks.takeLast(48), factStamps=l.factStamps.takeLast(40))
     }
     fun canReview(s:SavedConversationContext,now:Long=System.currentTimeMillis()):Boolean =
         s.memoryEnabled && s.adaptiveDrafts.size<12 && (s.learning.lastAttemptAt==0L||now-s.learning.lastAttemptAt>=60_000L) &&
@@ -172,5 +172,6 @@ data class LearningSnapshot(
     val skills:Int=0,val drafts:Int=0,val reviews:Int=0,val failures:Int=0,val attempts:Int=0,val proposals:Int=0,
     val evolutions:Int=0,val rollbacks:Int=0,val uses:Int=0,val positive:Int=0,val negative:Int=0,
     val stale:Int=0,val memoryChars:Int=0,val events:List<String> = emptyList(),val detail:List<SkillMetric> = emptyList(),
-    val samples:List<LearningSample> = emptyList(),val skillChecks:Int=0,val skillPasses:Int=0,val dailyReviews:Int=0
+    val samples:List<LearningSample> = emptyList(),val skillChecks:Int=0,val skillPasses:Int=0,val dailyReviews:Int=0,
+    val evidenceLinks:List<EvidenceLink> = emptyList(),val factStamps:List<FactStamp> = emptyList()
 )
