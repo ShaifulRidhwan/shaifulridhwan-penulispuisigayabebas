@@ -16,7 +16,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build-kali:
-    if: contains(fromJSON('["refs/heads/feature/aksara-kali-on-demand","refs/heads/feature/aksara-native-v5","refs/heads/fix/aksara-kali-reliability-crimson","refs/heads/fix/aksara-v9-glass-native-routing"]'), github.ref)
+    # Owner-requested audit hold: skip APK builds on audit-branch pushes.
+    if: (github.ref != 'refs/heads/fix/aksara-v9-glass-native-routing' || github.event_name == 'workflow_dispatch') && contains(fromJSON('["refs/heads/feature/aksara-kali-on-demand","refs/heads/feature/aksara-native-v5","refs/heads/fix/aksara-kali-reliability-crimson","refs/heads/fix/aksara-v9-glass-native-routing"]'), github.ref)
     runs-on: ubuntu-latest
     timeout-minutes: 150
     env:
