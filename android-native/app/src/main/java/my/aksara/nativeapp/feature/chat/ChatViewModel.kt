@@ -65,7 +65,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private val archiveMutex = Mutex()
     private var savedContext = SavedConversationContext()
     private var contextReadable = true
-    private val mutable = MutableStateFlow(ChatState())
+    private val thinkingPrefs=app.getSharedPreferences("aksara_native_thinking",android.content.Context.MODE_PRIVATE)
+    private val mutable = MutableStateFlow(ChatState(mode=thinkingPrefs.getString("mode","cahaya")?.takeIf{it in setOf("cahaya","gelap")} ?: "cahaya"))
     val state = mutable.asStateFlow()
     private var requestJob: Job? = null
     private var activeRequestId: String? = null
@@ -101,7 +102,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { DeviceLinkForeground.active.collect { active -> if(!active){remoteEpoch++;remoteJob?.cancel();remoteJob=null;linkJob?.cancel();deviceLink.pause()} } }
         refreshProviders()
     }
-    fun setMode(mode: String) { if(mode in listOf("cahaya","gelap")) mutable.update { it.copy(mode = mode) } }
+    fun setMode(mode: String) { if(!state.value.busy&&mode in listOf("cahaya","gelap")) { thinkingPrefs.edit().putString("mode",mode).apply(); mutable.update { it.copy(mode = mode) } } }
     private suspend fun persistContext() {
         if (contextReadable) contextMutex.withLock { contextStore.save(savedContext) }
     }
