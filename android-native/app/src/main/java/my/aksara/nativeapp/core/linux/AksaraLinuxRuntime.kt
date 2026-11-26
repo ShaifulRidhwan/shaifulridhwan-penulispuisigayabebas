@@ -332,7 +332,9 @@ internal object AksaraLinuxRuntime {
             "linux/terminal-theme.sh" to "etc/profile.d/zz-aksara-theme.sh",
             "linux/aksara-doctor.sh" to "usr/local/bin/aksara-doctor",
             "linux/aksara-capabilities.sh" to "usr/local/bin/aksara-capabilities",
-            "linux/aksara-share.sh" to "usr/local/bin/aksara-share"
+            "linux/aksara-share.sh" to "usr/local/bin/aksara-share",
+            "linux/aksara-agents.sh" to "usr/local/bin/aksara-agents",
+            "linux/zz-aksara-agents.sh" to "etc/profile.d/zz-aksara-agents.sh"
         )
         for ((asset, relative) in scripts) {
             val file = File(root, relative)
