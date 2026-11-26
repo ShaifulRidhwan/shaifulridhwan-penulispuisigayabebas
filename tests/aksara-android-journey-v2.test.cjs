@@ -19,7 +19,7 @@ const chapterQuestions = [
   "Macam Mana Cara Dia Berfikir?",
   "Kenapa Dia Bina Bilik Antara?",
   "Aku Ni Dibina Macam Mana?",
-  "Empat Otak Aku Buat Apa?",
+  "Lima Provider Native Aku Buat Apa?",
   "Hybrid Router Tu Jalan Macam Mana?",
   "Apa Beza Mod Cahaya dan Gelap?",
   "Code Engine Aku Boleh Buat Apa?",
@@ -34,11 +34,11 @@ const chapterQuestions = [
   "Macam Mana Skill Dipilih?",
   "Aksara Boleh Belajar Skill Baru?",
   "Apa Beza Core Skill Dengan Learned Skill?",
-  "Macam Mana Nak Semak 100 Skill?",
+  "Macam Mana Nak Semak 150 Skill?",
   "Skill Linux Boleh Jalan Automatik?",
   "Kenapa Skill Perlu Validation?"
 ];
-const chapterFingerprint = "88b207f3";
+const chapterFingerprint = "37264b2c";
 const fingerprint = str => {
   let hash = 0x811c9dc5;
   for(let index=0;index<str.length;index++) {

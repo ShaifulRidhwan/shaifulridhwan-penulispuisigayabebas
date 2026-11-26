@@ -23,7 +23,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
       - name: Verify Native V6 source contracts
-        run: node --test tests/aksara-native-gateway.test.cjs tests/aksara-native-skills-v9.test.cjs tests/aksara-android-journey-v2.test.cjs
+        run: node --test tests/aksara-native-gateway.test.cjs tests/aksara-native-skills-v9.test.cjs tests/aksara-native-external-skills.test.cjs tests/aksara-native-nvidia.test.cjs tests/aksara-android-journey-v2.test.cjs
       - name: Check deployed Native V6 readiness
         id: gateway
         continue-on-error: true

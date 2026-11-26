@@ -18,7 +18,7 @@
       ],
       "facts": [
         "Aksara A.I. ialah pengalaman AI yang dibina Shaiful Ridhwan untuk web dan Android Native.",
-        "Penyedia awan termasuk Gemini, Groq, OpenRouter dan Cloudflare Workers AI; sambungan berubah mengikut runtime.",
+        "Penyedia awan termasuk Gemini, Groq, OpenRouter, Cloudflare Workers AI dan NVIDIA NIM (Native, jika disahkan); sambungan berubah mengikut runtime.",
         "Aksara Local ialah pengetahuan offline terpilih, bukan model generatif yang dilatih sendiri."
       ]
     },
@@ -59,10 +59,11 @@
         "gemini groq",
         "fallback provider",
         "multi ai",
-        "openrouter"
+        "openrouter",
+        "nvidia nim"
       ],
       "facts": [
-        "Gemini, Groq, OpenRouter dan Cloudflare Workers AI ialah integrasi penyedia Aksara.",
+        "Gemini, Groq, OpenRouter, Cloudflare Workers AI dan NVIDIA NIM (Native, jika disahkan) ialah integrasi penyedia Aksara.",
         "Status online, kuota dan model semasa hanya boleh disahkan daripada runtime.",
         "Routing dan fallback tidak menjamin semua penyedia mempunyai kebolehan sama."
       ]

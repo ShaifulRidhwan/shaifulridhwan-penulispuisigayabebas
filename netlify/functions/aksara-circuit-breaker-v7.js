@@ -2,7 +2,7 @@
 /* P1: Each router owns its instance-local breaker. No provider API calls,
  * private data, paid bypass or stream retry. create() prevents state leakage
  * across independent router lifecycles and deterministic test fixtures. */
-const PROVIDERS=new Set(["groq","openrouter","workers_ai"]);
+const PROVIDERS=new Set(["groq","openrouter","workers_ai","nvidia"]);
 const RESET_MS=30*60*1000;
 function transient(status,reason=""){
  const code=Number(status)||0;
