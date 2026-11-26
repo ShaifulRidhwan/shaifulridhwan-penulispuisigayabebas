@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
@@ -20,7 +19,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import my.aksara.nativeapp.core.design.*
-import my.aksara.nativeapp.feature.tools.MetricsContent
 
 /**
  * Settings V2: a source-grounded reference catalogue, never a hidden switch panel.
@@ -40,7 +38,7 @@ internal object AksaraTechRegistry {
         Triple(CAPABILITIES, "network", "Chat, Voice, Studio, Tools dan Memory"),
         Triple(DIAGNOSTICS, "activity", "Android, prestasi dan sambungan backend")
     )
-    val moduleIcons=mapOf("intelligence-v8" to "brain","context" to "book","router" to "network","thinking" to "moon","recovery" to "activity","chat" to "chat","voice" to "voice","studio" to "image","research" to "research","memory" to "shield","compose" to "grid","network" to "external","metrics" to "clock")
+    val moduleIcons=mapOf("intelligence-v8" to "brain","context" to "book","router" to "network","thinking" to "moon","recovery" to "activity","chat" to "chat","voice" to "voice","studio" to "image","research" to "research","memory" to "shield","compose" to "grid","network" to "external","metrics" to "clock","explorer" to "file-text")
     // Each reference is relative to android-native/app/src/main/java/my/aksara/nativeapp.
     val modules = listOf(
         AksaraTechModule("intelligence-v8", SYSTEM, if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED)"Aksara Native Intelligence V5.8" else "Aksara Intelligence V8", "Native cognitive policy · context dan runtime",
@@ -88,6 +86,11 @@ internal object AksaraTechRegistry {
             listOf("Question", "Backend tool policy", "Sources", "Answer metadata"),
             listOf("core/network/ChatApi.kt", "core/network/EvidenceIntegrity.kt"),
             "Metadata tool bukan bukti sumber sahih atau tool semestinya tersedia."),
+        AksaraTechModule("explorer", CAPABILITIES, "Explorer", "Workspace & fail setempat",
+            "Inventori dan pengurusan fail workspace setempat menggunakan operasi yang dibenarkan.",
+            listOf("Workspace", "Inventori", "Pemeriksaan fail", "Operasi eksplisit"),
+            listOf("feature/chat/AksaraNativeCapabilities.kt", "feature/chat/WorkspaceArchives.kt"),
+            "Tiada akses fail di luar skop yang dibenarkan; operasi fail memerlukan tindakan pengguna."),
         AksaraTechModule("memory", CAPABILITIES, "Memory & Privacy", "Consent, encrypted drafts, sessions",
             "Sesi, draf tersulit dan pilihan memori dikawal dalam aplikasi.",
             listOf("User consent", "Local storage", "Restore", "Optional export"),
@@ -109,6 +112,18 @@ internal object AksaraTechRegistry {
             listOf("feature/chat/AksaraAdvancedSettings.kt", "feature/tools/NativeToolsContent.kt"),
             "Heap bukan jumlah RAM. Ujian thermal, bateri dan Bluetooth perlu peranti sebenar.")
     )
+    // Preserve the source registry; combine only duplicate destinations in the UI.
+    val related=mapOf("context" to "chat","router" to "network")
+    fun presentationModules(group:String)=modules.filter{it.group==group && it.id !in related.values}.map { module ->
+        val extra=modules.firstOrNull{it.id==related[module.id]}
+        when(module.id){
+            "context"->module.copy(title="Chat & Context Pipeline",subtitle="Session, NDJSON, lampiran dan konteks",description=module.description+" "+extra!!.description,flow=(module.flow+extra.flow).distinct(),sources=(module.sources+extra.sources).distinct(),caveat=module.caveat+" "+extra.caveat)
+            "router"->module.copy(title="Multi-AI & Provider Health",subtitle="Routing, provenance dan network health",description=module.description+" "+extra!!.description,flow=(module.flow+extra.flow).distinct(),sources=(module.sources+extra.sources).distinct(),caveat=module.caveat+" "+extra.caveat)
+            "metrics"->module.copy(title="System Monitor & Diagnostics",subtitle="CPU, RAM, bateri, proses dan diagnostik")
+            "research"->module.copy(title="Deep Research & Evidence",subtitle="Kajian, tools, sumber dan bukti")
+            else->module
+        }
+    }
 }
 
 @Composable internal fun AksaraAdvancedSettings(state: ChatState, onBack: () -> Unit, onRefresh: () -> Unit, onDetail:(Boolean)->Unit={}) {
@@ -118,7 +133,7 @@ internal object AksaraTechRegistry {
     val exportReport=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/plain")){ uri ->
         if(uri!=null)runCatching{context.contentResolver.openOutputStream(uri,"wt")?.use{it.write(NativeRequestTrace.report(state).toByteArray(Charsets.UTF_8))}}
     }
-    val selected = AksaraTechRegistry.modules.firstOrNull { it.id == moduleId }
+    val selected = AksaraTechRegistry.groups.flatMap{AksaraTechRegistry.presentationModules(it.first)}.firstOrNull { it.id == moduleId }
     LaunchedEffect(group,moduleId){onDetail(group.isNotBlank()||moduleId.isNotBlank())}
     BackHandler {
         when {
@@ -140,6 +155,25 @@ internal object AksaraTechRegistry {
                 AksaraText(selected.subtitle, size=10.5f, color=AksaraColors.gold)
                 AksaraText(selected.description, size=11f, line=17f)
                 AksaraModuleObservatory(selected.id,state)
+                when(selected.id){
+                    "explorer"->AksaraExplorer()
+                    "research"->{
+                        AdvancedHeading("Research & Evidence")
+                        AdvancedFact("Alat terakhir",state.lastToolsUsed.joinToString().ifBlank{"Tidak dilaporkan"})
+                        AdvancedFact("Status research",state.lastResearchStatus.ifBlank{"Tidak dilaporkan"})
+                        AdvancedFact("Evidence",state.lastEvidenceLevel)
+                        AksaraDeepResearch()
+                    }
+                    "metrics"->AksaraSystemMonitor(state)
+                    "router"->{
+                        AdvancedHeading("Provider Observatory")
+                        val observed=state.providerHealth?.runtime.orEmpty()
+                        if(observed.isEmpty())AksaraText("Belum ada sampel runtime dilaporkan.",size=10f,color=AksaraColors.muted)
+                        observed.forEach{r->AdvancedFact(r.id,"${r.successes} OK · ${r.failures} gagal · "+(r.averageMs?.let{"$it ms"}?:"—"))}
+                        AdvancedFact("Penyedia disahkan Online",state.providers.count{it.second=="online"}.toString())
+                        AksaraText("Sampel warm instance, bukan statistik global atau jaminan kuota.",size=10f,color=AksaraColors.muted)
+                    }
+                }
                 AdvancedHeading("Architecture Flow")
                 selected.flow.forEachIndexed { i, step ->
                     AksaraGlassSurface(Modifier.fillMaxWidth(), radius=12.dp,
@@ -154,21 +188,9 @@ internal object AksaraTechRegistry {
                 AksaraText("Source identified · Runtime not guaranteed",
                     size=10.5f,color=AksaraColors.gold)
                 AksaraText(selected.caveat,size=10.5f,line=16f,color=AksaraColors.muted)
-            }
-            group.isNotBlank() -> {
-                AksaraText(group,size=16f,weight=700,family=AksaraTypography.heading)
-                AksaraTechRegistry.modules.filter{it.group==group}.forEach { module ->
-                    AdvancedCard(AksaraTechRegistry.moduleIcons.getValue(module.id),module.title,module.subtitle){moduleId=module.id}
-                }
-                if(group==AksaraTechRegistry.DIAGNOSTICS) {
+                if(selected.id=="metrics") {
                     // Single owner for the former Settings > Sistem & Diagnostik tools.
                     // These are real local metrics, not a claimed live provider test.
-                    val runtime = Runtime.getRuntime()
-                    val usedHeapMb = (runtime.totalMemory()-runtime.freeMemory())/1048576L
-                    val battery = remember(context) { context.getSystemService(BatteryManager::class.java) }
-                    val power = remember(context) { context.getSystemService(PowerManager::class.java) }
-                    val batteryLevel = battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-                        ?.takeIf { it in 0..100 }?.let { it.toString()+"%" } ?: "Tidak tersedia"
                     AdvancedHeading("Native Intelligence Inspector")
                     state.nativeTrace?.let{trace->trace.rows().forEach{(key,value)->AdvancedFact(key,value)}} ?: AksaraText("Belum ada request Native dalam sesi ini.",size=10f,color=AksaraColors.muted)
                     if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED){
@@ -186,33 +208,14 @@ internal object AksaraTechRegistry {
                     AdvancedFact("Context",state.summaryStatus)
                     AdvancedFact("Memori",if(state.memoryEnabled)"ON" else "OFF")
                     AdvancedFact("Nota tersimpan",state.memoryNotes.length.toString()+" aksara")
-                    AdvancedFact("First token",state.lastFirstTokenMs?.let{"$it ms"}?:"Belum dilaporkan")
-                    AdvancedFact("Latency",state.lastRequestMs?.let{"$it ms"}?:"Belum dilaporkan")
                     AksaraButton("Salin laporan diagnostik",{
                         val clipboard=context.getSystemService(android.content.ClipboardManager::class.java)
                         clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("AKSARA diagnostics",NativeRequestTrace.report(state)))
                     },Modifier.fillMaxWidth(),height=36.dp,size=11f)
                     AksaraButton("Eksport laporan TXT",{exportReport.launch("aksara-diagnostics.txt")},Modifier.fillMaxWidth(),height=36.dp,size=11f)
-                    AdvancedHeading("Provider Observatory")
-                    val observed=state.providerHealth?.runtime.orEmpty()
-                    if(observed.isEmpty())AksaraText("Belum ada sampel runtime dilaporkan.",size=10f,color=AksaraColors.muted)
-                    observed.forEach{r->AdvancedFact(r.id,"${r.successes} OK · ${r.failures} gagal · "+(r.averageMs?.let{"$it ms"}?:"—"))}
-                    AksaraText("Sampel warm instance, bukan statistik global atau jaminan kuota.",size=10f,color=AksaraColors.muted)
-                    AdvancedFact("RAM heap digunakan",usedHeapMb.toString()+" MB")
-                    AdvancedFact("Bateri",batteryLevel)
-                    AdvancedFact("Penjimatan kuasa",if(power?.isPowerSaveMode==true)"Aktif" else "OFF")
-                    AdvancedFact("Respons berjaya (sesi aplikasi)",state.completedRequests.toString())
-                    AdvancedFact("Ralat request (sesi aplikasi)",state.failedRequests.toString())
-                    AdvancedFact("Penyedia disahkan Online",state.providers.count{it.second=="online"}.toString())
-                    state.providers.forEach { (provider,status) -> AdvancedFact(provider,status) }
-                    AksaraText("Snapshot terakhir, bukan pemeriksaan live untuk setiap model.",
-                        size=10f,line=15f,color=AksaraColors.muted)
+                    AdvancedFact("Penjimatan kuasa",if(context.getSystemService(PowerManager::class.java)?.isPowerSaveMode==true)"Aktif" else "OFF")
                     AksaraModuleObservatory("device-link",state)
                     AksaraIntelligenceDiagnostics(state)
-                    AdvancedHeading("Research & Evidence")
-                    AdvancedFact("Alat terakhir",state.lastToolsUsed.joinToString().ifBlank{"Tidak dilaporkan"})
-                    AdvancedFact("Status research",state.lastResearchStatus.ifBlank{"Tidak dilaporkan"})
-                    AdvancedFact("Evidence",state.lastEvidenceLevel)
                     AdvancedHeading("Permission Manager")
                     val micGranted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED
                     val bluetoothGranted = Build.VERSION.SDK_INT<Build.VERSION_CODES.S ||
@@ -225,8 +228,14 @@ internal object AksaraTechRegistry {
                     },Modifier.fillMaxWidth(),height=36.dp,size=10.5f)
                     AksaraText("Log ringkas hanya bilangan dan status, bukan teks prompt. Ujian model sebenar, bateri, haba dan Bluetooth fizikal perlu QA pada peranti.",
                         size=10f,line=15f,color=AksaraColors.muted)
-                    AksaraText("Snapshot provider dikemas kini melalui aliran aplikasi sedia ada; tiada probe tambahan apabila halaman dibuka.",size=10f,line=15f,color=AksaraColors.muted)
                 }
+            }
+            group.isNotBlank() -> {
+                AksaraText(group,size=16f,weight=700,family=AksaraTypography.heading)
+                AksaraTechRegistry.presentationModules(group).forEach { module ->
+                    AdvancedCard(AksaraTechRegistry.moduleIcons.getValue(module.id),module.title,module.subtitle){moduleId=module.id}
+                }
+
             }
             else -> {
                 AksaraTechRegistry.groups.forEach { (name,icon,description) ->
