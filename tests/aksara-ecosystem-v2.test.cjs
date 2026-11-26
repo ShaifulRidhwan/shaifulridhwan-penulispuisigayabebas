@@ -38,7 +38,9 @@ test("V8 resolves actual owner comparison and preserves mentioned order",()=>{
  const answer=V8.answer("Apa beza Aksara Explorer dengan Aksara Linux?");
  assert.ok(answer);
  assert.match(answer,/pengurus fail native/);
- assert.match(answer,/terminal Alpine ARM64/);
+ assert.match(answer,/Aksara Kali Linux.*ARM64/);
+ assert.match(answer,/APT\/DPKG/);
+ assert.doesNotMatch(answer,/terminal Alpine ARM64/);
  assert.ok(answer.indexOf("**Aksara Explorer**")<answer.indexOf("**Aksara Linux**"));
  assert.equal(V8.answer("Bagaimana cara pasang Aksara Linux?"),null);
  assert.equal(V8.answer("Status Aksara Linux sekarang?"),null);
