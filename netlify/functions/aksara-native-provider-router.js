@@ -215,6 +215,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
       e.reason="free_quota_exhausted";e.quotaKind="free_exhausted";
       // No upstream reset promise: back off instead of hammering provider.
     }
+    if(res.status===503||res.status===408)e.retryAfterSeconds=retrySeconds(res,15);
     if(res.status===429){
       e.quotaKind=quotaKind(message);
       e.retryAfterSeconds=retrySeconds(res,e.quotaKind==="daily"?3600:30);
