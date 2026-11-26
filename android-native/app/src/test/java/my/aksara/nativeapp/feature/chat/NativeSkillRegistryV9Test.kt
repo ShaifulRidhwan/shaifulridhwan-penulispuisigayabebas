@@ -17,4 +17,10 @@ class NativeSkillRegistryV9Test {
     assertEquals(listOf("nv001","hm001"),new.acceptedCoreSkills)
  }
  @Test fun localFacts(){assertTrue(NativeSkillRegistryV9.answer("Apa itu Aksara Intelligence V9?")!!.contains("100"));assertNull(NativeSkillRegistryV9.answer("Jalankan gcc"))}
+ @Test fun colloquialSkillInventoryIsLocal(){
+    for(q in listOf("skill apa aksara ada","Aksara ada skill apa?","apa skill yang aksara ada")){
+        assertTrue(q,NativeSkillRegistryV9.answer(q)?.contains("150 playbook berdaftar")==true)
+    }
+    assertNull(NativeSkillRegistryV9.answer("jalankan skill aksara"))
+ }
 }
