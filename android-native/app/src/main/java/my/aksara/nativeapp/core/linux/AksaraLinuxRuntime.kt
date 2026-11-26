@@ -93,6 +93,7 @@ internal object AksaraLinuxRuntime {
             "Manifest Kali ARM64 atau PRoot belum tersedia dalam APK ini."
         }
         if (installed(context)) return
+        checkGuestExecutionPolicy(context)
         // A revision mismatch is NOT permission to erase the owner's Linux files.
         require(!rootfs(context).exists()) {
             "Rootfs Kali sedia ada dikesan. Backup dan pemulihan diperlukan; " +
@@ -256,6 +257,31 @@ internal object AksaraLinuxRuntime {
         }
         true
     }.getOrDefault(false)
+
+    // Test the platform's app-data execution policy before downloading gigabytes.
+    // This is a compatibility check, not a workaround for Android security.
+    private fun checkGuestExecutionPolicy(context: Context) {
+        if (context.applicationInfo.targetSdkVersion < 29) return
+        val probe = File.createTempFile("aksara-exec-probe-", ".bin", context.cacheDir)
+        var process: Process? = null
+        try {
+            proot(context).inputStream().use { input -> probe.outputStream().use { input.copyTo(it) } }
+            require(probe.setExecutable(true, true)) { "Tidak dapat menyediakan probe runtime." }
+            val log = File.createTempFile("aksara-exec-result-", ".log", context.cacheDir)
+            try {
+                val running = ProcessBuilder(probe.absolutePath, "--version").redirectErrorStream(true).redirectOutput(log).start()
+                process = running
+                require(running.waitFor(5, java.util.concurrent.TimeUnit.SECONDS) && running.exitValue() == 0) {
+                    "Probe runtime tidak lulus."
+                }
+            } finally { log.delete() }
+        } catch (e: Exception) {
+            throw IllegalStateException("Android SDK moden tidak membenarkan runtime Linux ini dijalankan. Pemasangan dihentikan sebelum muat turun; tiada fail pengguna dipadam.", e)
+        } finally {
+            process?.destroyForcibly()
+            probe.delete()
+        }
+    }
 
     private fun verifyGuest(root: File, context: Context) {
         val binary = proot(context)
