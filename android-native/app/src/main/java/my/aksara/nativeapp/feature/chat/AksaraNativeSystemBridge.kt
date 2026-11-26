@@ -96,13 +96,14 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
         evidenceLevel=if(available)"native_observation" else "no_external_evidence")
     private fun unavailable(r:NativeToolRouter.Request,why:String)=answer(r,"Aksara tidak dapat mengesahkan data "+r.tool.id+": "+why+". Tiada angka atau status direka.",false)
     suspend fun executeAgent(plan:NativeRuntimePlanner.Plan,progress:(String,String)->Unit={_,_->}):ChatEvent.Done {
-        val result=executePlan(plan,progress,allowReadRetry=true)
+        val result=executePlanWithRecovery(plan,progress,allowReadRetry=true)
         val status=if(result.researchStatus=="native_observation") "Pemerhatian tersedia" else "Pemerhatian belum lengkap"
         return result.copy(reply="**Native Agent Loop**\n\nPlan: "+plan.requests.joinToString{it.tool.id}+
             "\nExecute: pemerhatian setempat · "+"maksimum satu ulang bagi alat bacaan yang gagal; hasil berjaya tidak diulang"+
             "\nVerify: "+status+" (bukan pengesahan fakta luar)\n\n"+result.reply)
     }
-    suspend fun executePlan(plan:NativeRuntimePlanner.Plan,progress:(String,String)->Unit={_,_->},allowReadRetry:Boolean=false):ChatEvent.Done=coroutineScope {
+    suspend fun executePlan(plan:NativeRuntimePlanner.Plan,progress:(String,String)->Unit={_,_->}):ChatEvent.Done=executePlanWithRecovery(plan,progress,false)
+    private suspend fun executePlanWithRecovery(plan:NativeRuntimePlanner.Plan,progress:(String,String)->Unit,allowReadRetry:Boolean):ChatEvent.Done=coroutineScope {
         val limit=if(plan.sequential)1 else NativeResourceGovernor.parallelism(context)
         val initial=plan.requests.chunked(limit).flatMap{batch->
             if(batch.size==1)listOf(execute(batch.first(),progress)) else batch.map{r->async{execute(r,progress)}}.awaitAll()
