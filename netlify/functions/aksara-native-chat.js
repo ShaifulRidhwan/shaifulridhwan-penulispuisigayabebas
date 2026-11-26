@@ -113,6 +113,12 @@ function contextFor(r,research){
  const content=[r.episode?Security.wrapUntrusted("NATIVE_EPISODIC",r.episode,4500):"",table?Security.wrapUntrusted("NATIVE_TABLE_PROFILE",JSON.stringify(table),6000):"",decisions.length?Security.wrapUntrusted("NATIVE_DECISIONS",JSON.stringify(decisions),1800):"",docProfile.characters?Security.wrapUntrusted("DOCUMENT_OFFSETS",JSON.stringify(docProfile),1500):"",literary?Security.wrapUntrusted("LITERARY_PROFILE",JSON.stringify(literary),1500):"",Security.wrapUntrusted("NATIVE_MEMORY",r.notes),Security.wrapUntrusted("NATIVE_SUMMARY",r.summary,4000),Security.wrapUntrusted("NATIVE_IDEAS",r.ideas.join("\n"),1500),Security.wrapUntrusted("DOCUMENT",r.doc,40000),Security.wrapUntrusted("PUBLIC_REFERENCES",JSON.stringify(refs),10000)].filter(Boolean).join("\n");
  return {question:r.q+content,refs,docProfile,literary,table,decisionCount:decisions.length};
 }
+function providerFailure(configured,attempted,lastStatus,runtime,now=Date.now()){
+ const blocked=configured.map(id=>runtime.get(id,now)).filter(row=>row.until>now);
+ const quotaOnly=!attempted.length&&configured.length>0&&blocked.length===configured.length&&blocked.every(row=>[402,429].includes(row.status));
+ const waits=blocked.map(row=>Math.ceil((row.until-now)/1000));
+ return {status:lastStatus===429||quotaOnly?429:503,retryAfterSeconds:waits.length?Math.min(...waits):0};
+}
 function providerWindow(remaining,pending){
  return Math.max(1,Math.min(18000,pending?Math.max(1000,remaining-8000):remaining));
 }
@@ -316,7 +322,8 @@ async function handler(event){
   const allowed=Router.configured(ai).map(x=>x.id);
   let answer=null,lastStatus=503;
   const attempted=[];
-  const order=Runtime.order(r.providers.filter(id=>id==="gemini"?Pool.configured().length>0:allowed.includes(id)),r.effort,Date.now(),r.preferred,r.task);
+  const configured=r.providers.filter(id=>id==="gemini"?Pool.configured().length>0:allowed.includes(id));
+  const order=Runtime.order(configured,r.effort,Date.now(),r.preferred,r.task);
   for(const [index,provider] of order.entries()){
    const started=Date.now();
    if(control.signal.aborted||deadline-Date.now()<800)break;
@@ -334,8 +341,8 @@ async function handler(event){
   if(!answer?.reply){
    const restricted=r.privateContext&&r.providers.length===1;
    const details=attempted.map(a=>a.provider+" HTTP "+a.status).join(", ");
-   const waits=r.providers.map(id=>Math.ceil((Runtime.get(id).until-Date.now())/1000)).filter(x=>x>0);
-   return response(lastStatus===429?429:503,{error:(restricted?"Gemini sahaja dibenarkan oleh polisi privasi konteks. ":"Tiada provider Native berjaya. ")+(details?details+". ":"Provider sedang cooldown atau tidak dikonfigurasi. ")+"Web Brain tidak digunakan.",attempts:attempted,recovery:Parity.recovery(lastStatus,""),...(waits.length?{retryAfterSeconds:Math.min(...waits)}:{})});
+   const failure=providerFailure(configured,attempted,lastStatus,Runtime);
+   return response(failure.status,{error:(restricted?"Gemini sahaja dibenarkan oleh polisi privasi konteks. ":"Tiada provider Native berjaya. ")+(details?details+". ":failure.retryAfterSeconds?"Provider sedang cooldown. ":configured.length?"Provider tidak memberikan jawapan. ":"Provider tidak dikonfigurasi. ")+"Web Brain tidak digunakan.",attempts:attempted,recovery:Parity.recovery(failure.status,""),...(failure.retryAfterSeconds?{retryAfterSeconds:failure.retryAfterSeconds}:{})});
   }
   recent.set(answer.provider,{at:Date.now(),model:answer.model});
   if(r.purpose==="summary")return response(200,{summary:answer.reply.slice(0,4000)});
@@ -361,5 +368,5 @@ async function handler(event){
  }catch(e){return response(event.signal?.aborted?499:emitted?502:503,{code:emitted?"STREAM_INTERRUPTED":"NATIVE_UNAVAILABLE",error:emitted?"Aliran native terputus. Teks separa dikekalkan.":"Native Gateway belum berjaya menjawab."});}
  finally{control.close();}
 }
-module.exports={handler,validate,systemFor,contextFor,cosine,semanticRank,providerWindow,gemini};
+module.exports={handler,validate,systemFor,contextFor,cosine,semanticRank,providerWindow,providerFailure,gemini};
 module.exports.config={path:"/.netlify/functions/aksara-native-chat",rateLimit:{windowLimit:30,windowSize:60,aggregateBy:["ip","domain"]}};
