@@ -241,7 +241,7 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
     private suspend fun commit(r:NativeToolRouter.Request):ChatEvent.Done {
         val f=today.github(r.refresh);val v=f.value?:return unavailable(r,"GitHub tidak tersedia")
         val safe=v.message.replace(Regex("[\\r\\n]+")," ").take(400)
-        return answer(r,"**Aktiviti pembangunan · Aksara Today**\n\nBranch dipantau: feature/aksara-native-v6\nCommit: "+v.sha+"\nMesej: "+safe+"\nTarikh: "+v.date+"\nCI: "+v.ci+"\n\n"+freshness(f)+"\nSumber: [GitHub]("+v.url+")")
+        return answer(r,"**Aktiviti pembangunan · Aksara Today**\n\nBranch dipantau: "+my.aksara.nativeapp.feature.today.TodayDevelopmentSource.ANDROID_BRANCH+"\nCommit: "+v.sha+"\nMesej: "+safe+"\nTarikh: "+v.date+"\nCI: "+v.ci+"\n\n"+freshness(f)+"\nSumber: [GitHub]("+v.url+")")
     }
     private suspend fun monitor(r:NativeToolRouter.Request)=withContext(Dispatchers.IO){
         val s=AksaraRuntimeSampler.sample(context)
@@ -252,7 +252,7 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
         if(r.argument=="identity"){
             val identity=my.aksara.nativeapp.core.linux.LinuxRuntimeIdentity.detect(AksaraLinuxRuntime.rootfs(context))
                 ?:return@withContext unavailable(r,"identiti distro belum disahkan")
-            return@withContext answer(r,"**Distro Linux aktif:** "+identity.label+" · ARM64\\n\\nPackage manager: "+identity.packageManager+". PRoot rootless; bukan root Android. Identiti dibaca daripada fail os-release guest.")
+            return@withContext answer(r,"**Distro Linux aktif:** "+identity.label+" · ARM64\n\nPackage manager: "+identity.packageManager+". PRoot rootless; bukan root Android. Identiti dibaca daripada fail os-release guest.")
         }
         val root=AksaraLinuxRuntime.rootfs(context)
         val identity=my.aksara.nativeapp.core.linux.LinuxRuntimeIdentity.detect(root)
@@ -264,7 +264,7 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
         val pageSize=40
         val pages=maxOf(1,(packages.size+pageSize-1)/pageSize)
         val page=r.argument.substringAfter(':',"1").toIntOrNull()?.coerceIn(1,pages)?:1
-        val names=if(all)packages.keys.sorted().drop((page-1)*pageSize).take(pageSize) else if(r.argument.isBlank())listOf("gcc","g++","clang","python3","ffmpeg","tmux","git","nodejs","rust","go")else r.argument.split(",").take(10).map{alias[it]?:it}
+        val names=if(all)packages.keys.sorted().drop((page-1)*pageSize).take(pageSize) else if(r.argument.isBlank())listOf("gcc","g++","clang","python3","ffmpeg","tmux","git","nodejs",alias.getValue("rustc"),alias.getValue("go"))else r.argument.split(",").take(10).map{alias[it]?:it}
         fun pkg(n:String):String{
             val key=if(n=="clang"&&n !in packages)packages.keys.filter{it.matches(Regex("clang[0-9]+"))}.maxByOrNull{it.removePrefix("clang").toIntOrNull()?:0}?:n else n
             return if(packages[key]==null)"tiada rekod pakej sepadan" else (if(key!=n)"$key · " else "")+packages[key]
