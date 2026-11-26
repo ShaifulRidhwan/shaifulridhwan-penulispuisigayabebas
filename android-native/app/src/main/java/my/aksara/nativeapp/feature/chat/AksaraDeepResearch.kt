@@ -116,7 +116,9 @@ internal fun AksaraDeepResearch() {
         if(job?.isActive==true)return
         val input=if(retry)activeTopic else topic.trim()
         if(input.isBlank())return
-        if(!retry){findings=emptyList();summary=null}
+        if(!retry)findings=emptyList()
+        // A previous synthesis must never be presented as the result of a failed retry.
+        summary=null
         activeTopic=input
         failures=emptyList()
         job=scope.launch {
@@ -154,7 +156,7 @@ internal fun AksaraDeepResearch() {
                 }
                 status=if(findings.size==DeepResearchEngine.angles.size&&summary!=null&&failures.isEmpty())"Laporan tersedia · semak bukti" else "Laporan separa · boleh cuba semula"
                 NativeRuntimeBus.publish("research.workspace",if(findings.size==DeepResearchEngine.angles.size&&summary!=null&&failures.isEmpty())"ok" else if(findings.isEmpty())"unavailable" else "partial",android.os.SystemClock.elapsedRealtime()-started,true)
-                if(BuildConfig.NATIVE_CORE_ENABLED&&findings.isNotEmpty()&&summary!=null)NativeEcosystemBridge.researchCompleted()
+                if(BuildConfig.NATIVE_CORE_ENABLED&&findings.size==DeepResearchEngine.angles.size&&summary!=null&&failures.isEmpty())NativeEcosystemBridge.researchCompleted()
             }catch(e:CancellationException){status="Dihentikan · hasil yang diterima dikekalkan";NativeRuntimeBus.publish("research.workspace","cancelled");throw e}
             catch(_:Exception){status="Kajian gagal · hasil tersedia dikekalkan";NativeRuntimeBus.publish("research.workspace","unavailable",android.os.SystemClock.elapsedRealtime()-started,true)}
             finally{
