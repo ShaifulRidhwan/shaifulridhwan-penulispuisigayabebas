@@ -152,6 +152,13 @@ async function gemini(r,system,question,tools,{signal,onDelta,deadline,firstBudg
    const alternate=[process.env.GEMINI_MODEL_FAST,process.env.GEMINI_MODEL,process.env.GEMINI_MODEL_COMPLEX,"gemini-3.1-flash-lite"].find(x=>MODELS.has(x)&&x!==model);
    if(alternate){model=alternate;delete body.generationConfig.thinkingConfig;response=await call();}
   }
+  // One bounded retry for a pre-stream transient 503; no quota/auth retry, no key rotation, no privacy downgrade.
+  if(response.status===503&&!control.signal.aborted&&deadline-Date.now()>3500&&!response.headers?.get("retry-after")){
+   const alternate=[process.env.GEMINI_MODEL_FAST,process.env.GEMINI_MODEL,process.env.GEMINI_MODEL_COMPLEX].find(x=>MODELS.has(x)&&x!==model);
+   if(alternate){model=alternate;delete body.generationConfig.thinkingConfig;}
+   if(response.body?.cancel)await response.body.cancel().catch(()=>{});
+   response=await call();
+  }
   if(!response.ok){const error=fail(response.status,"Gemini HTTP "+response.status);const retry=Number(response.headers?.get("retry-after"));if(Number.isFinite(retry)&&retry>0)error.retryAfterSeconds=Math.min(3600,retry);throw error;}
   let data,candidate={},reply="";
   const visible=c=>(c?.content?.parts||[]).filter(p=>typeof p.text==="string"&&!p.thought).map(p=>p.text).join("");
