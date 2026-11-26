@@ -83,12 +83,9 @@ internal object IntelligenceCatalogue{
             }
         }
         "Continuous Learning"->{
-            IntelligenceFact("Memori",if(state.memoryEnabled)"ON" else "OFF")
+            AksaraLearningLaboratory(state)
             if(state.memoryEnabled){
-                IntelligenceFact("Draf menunggu kelulusan",m.drafts.toString())
-                IntelligenceFact("Refleksi",m.reviews.toString())
-                IntelligenceFact("Evolusi / rollback",m.evolutions.toString()+" / "+m.rollbacks)
-                m.events.takeLast(8).forEach{IntelligenceNote(it)}
+                IntelligenceNote("Kitaran evolusi: pengalaman berulang → calon prosedur → ujian kontrak → draf → kelulusan → retrieval. Model tidak melatih semula beratnya.")
                 IntelligenceNote("Pembelajaran berjalan dalam chat. Taip draf kemahiran, uji draf: nombor, atau kurikulum pembelajaran. Kelulusan dan rollback kekal arahan eksplisit; tiada promosi autonomi.")
                 IntelligenceNote("Untuk pembetulan: pembetulan pengalaman: topik => prosedur. Kemahiran asal tidak ditukar tanpa arahan pengguna.")
             }
