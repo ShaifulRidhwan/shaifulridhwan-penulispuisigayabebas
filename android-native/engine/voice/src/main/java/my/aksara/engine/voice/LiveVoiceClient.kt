@@ -680,12 +680,12 @@ class LiveVoiceClient(
         packetQueue.close()
         playbackJob?.cancel(); playbackJob = null
         runCatching { outputTrack?.pause(); outputTrack?.flush(); outputTrack?.stop() }
-        outputTrack?.release(); outputTrack = null
+        runCatching { outputTrack?.release() }; outputTrack = null
         queuedPackets.set(0)
-        focus?.let { manager.abandonAudioFocusRequest(it) }; focus = null
+        runCatching { focus?.let { manager.abandonAudioFocusRequest(it) } }; focus = null
         focusSuspended = false
-        unregisterRouteMonitors()
-        restoreRouting()
+        runCatching { unregisterRouteMonitors() }
+        runCatching { restoreRouting() }
         completedTurn = false
         thinkingSince = 0L
         languageDrift = false
