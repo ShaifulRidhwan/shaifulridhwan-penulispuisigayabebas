@@ -507,11 +507,13 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 // Explicit module facts are authoritative and do not depend on stale cloud identity.
                 val localAnswer=if(!publicOnly&&effective==null&&documentText.isBlank())withContext(Dispatchers.IO){
                     runCatching{
-                        val facts=getApplication<Application>().assets.open("aksara_local_knowledge_v2.json").bufferedReader().use{it.readText()}
-                        val priorAnswer=previous.lastOrNull()
-                        val priorQuestion=previous.lastOrNull{it.role=="user"}?.text.orEmpty()
-                        (if(BuildConfig.NATIVE_CORE_ENABLED)my.aksara.nativeapp.core.network.NativeSkillRegistryV9.answer(question)?:NativeIdentity.answer(question) else null)?:AksaraIntelligenceV8.clockAnswer(question)?:AksaraIntelligenceV8.answer(question,facts)?:
-                            if(priorAnswer?.model=="project-registry-v8")AksaraIntelligenceV8.followUp(question,priorQuestion,facts)else null
+                        (if(BuildConfig.NATIVE_CORE_ENABLED)my.aksara.nativeapp.core.network.NativeSkillRegistryV9.answer(question)?:NativeIdentity.answer(question) else null)?:AksaraIntelligenceV8.clockAnswer(question)?:run {
+                            val facts=getApplication<Application>().assets.open("aksara_local_knowledge_v2.json").bufferedReader().use{it.readText()}
+                            val priorAnswer=previous.lastOrNull()
+                            val priorQuestion=previous.lastOrNull{it.role=="user"}?.text.orEmpty()
+                            AksaraIntelligenceV8.answer(question,facts)?:
+                                if(priorAnswer?.model=="project-registry-v8")AksaraIntelligenceV8.followUp(question,priorQuestion,facts)else null
+                        }
                     }.getOrNull()
                 }else null
                 if(localAnswer!=null){
@@ -527,7 +529,15 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     savedContext = savedContext.copy(sessionFirstId = firstId, summary = "", summarizedThrough = 0, thoughtLedger = emptyList())
                 }
                 val standaloneGreeting = BuildConfig.NATIVE_CORE_ENABLED && effective==null && documentText.isBlank() && Regex("^(?:hello|hi|hai|helo|hey)[?.! ]*$",RegexOption.IGNORE_CASE).matches(question.trim())
-                val isolatedContext = publicOnly || standaloneGreeting
+                // A bare, common glossary term immediately after a greeting does not
+                // need archived notes or previous private discussion. Never apply this
+                // to arbitrary names, identifiers, attachments or contextual follow-ups.
+                val lastUser = previous.lastOrNull{it.role=="user"}?.text.orEmpty().trim()
+                val afterGreeting = Regex("^(?:hello|hi|hai|helo|hey)[?.! ]*$",RegexOption.IGNORE_CASE).matches(lastUser)
+                val standaloneGlossary = BuildConfig.NATIVE_CORE_ENABLED && effective==null && documentText.isBlank() &&
+                    afterGreeting && Regex("^(?:kontena|container|docker|kubernetes|linux|python|compiler|kompilator|git|github|entropi|relativiti)[?.! ]*$",RegexOption.IGNORE_CASE).matches(question.trim()) &&
+                    getApplication<Application>().getSharedPreferences("aksara_native_routing",android.content.Context.MODE_PRIVATE).getBoolean("context_fallback",true)
+                val isolatedContext = publicOnly || standaloneGreeting || standaloneGlossary
                 val completed = if(isolatedContext) emptyList() else (if(BuildConfig.NATIVE_CORE_ENABLED)NativeEpisodicMemory.cloudHistory(previous)else previous).filterNot { it.incomplete }
                 val window = ContextPolicy.summaryWindow(completed.size, savedContext.summarizedThrough)
                 if (!BuildConfig.NATIVE_CORE_ENABLED && !publicOnly && window != null && NativeResourceGovernor.allowExtraWork(getApplication<Application>())) {
@@ -741,7 +751,11 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 pending.flush() // Stop/error must never discard the last streamed token.
                 if (activeRequestId == requestId) {
                     mutable.update { value -> value.copy(responsePhase = "finalizing",executionTools=emptyMap(),messages=value.messages.map{m->
-                        if(m.id==assistant.id && m.incomplete && m.text.isBlank())m.copy(text="Respons tidak diterima.") else m
+                        if(m.id==assistant.id && m.incomplete && m.text.isBlank())m.copy(text=when {
+                            value.nativeTrace?.http!=null -> "Respons gagal · HTTP "+value.nativeTrace.http+"."
+                            value.nativeTrace?.privateContext==true && value.nativeTrace.eligible==1 -> "Respons tidak diterima · laluan Private (Gemini sahaja)."
+                            else -> "Respons tidak diterima. Semak Butiran untuk punca."
+                        }) else m
                     }) }
                 }
                 withContext(NonCancellable) {
