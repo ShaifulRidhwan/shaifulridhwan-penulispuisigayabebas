@@ -1,0 +1,21 @@
+name: Aksara Gemini-only live diagnostic
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [native-gateway]
+    paths:
+      - scripts/verify-gemini-only.cjs
+      - .github/workflows/aksara-gemini-primary-diagnostic.yml
+permissions:
+  contents: read
+jobs:
+  deployed-gemini:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Test deployed gateway, Gemini only (not PR deployment)
+        run: node scripts/verify-gemini-only.cjs
