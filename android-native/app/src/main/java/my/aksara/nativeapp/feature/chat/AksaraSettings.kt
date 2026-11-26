@@ -103,30 +103,22 @@ internal fun AksaraSettings(
                     } else if(intelligencePage){
                         AksaraIntelligencePanel(state,onBack={intelligencePage=false},onDetail={intelligenceDetail=it},onAsk=onAsk)
                     } else if(expanded.isBlank()) {
-                        tabs.forEach { (name,description,icon) ->
+                        tabs.filter{it.first!="Tentang Aksara"}.forEach { (name,description,icon) ->
                             SettingsGroup(name,description,icon,false,{notice="";expanded=name}) {}
                         }
-                        SettingsGroup("Advanced Settings","Seni bina, Explorer, Deep Research dan System Monitor","settings",false,{notice="";expanded="";advancedDetail=false;advancedPage=true}) {}
                         SettingsGroup("Aksara Intelligence","Pemerhatian kognitif dan evolusi kecerdasan","research",false,{notice="";expanded="";intelligenceDetail=false;intelligencePage=true}) {}
+                        SettingsGroup("Tentang Aksara","Identiti, seni bina, versi dan status runtime","home",false,{notice="";expanded="Tentang Aksara"}) {}
+                        SettingsGroup("Advanced Settings","Seni bina, Explorer, Deep Research dan System Monitor","settings",false,{notice="";expanded="";advancedDetail=false;advancedPage=true}) {}
+
                     } else {
                         when(expanded) {
                                 "Kecerdasan & Model" -> {
                                     AksaraModuleObservatory("router",state)
-                                    SettingsLabel("Mod Thinking")
-                                    Row(horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-                                        AksaraButton("Cahaya",{onMode("cahaya")},
-                                            Modifier.weight(1f),height=35.dp,size=11f,
-                                            contentColor=if(state.mode=="cahaya")AksaraColors.gold else AksaraColors.text)
-                                        AksaraButton("Gelap",{onMode("gelap")},
-                                            Modifier.weight(1f),height=35.dp,size=11f,
-                                            contentColor=if(state.mode=="gelap")AksaraColors.gold else AksaraColors.text)
-                                    }
-                                    Spacer(Modifier.height(7.dp))
+                                    NativeThinkingContent(state,onMode)
                                     SettingsFact("Model respons terakhir",state.lastModel.ifBlank{"Belum dilaporkan"})
                                     AksaraText("Model dipilih automatik mengikut tugasan, kuota dan kesihatan provider.",size=10.5f,color=AksaraColors.muted)
                                     SettingsFact("Provider terakhir",state.lastProvider.ifBlank{"Belum disahkan"})
-                                    SettingsFact("Gateway",if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED)"Native Core V5.8" else "Web Gateway")
-                                    AksaraText("Cahaya: jawapan jelas dan praktikal. Gelap: analisis kritikal apabila relevan.",size=11f,line=16f,color=AksaraColors.muted)
+                                    SettingsFact("Gateway",if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED)"Android Native" else "Web Gateway")
                                     SettingsLabel("Multi-AI · konteks sesi biasa")
                                     if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED){
                                         AksaraText("ON secara lalai. Sejarah chat biasa boleh dihantar kepada Groq, Cloudflare Workers AI atau OpenRouter jika diperlukan. Nota memori, ringkasan terlindung, lampiran dan teks yang dikenal pasti sensitif kekal pada Gemini. Pengesanan sensitif tidak sempurna; biarkan OFF untuk sesi sulit. Tiada fallback Web Brain.",size=11f,line=16f,color=AksaraColors.muted)
@@ -242,14 +234,7 @@ internal fun AksaraSettings(
                                     SettingsGroup("Privasi & Data","Eksport dan pemadaman data setempat","book",false,{privacyPage=true}) {}
                                 }
                                 "Tentang Aksara" -> {
-                                    AksaraText("AKSARA A.I.",size=20f,weight=700,color=AksaraColors.gold,family=AksaraTypography.heading)
-                                    AksaraText("oleh Shaiful Ridhwan",size=12f,color=AksaraColors.muted)
-                                    Spacer(Modifier.height(12.dp))
-                                    SettingsFact("Versi APK",my.aksara.nativeapp.BuildConfig.VERSION_NAME)
-                                    SettingsFact("Intelligence",if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED)"Native V5.8" else "V8 · Continuous Learning V3")
-                                    SettingsFact("Source commit",my.aksara.nativeapp.BuildConfig.SOURCE_COMMIT_SHA.ifBlank{"Tidak dilaporkan"})
-                                    SettingsFact("API origin",if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED)my.aksara.nativeapp.BuildConfig.NATIVE_API_ORIGIN else my.aksara.nativeapp.BuildConfig.API_ORIGIN)
-                                    AksaraText("Android Native mengurus UI, konteks, penyimpanan dan runtime setempat. Inferens model awan menggunakan gateway yang dinyatakan. Status fungsi memerlukan ujian sebenar.",size=11f,line=16f,color=AksaraColors.muted)
+                                    AksaraAboutContent(state)
                                 }
                         }
                     }
