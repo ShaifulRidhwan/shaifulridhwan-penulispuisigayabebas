@@ -25,6 +25,7 @@ internal object LinuxPayloadDownload {
     }
     private val client = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS)
+        .callTimeout(45, TimeUnit.MINUTES)
         .followSslRedirects(false).build()
 
     @Synchronized
@@ -94,6 +95,7 @@ internal object LinuxPayloadDownload {
         file.inputStream().use { input ->
             val buffer = ByteArray(64 * 1024)
             while (true) {
+                if(Thread.currentThread().isInterrupted)throw IOException("Verification interrupted")
                 val n = input.read(buffer)
                 if (n < 0) break
                 digest.update(buffer, 0, n)
