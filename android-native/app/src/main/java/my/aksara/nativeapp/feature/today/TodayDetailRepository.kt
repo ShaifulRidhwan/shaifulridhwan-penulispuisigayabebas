@@ -191,8 +191,8 @@ internal class TodayDetailRepository(context:Context) {
     suspend fun development():TodayDevelopment=withContext(Dispatchers.IO) {
         val base="https://api.github.com/repos/ShaifulRidhwan/shaifulridhwan-penulispuisigayabebas"
         // Independent feeds load concurrently, retaining individual TTL and stale fallback.
-        val android=async { cached("commits:android",20L*60_000L,TodayDetailParsers::commits) {
-            get("$base/commits?sha=rebuild%2Faksara-android-native-v1&per_page=12")
+        val android=async { cached("commits:android-native-v5",20L*60_000L,TodayDetailParsers::commits) {
+            get("$base/commits?sha=${TodayDevelopmentSource.encodedBranch}&per_page=12")
         } }
         val web=async { cached("commits:main",60L*60_000L,TodayDetailParsers::commits) {
             get("$base/commits?sha=main&per_page=10")
