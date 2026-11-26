@@ -20,6 +20,18 @@ import my.aksara.nativeapp.core.design.*
         return
     }
     CognitivePulse(m)
+    val runtime by NativeRuntimeBus.state.collectAsState()
+    AksaraGlassSurface(Modifier.fillMaxWidth(),radius=14.dp,border=AksaraModalStyle.border){
+        Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+            AksaraText("Aktiviti alat · proses semasa",size=13f,weight=650)
+            if(runtime.metrics.isEmpty())AksaraText("Belum ada sampel alat.",size=10f,color=AksaraColors.muted)
+            runtime.metrics.entries.sortedByDescending{it.value.calls}.take(12).forEach{(id,metric)->
+                LearningBar(id,metric.success,metric.calls)
+                AksaraText("${metric.success}/${metric.calls} hasil OK · terakhir ${metric.lastMs} ms",size=10f,color=AksaraColors.muted)
+            }
+            AksaraText("Kadar hasil OK, bukan ketepatan fakta atau skor IQ.",size=10f,color=AksaraColors.muted)
+        }
+    }
     AksaraGlassSurface(Modifier.fillMaxWidth(),radius=14.dp,border=AksaraModalStyle.border){
         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             AksaraText("Learning activity",size=13f,weight=650)
@@ -77,7 +89,7 @@ import my.aksara.nativeapp.core.design.*
     val muted=AksaraColors.muted
     AksaraGlassSurface(Modifier.fillMaxWidth(),radius=14.dp,border=AksaraModalStyle.border){
         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-            AksaraText("Cognitive Observatory V2 · 24 jam",size=13f,weight=650)
+            AksaraText("Cognitive Observatory V3 · 24 jam",size=13f,weight=650)
             if(good.isEmpty()) AksaraText("Belum ada sampel masa respons.",size=10f,color=muted)
             else{
                 val recent=good.takeLast(24)
@@ -98,6 +110,7 @@ import my.aksara.nativeapp.core.design.*
             }
             if(samples.isNotEmpty()){
                 LearningBar("Respons dengan retrieval",samples.count{it.retrieved>0},samples.size)
+                LearningBar("Respons tanpa kegagalan",samples.count{!it.failed},samples.size)
                 LearningBar("Jurang bukti",samples.count{it.gap},samples.size)
                 LearningBar("Kegagalan",samples.count{it.failed},samples.size)
                 LearningBar("Semakan model dilaporkan",samples.count{it.reviewed},samples.size)
