@@ -9,7 +9,7 @@ internal object NativeCognitivePlan {
     private val deep=Regex("""\b(analisis|audit|hipotesis|mendalam|terperinci|bandingkan|kritik|semak semula|punca|trade-off|tradeoff|senario)\b""",RegexOption.IGNORE_CASE)
     private val concise=Regex("""\b(ringkas|ringkaskan|singkat|singkatkan|pendek|pendekkan|rumuskan|tiga ayat|jawapan sahaja|just the answer)\b""",RegexOption.IGNORE_CASE)
     private val correction=Regex("""\b(bukan itu|bukan tu|maksud aku|sebenarnya|pembetulan|betulkan|salah tadi)\b""",RegexOption.IGNORE_CASE)
-    private val sensitive=Regex("""\b(password|kata laluan|token|api key|secret|credential|akaun|bank|alamat|telefon|kesihatan|diagnosis|ubat|peribadi|medical)\b|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\d{6,}|https?://""",RegexOption.IGNORE_CASE)
+    private val sensitive=Regex("""\b(password|kata laluan|token|api key|secret|credential|akaun|bank|alamat|telefon|kesihatan|diagnosis|ubat|peribadi|medical|gaji|salary|private key|kad pengenalan|nric|passport|pasport|otp|pin number|access key|authorization|bearer|recovery code|seed phrase|frasa pemulihan|kata sandi|kata kunci rahsia)\b|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\d{6,}|https?://""",RegexOption.IGNORE_CASE)
     private val publicSearch=Regex("""^cari sumber awam:\s*(.+)$""",RegexOption.IGNORE_CASE)
     private val denySearch=Regex("""\b(jangan cari|tanpa carian|jangan guna web|tak perlu cari|jangan buka|no search|do not browse)\b""",RegexOption.IGNORE_CASE)
     data class Strategy(val continuity:Boolean,val correction:Boolean,val budget:Int,val publicQuery:String?,val reasoning:String)
