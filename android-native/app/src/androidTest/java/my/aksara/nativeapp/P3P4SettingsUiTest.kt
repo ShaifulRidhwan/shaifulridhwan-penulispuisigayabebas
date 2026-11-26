@@ -8,6 +8,16 @@ import org.junit.Test
 
 class P3P4SettingsUiTest {
     @get:Rule val compose=createAndroidComposeRule<VisualTestActivity>()
+    @Test fun compactHubUsesSharedModalAndOnlyFourDestinations(){
+        compose.setContent { AksaraScreen(ChatState(loaded=true),initialOverlay="portal") }
+        compose.onNodeWithTag("aksara-glass-modal").assertExists()
+        listOf("Laman Utama","Novel • Perpustakaan","Studio • Jana Imej","Game").forEach {
+            compose.onNodeWithText(it).assertExists()
+        }
+        compose.onNodeWithText("Media Engine").assertDoesNotExist()
+        compose.onNodeWithText("Game").performClick()
+        compose.onNodeWithText("Game • Chess").assertExists()
+    }
     @Test fun compactDirectoryAndProgressiveDetails(){
         compose.setContent { AksaraScreen(ChatState(loaded=true,memoryEnabled=true),initialOverlay="settings") }
         val groups=listOf("Kecerdasan & Model","Chat & Lampiran","Voice & Audio","Memori & Privasi","Tentang Aksara","Advanced Settings")
