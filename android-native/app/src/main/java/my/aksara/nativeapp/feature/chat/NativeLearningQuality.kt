@@ -15,9 +15,13 @@ internal object NativeLearningQuality {
         val line="[Kemahiran Aksara] $topic => $lesson"
         val s=AksaraContinuousLearning.sync(SavedConversationContext(memoryNotes=line),now=1)
         val negative=s.learning.copy(skills=s.learning.skills.map{it.copy(negative=2)})
+        val retired=s.learning.copy(skills=s.learning.skills.map{it.copy(retired=true)})
+        val unrelated="__fixture_98173_unrelated__"
         return listOf("Penapis keselamatan" to safeLesson(topic,lesson),
             "Retrieval topik" to ContextPolicy.selectMemory(line,topic,s.learning).contains(lesson),
-            "Kuarantin maklum balas negatif" to ContextPolicy.selectMemory(line,topic,negative).isBlank())
+            "Kuarantin maklum balas negatif" to ContextPolicy.selectMemory(line,topic,negative).isBlank(),
+            "Kemahiran tidak aktif" to ContextPolicy.selectMemory(line,topic,retired).isBlank(),
+            "Tidak bocor ke topik luar" to ContextPolicy.selectMemory(line,unrelated,s.learning).isBlank())
     }
     fun preference(q:String,s:SavedConversationContext):AksaraReflection.Command?{
         val prefix="pilihan kekal:"
