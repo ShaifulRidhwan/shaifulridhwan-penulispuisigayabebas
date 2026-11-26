@@ -16,9 +16,9 @@ class P3P4SettingsUiTest {
         compose.onNodeWithText("Voice & Audio").performClick()
         compose.onNodeWithText("Buka Voice & pilih peranti").assertExists()
         compose.onNodeWithText("‹").performClick()
-        compose.onNodeWithText("Advanced Settings").performClick()
-        compose.onNodeWithText("Intelligence Laboratory").performClick()
+        compose.onNodeWithText("Aksara Intelligence").performClick()
+        compose.onNodeWithText("Continuous Learning").performClick()
         compose.onNodeWithText("Learning activity").assertExists()
-        compose.onNodeWithText("Learning audit · 8 peristiwa terakhir").assertDoesNotExist()
+        compose.onNodeWithText("Learning audit · 8 peristiwa terakhir").assertExists()
     }
 }
