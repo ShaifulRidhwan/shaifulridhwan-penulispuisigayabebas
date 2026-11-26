@@ -27,6 +27,10 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 
 // No API credentials, no inference calls, and no app-specific backend changes.
+internal object TodayDevelopmentSource {
+    const val ANDROID_BRANCH="feature/aksara-native-v5"
+    val encodedBranch: String get()=java.net.URLEncoder.encode(ANDROID_BRANCH,"UTF-8")
+}
 internal enum class TodayFreshness { LIVE, CACHED, STALE, UNAVAILABLE }
 internal data class TodayFeed<T>(
     val value:T?, val fromCache:Boolean, val updatedAt:Long?,
@@ -343,13 +347,13 @@ internal class TodayRepository(context:Context) {
         }
 
     suspend fun github(force:Boolean=false):TodayFeed<TodayCommit> =
-        cached("github-v6",TodayRefreshCoordinator.GITHUB_TTL_MS,force,TodayParsers::commit) {
+        cached("github-native-v5-current",TodayRefreshCoordinator.GITHUB_TTL_MS,force,TodayParsers::commit) {
             val base="https://api.github.com/repos/ShaifulRidhwan/shaifulridhwan-penulispuisigayabebas"
-            val commits=JSONArray(request(base+"/commits?sha=feature%2Faksara-native-v6&per_page=1"))
+            val commits=JSONArray(request(base+"/commits?sha="+TodayDevelopmentSource.encodedBranch+"&per_page=1"))
             require(commits.length()>0) { "Tiada commit" }
             // CI may be temporarily unavailable; preserve the real commit and mark CI unknown.
             val runs=runCatching {
-                JSONObject(request(base+"/actions/runs?branch=feature%2Faksara-native-v6&per_page=10"))
+                JSONObject(request(base+"/actions/runs?branch="+TodayDevelopmentSource.encodedBranch+"&per_page=10"))
                     .optJSONArray("workflow_runs") ?: JSONArray()
             }.getOrDefault(JSONArray())
             // Public events are optional: rate limits must not hide a confirmed commit.
