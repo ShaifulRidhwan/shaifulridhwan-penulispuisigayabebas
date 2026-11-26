@@ -122,7 +122,7 @@ class AksaraLinuxViewModel(app: Application) : AndroidViewModel(app),
         problem = null
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) {
+                kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
                     AksaraLinuxRuntime.install(getApplication()) { progress ->
                         AksaraLinuxBootstrap.progress(getApplication(), progress)
                         // Install runs on Dispatchers.IO; Compose snapshot state is
@@ -147,10 +147,8 @@ class AksaraLinuxViewModel(app: Application) : AndroidViewModel(app),
             } catch (failure: Exception) {
                 problem = failure.message ?: "Pemasangan Kali gagal."
                 installStatus = "Pemasangan gagal."
-                AksaraLinuxBootstrap.output(getApplication()).appendText(
-                    "[ERROR] " + problem + "\n")
-                AksaraLinuxBootstrap.done(getApplication()).writeText(
-                    "[FAILED] Mulakan semula sesi setup untuk cuba lagi.\n")
+                runCatching { AksaraLinuxBootstrap.output(getApplication()).appendText("[ERROR] " + problem + "\n") }
+                runCatching { AksaraLinuxBootstrap.done(getApplication()).writeText("[FAILED] Mulakan semula sesi setup untuk cuba lagi.\n") }
             } finally {
                 installing = false
             }
