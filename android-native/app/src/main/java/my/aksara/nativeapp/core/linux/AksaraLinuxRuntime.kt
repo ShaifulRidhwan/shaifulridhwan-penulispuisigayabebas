@@ -106,6 +106,7 @@ internal object AksaraLinuxRuntime {
         require(staging.mkdirs()) { "Tidak dapat menyediakan storan Linux." }
 
         try {
+            LinuxLegacyRecovery.preserve(context.filesDir)?.let { onProgress(LinuxInstallProgress(0, it)) }
             val spec = payload(context)
             val totalEntries = spec.entries
             val downloadDir = File(context.filesDir, "linux-download")
@@ -233,6 +234,7 @@ internal object AksaraLinuxRuntime {
             require(!target.exists()) {
             "Rootfs wujud semasa install; aktivasi dibatalkan tanpa overwrite."
         }
+            verifyGuest(staging, context)
             require(staging.renameTo(target)) { "Tidak dapat mengaktifkan rootfs Linux." }
             downloaded.delete()
             onProgress(LinuxInstallProgress(100, "Kali sedia digunakan", count, totalEntries))
@@ -254,6 +256,31 @@ internal object AksaraLinuxRuntime {
         }
         true
     }.getOrDefault(false)
+
+    private fun verifyGuest(root: File, context: Context) {
+        val binary = proot(context)
+        val command = listOf(binary.absolutePath, "-0", "--kill-on-exit", "-r", root.absolutePath,
+            "-b", "/dev", "-b", "/proc", "-w", "/", "/usr/bin/dpkg", "--print-architecture")
+        val log = File.createTempFile("kali-validation-", ".log", context.cacheDir)
+        var process: Process? = null
+        try {
+            val builder = ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log)
+            builder.environment().apply {
+                clear()
+                put("PATH", "/usr/bin:/bin")
+                put("HOME", "/root")
+                put("PROOT_LOADER", loader(context).absolutePath)
+                put("PROOT_TMP_DIR", context.cacheDir.absolutePath)
+                put("PROOT_NO_SECCOMP", "1")
+            }
+            val running = builder.start()
+            process = running
+            require(running.waitFor(20, java.util.concurrent.TimeUnit.SECONDS)) { "Ujian runtime Kali tamat masa" }
+            require(running.exitValue() == 0 && log.length() <= 65536 && log.readLines().any { it.trim() == "arm64" }) {
+                "Runtime Kali ARM64 tidak dapat dijalankan"
+            }
+        } finally { process?.destroyForcibly(); log.delete() }
+    }
 
     private fun installShellIdentity(root: File) {
         val file = File(root, LinuxShellIdentity.relativePath)

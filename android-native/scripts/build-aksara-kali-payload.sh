@@ -24,11 +24,26 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 test "$(dpkg --print-architecture)" = arm64
 . /etc/os-release
 test "$ID" = kali
-printf '%s\n' 'deb https://http.kali.org/kali kali-rolling main contrib non-free non-free-firmware' > /etc/apt/sources.list
+# Official signed Kali repository. Minimal image may not yet have CA certificates.
+# APT validates InRelease with the distribution keyring even over HTTP.
+test -s /usr/share/keyrings/kali-archive-keyring.gpg
+: > /etc/apt/sources.list
+mkdir -p /etc/apt/sources.list.d
+cat > /etc/apt/sources.list.d/kali.sources <<'SOURCES'
+Types: deb
+URIs: http://http.kali.org/kali/
+Suites: kali-rolling
+Components: main contrib non-free non-free-firmware
+Signed-By: /usr/share/keyrings/kali-archive-keyring.gpg
+SOURCES
+
 # Prevent service startup in the container. Do not relax apt signature checks.
 printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d
 chmod 755 /usr/sbin/policy-rc.d
-apt-get -o Acquire::Retries=3 update
+apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update
+apt-get -o Acquire::Retries=3 install -y --no-install-recommends ca-certificates
+sed -i 's|URIs: http://|URIs: https://|' /etc/apt/sources.list.d/kali.sources
+apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update
 apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
  bash zsh busybox coreutils findutils grep sed gawk tar gzip zip unzip less nano vim man-db \
  ca-certificates curl wget openssl dnsutils iproute2 netcat-openbsd git openssh-client openssh-server \

@@ -147,6 +147,13 @@ jobs:
           bash android-native/scripts/build-aksara-kali-payload.sh "$RUNNER_TEMP/kali-delivery"
           test -s android-native/app/src/main/assets/linux/kali-payload.properties
           ! find android-native/app/src/main/assets/linux -name '*.bundle' | grep .
+      - name: Prepare official Kali identification watermark
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --max-time 90 'https://gitlab.com/kalilinux/documentation/press-pack/-/raw/360c018b5cf65179ad3883d393b8ccbdfa674bc7/Kali/Logomark/kali-dragon-white.svg' -o "$RUNNER_TEMP/kali-dragon.svg"
+          python3 -m pip install --quiet --disable-pip-version-check cairosvg==2.7.1
+          python3 -m cairosvg "$RUNNER_TEMP/kali-dragon.svg" -o android-native/app/src/main/assets/linux/kali-dragon.png --output-width 512
+          test -s android-native/app/src/main/assets/linux/kali-dragon.png
       - name: Compile ARM64 APK and run unit tests
         working-directory: android-native
         run: |

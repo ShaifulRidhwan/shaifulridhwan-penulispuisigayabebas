@@ -29,6 +29,7 @@ internal object LinuxPayloadDownload {
 
     @Synchronized
     fun fetch(manifest: Manifest, cache: File, onProgress: (Long, Long) -> Unit = { _, _ -> }): File {
+        require(!Files.isSymbolicLink(cache.toPath()))
         require(cache.isDirectory || cache.mkdirs())
         val verified = File(cache, manifest.sha256 + ".bundle")
         val partial = File(cache, manifest.sha256 + ".part")

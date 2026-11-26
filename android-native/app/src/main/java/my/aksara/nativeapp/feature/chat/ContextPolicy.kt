@@ -121,7 +121,7 @@ object ContextPolicy {
     }
     fun selectMemory(notes:String,question:String,ledger:my.aksara.nativeapp.core.storage.LearningLedger?=null,semanticTopics:List<String> = emptyList()):String {
         val target=conceptTokens(question)
-        val lines=NativeMemoryIntegrity.consolidate(notes).trim().take(8000).lines().map{it.trim()}.filter{it.isNotEmpty()&&NativeMemoryIntegrity.eligibleNote(it)}
+        val lines=NativeMemoryIntegrity.consolidate(notes).trim().take(8000).lines().map{it.trim()}.filter{it.isNotEmpty()&&NativeMemoryIntegrity.eligibleNote(it)&&!LinuxMigrationContext.obsoleteNote(it)}
         val active=ledger?.skills?.associateBy{it.topic.trim().lowercase(Locale.ROOT)}.orEmpty()
         val ranked=lines.filter{it.startsWith(skillMarker)}.mapNotNull{line->
             val topic=line.removePrefix(skillMarker).substringBefore(" => ").trim()

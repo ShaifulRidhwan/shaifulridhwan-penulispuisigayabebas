@@ -529,8 +529,13 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     catch(e:CancellationException){throw e}catch(_:Exception){emptyList()}
                 }else emptyList()
                 val payload = WebBrainBridge.chatPayload(
-                    question = question, completed = completed, thoughtMode = state.value.mode,
-                    summary = savedContext.summary, memoryEnabled = savedContext.memoryEnabled,
+                    question = if (LinuxMigrationContext.concernsLinux(question)) {
+                        val facts = withContext(Dispatchers.IO) { LinuxMigrationContext.runtimeInstruction(getApplication<Application>()) }
+                        question + "\n\n[Konteks runtime aplikasi, bukan permintaan tambahan: " + facts + "]"
+                    } else question, completed = completed.map { row ->
+                        row.copy(text=LinuxMigrationContext.historyForInference(row.text))
+                    }, thoughtMode = state.value.mode,
+                    summary = LinuxMigrationContext.historyForInference(savedContext.summary), memoryEnabled = savedContext.memoryEnabled,
                     memoryNotes = savedContext.memoryNotes, thoughtLedger = savedContext.thoughtLedger,
                     documentText = effective?.documentText ?: documentText,
                     documentName = effective?.documentName ?: documentName,

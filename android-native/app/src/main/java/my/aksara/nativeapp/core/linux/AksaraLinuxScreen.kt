@@ -21,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -249,6 +250,12 @@ fun AksaraLinuxScreen(
                             Modifier.weight(1f), size = 10f, color = AksaraColors.muted)
 
                     }
+                    val kaliMark = remember(context) {
+                        runCatching { context.assets.open("linux/kali-dragon.png").use {
+                            android.graphics.BitmapFactory.decodeStream(it)
+                        } }.getOrNull()
+                    }
+                    Box(Modifier.fillMaxSize()) {
                     AndroidView(
                         factory = { context ->
                             TerminalView(context, null).apply {
@@ -269,6 +276,12 @@ fun AksaraLinuxScreen(
                         onRelease = { terminal -> vm.detach(terminal) },
                         modifier = Modifier.fillMaxSize()
                     )
+                    kaliMark?.let { mark ->
+                        Image(bitmap = mark.asImageBitmap(), contentDescription = null,
+                            modifier = Modifier.align(Alignment.Center).fillMaxWidth(0.58f),
+                            alpha = 0.10f)
+                    }
+                    }
                 }
 
                 // Same glass radius and blur as both header capsules.
