@@ -118,7 +118,7 @@ val DialogGradient: Brush get() = SharedDialogGradient
     val backdropEffects=ancestorPaints.fold(Modifier.hazeEffect(haze,effectStyle)){m,paint->m.hazeEffect(paint,effectStyle)}
     val outlineAccent = LocalGlassOutlineAccent.current
     val outline = if (outlineAccent != null && border.alpha > 0f)
-        outlineAccent.copy(alpha = border.alpha.coerceAtLeast(.48f)) else border
+        outlineAccent.copy(alpha = border.alpha.coerceAtLeast(.82f)) else border
     Box(modifier.clip(shape).border(1.dp,outline,shape)) {
         // CSS backdrop-filter establishes a backdrop root. Descendant filters sample
         // this surface's translucent paint, while the parent backdrop stays behind it.
