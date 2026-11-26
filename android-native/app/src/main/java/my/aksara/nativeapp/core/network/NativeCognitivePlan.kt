@@ -13,7 +13,7 @@ internal object NativeCognitivePlan {
     private val publicSearch=Regex("""^cari sumber awam:\s*(.+)$""",RegexOption.IGNORE_CASE)
     private val denySearch=Regex("""\b(jangan cari|tanpa carian|jangan guna web|tak perlu cari|jangan buka|no search|do not browse)\b""",RegexOption.IGNORE_CASE)
     data class Strategy(val continuity:Boolean,val correction:Boolean,val budget:Int,val publicQuery:String?,val reasoning:String)
-    fun plan(question:String,history:JSONArray?,effort:String):Strategy{
+    fun plan(question:String,history:JSONArray?,effort:String,mode:String="cahaya"):Strategy{
         val q=normalizeIntent(question)
         val continuity=history!=null&&history.length()>0&&follow.containsMatchIn(q)
         val correcting=correction.containsMatchIn(q)
@@ -21,7 +21,7 @@ internal object NativeCognitivePlan {
         val reasoning=when{
             correcting->"repair"
             continuity->"continuity"
-            deep.containsMatchIn(q)->"analysis"
+            deep.containsMatchIn(q)||mode=="gelap"&&effort!="low"&&format(q)=="default"->"analysis"
             else->"direct"
         }
         val budget=when{format(q) in setOf("concise","one_sentence","two_sentences","three_sentences")->1000;effort=="high"->4400;effort=="medium"->2500;else->1600}
