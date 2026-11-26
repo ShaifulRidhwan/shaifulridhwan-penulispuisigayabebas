@@ -37,6 +37,21 @@ class LiveExecutionIntentTest {
         assertNull(NativeToolRouter.explicit("tulis puisi tentang wakti solat"))
         assertEquals("subuh",NativeToolRouter.explicit("waktu solat subuh")?.argument)
     }
+    @Test fun providerRefreshKeepsExplicitNativeIntent(){
+        val request=NativeRuntimePlanner.plan("refresh provider")?.requests?.singleOrNull()
+        assertEquals(NativeToolRouter.Tool.PROVIDER_HEALTH,request?.tool)
+        assertEquals(true,request?.refresh)
+        val prior=listOf(my.aksara.nativeapp.core.storage.Message("1","user","status multi ai"))
+        assertEquals(true,NativeRuntimePlanner.plan("refresh",prior)?.requests?.singleOrNull()?.refresh)
+        assertNull(NativeRuntimePlanner.plan("tulis puisi tentang provider"))
+    }
+    @Test fun privateLearningReportsDoNotEnterCloudHistory(){
+        for(model in listOf("native-skill-transfer","native-experience-replay","adaptive-learning-v1","adaptive-reflection-v2")){
+            val rows=listOf(my.aksara.nativeapp.core.storage.Message("1","user","semak rekod setempat"),
+                my.aksara.nativeapp.core.storage.Message("2","assistant","nota peribadi",model=model))
+            assertTrue(NativeEpisodicMemory.cloudHistory(rows).isEmpty())
+        }
+    }
     @Test fun lifecycleLabel(){
         assertEquals("Mencari ingatan sesi setempat",ChatResponseLifecycle.label("recall"))
         assertEquals("",ChatResponseLifecycle.label("unknown"))
