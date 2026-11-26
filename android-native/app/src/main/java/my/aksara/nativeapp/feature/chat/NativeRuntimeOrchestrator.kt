@@ -38,6 +38,17 @@ internal object NativeRuntimePlanner {
     private val follow=Regex("^(?:semak(?:kan)?|check|cek|refresh|segar semula|ulang semakan|cuba lagi)(?: (?:lagi|semula|sekali lagi|balik|yang tadi|tu|itu))?$")
     fun plan(question:String,previous:List<Message> = emptyList()):Plan?{
         val q=norm(question)
+        // Explicit compound observations stay local and do not send one tool's output to another.
+        if(q.length<=500 && !q.contains('\n') && !blocked.containsMatchIn(q)){
+            val clauses=question.split(';').map{it.trim()}
+            if(clauses.size in 2..4 && clauses.none{it.isBlank()}){
+                val requests=clauses.mapNotNull{NativeToolRouter.explicit(LiveExecutionIntent.nativeQuestion(it))}
+                val local=setOf(NativeToolRouter.Tool.MONITOR,NativeToolRouter.Tool.LINUX,NativeToolRouter.Tool.EXPLORER,NativeToolRouter.Tool.STUDIO,NativeToolRouter.Tool.REGISTRY)
+                if(requests.size==clauses.size&&requests.all{it.tool in local}&&requests.map{it.tool}.distinct().size==requests.size)
+                    return Plan(requests,sequential=true)
+                return null
+            }
+        }
         NativeToolRouter.explicit(question)?.let{return Plan(listOf(it))}
         if(q.length>500||q.contains('\n'))return null
         if(follow.matches(q)){
