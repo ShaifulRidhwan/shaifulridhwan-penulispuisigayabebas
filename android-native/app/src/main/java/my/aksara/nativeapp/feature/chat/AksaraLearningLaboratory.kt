@@ -98,7 +98,7 @@ import my.aksara.nativeapp.core.design.*
                     val step=size.width/(recent.size.coerceAtLeast(1))
                     recent.forEachIndexed{i,s->
                         val height=(s.latencyMs.toFloat()/max)*size.height
-                        drawLine(gold,Offset((i+0.5f)*step,size.height),Offset((i+0.5f)*step,size.height-height),strokeWidth=(step*0.65f).coerceAtLeast(1f))
+                        drawLine(my.aksara.nativeapp.core.design.AksaraColors.crimson,Offset((i+0.5f)*step,size.height),Offset((i+0.5f)*step,size.height-height),strokeWidth=(step*0.65f).coerceAtLeast(1f))
                     }
                 }
                 AksaraText("Purata "+(good.map{it.latencyMs}.average()/1000.0).let{String.format(java.util.Locale.ROOT,"%.1f s",it)}+" · "+good.size+" sampel · puncak "+max+" ms",size=10f,color=muted)
