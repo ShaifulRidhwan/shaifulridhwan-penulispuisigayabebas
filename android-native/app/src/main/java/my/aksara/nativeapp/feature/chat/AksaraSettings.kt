@@ -277,7 +277,7 @@ private fun SettingsFact(name:String,value:String) {
 }
 
 @Composable
-private fun SettingsGroup(name:String,description:String,icon:String,open:Boolean,
+internal fun SettingsGroup(name:String,description:String,icon:String,open:Boolean,
     toggle:()->Unit,content:@Composable ()->Unit
 ) {
     AksaraGlassSurface(Modifier.fillMaxWidth(),radius=14.dp,blur=4.dp,
