@@ -8,7 +8,7 @@ state=/root/.local/state/aksara-agents
 mkdir -p "$state" /workspace/agents/{opencode,openclaw,hermes}
 socket=aksara-agents
 session=agents
-tm() { tmux -L "$socket" "$@"; }
+tm() { tmux -L "$socket" "$@" 8>&-; }
 node_home=/opt/aksara-agents/node
 claw_home=/opt/aksara-agents/openclaw
 hermes_commit=8fc0374447313e276f6b9a2764bfc750190c966a
@@ -70,7 +70,7 @@ run_agent() {
   cd "/workspace/agents/$agent"
   printf 'Installing/verifying %s (one installer at a time)...\n' "$agent"
   # Serialize heavy dependency installs; release before interactive agent starts.
-  if ! flock -x "$state/install.lock" /usr/local/bin/aksara-agents install "$agent"; then
+  if ! flock -x -o "$state/install.lock" /usr/local/bin/aksara-agents install "$agent"; then
     printf '%s\n' "Installation failed: $agent. Use aksara-agents restart $agent to retry."
     return 1
   fi
