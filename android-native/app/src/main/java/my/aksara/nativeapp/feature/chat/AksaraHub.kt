@@ -34,8 +34,7 @@ internal val AksaraHubDestinations=listOf(
 @Composable internal fun AksaraHub(onClose:()->Unit,onNavigate:(String)->Unit){
     AksaraGlassModal(onClose=onClose,preferredHeight=370.dp){
         BoxWithConstraints(Modifier.fillMaxSize().padding(16.dp)){
-            val compact=maxHeight<330.dp
-            Column(Modifier.fillMaxSize().then(if(compact)Modifier.verticalScroll(rememberScrollState()) else Modifier)){
+            AksaraModalPages(Modifier.fillMaxSize()){
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     Column(Modifier.weight(1f)){
                         AksaraText("AKSARA HUB",size=16f,weight=700,family=AksaraTypography.heading)
@@ -44,11 +43,9 @@ internal val AksaraHubDestinations=listOf(
                     AksaraButton("×",onClose,Modifier.width(44.dp),height=44.dp,size=20f,radius=13.dp)
                 }
                 Spacer(Modifier.height(10.dp))
-                Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
-                    AksaraHubDestinations.forEach{destination->
+                AksaraHubDestinations.forEach{destination->
                         SettingsGroup(destination.title,destination.description,destination.icon,false,{onNavigate(destination.route)}){}
                     }
-                }
             }
         }
     }
