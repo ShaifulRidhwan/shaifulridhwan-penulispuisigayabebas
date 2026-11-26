@@ -470,12 +470,12 @@ private fun AksaraRuntimeGraph(label:String,values:List<Double>,minScale:Double)
                 val baseline=size.height
                 for(i in 0..2){
                     val y=baseline*i/2
-                    drawLine(AksaraColors.muted.copy(alpha=.22f),androidx.compose.ui.geometry.Offset(0f,y),androidx.compose.ui.geometry.Offset(size.width,y),strokeWidth=1f)
+                    drawLine(AksaraColors.crimson.copy(alpha=.22f),androidx.compose.ui.geometry.Offset(0f,y),androidx.compose.ui.geometry.Offset(size.width,y),strokeWidth=1f)
                 }
                 values.zipWithNext().forEachIndexed{i,(a,b)->
                     val x1=spacing*(30-values.size+i)
                     val x2=x1+spacing
-                    drawLine(AksaraColors.gold,androidx.compose.ui.geometry.Offset(x1,baseline*(1-(a/peak).coerceIn(0.0,1.0).toFloat())),androidx.compose.ui.geometry.Offset(x2,baseline*(1-(b/peak).coerceIn(0.0,1.0).toFloat())),strokeWidth=2.dp.toPx())
+                    drawLine(AksaraColors.crimson,androidx.compose.ui.geometry.Offset(x1,baseline*(1-(a/peak).coerceIn(0.0,1.0).toFloat())),androidx.compose.ui.geometry.Offset(x2,baseline*(1-(b/peak).coerceIn(0.0,1.0).toFloat())),strokeWidth=2.dp.toPx())
                 }
             }
         }
