@@ -60,7 +60,8 @@ internal object NativeToolRouter {
             val name=Regex("\\b(subuh|syuruk|zohor|asar|maghrib|isyak)\\b").find(q)?.value.orEmpty()
             return Request(Tool.PRAYER,if(name.isBlank()&&q.contains("seterusnya")) "next" else name,refresh)
         }
-        if(Regex("^(?:(?:semak|semakkan|cek|check|refresh|apa|tolong) )*(?:commit|git commit|github|status commit)(?: (?:terbaru|terkini|latest|kita|apa|sekarang|android|aksara|hari ini|hari ni))*$").matches(q))return Request(Tool.COMMIT,refresh=refresh)
+        if(Regex("^(?:(?:semak|semakkan|cek|check|refresh|apa|tolong|tunjuk) )*(?:commit|git commit|github|status commit|aktiviti pembangunan)(?: (?:github|terbaru|terkini|latest|kita|apa|sekarang|android|aksara|shaiful|ridhwan|native gateway|gateway|hari ini|hari ni))*$").matches(q))
+            return Request(Tool.COMMIT,if(q.contains("gateway"))TodayDevelopmentSource.GATEWAY_BRANCH else TodayDevelopmentSource.ANDROID_BRANCH,refresh||q.contains("terbaru")||q.contains("latest"))
         if(Regex("^(?:(?:semak|semakkan|cek|check|refresh|berapa|apa|tolong) )*(?:ram|memori peranti|bateri|battery|storage|storan|suhu|thermal|rangkaian|system monitor|status sistem|status peranti)(?: (?:aku|telefon|peranti|tinggal|berapa|sekarang|terkini|ni|ini|aksara|lagi))*$").matches(q))return Request(Tool.MONITOR,refresh=refresh)
         val pkg=Regex("^(?:(?:semak|semakkan|cek|check|refresh|apa|tolong|adakah) )*(gcc|g\\+\\+|clang|python3?|ffmpeg|tmux|git|node(?:js)?|rustc|go)(?: (?:dah|sudah|ada|dipasang|terpasang|ke|tak|belum|dalam|aksara|linux|kali|alpine|versi))*$").matchEntire(q)
         if(pkg!=null && q.contains(' '))return Request(Tool.LINUX,pkg.groupValues[1],refresh)
@@ -239,9 +240,10 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
         }
     }
     private suspend fun commit(r:NativeToolRouter.Request):ChatEvent.Done {
-        val f=today.github(r.refresh);val v=f.value?:return unavailable(r,"GitHub tidak tersedia")
+        val branch=if(r.argument==TodayDevelopmentSource.GATEWAY_BRANCH)TodayDevelopmentSource.GATEWAY_BRANCH else TodayDevelopmentSource.ANDROID_BRANCH
+        val f=today.github(r.refresh,branch);val v=f.value?:return unavailable(r,"GitHub tidak tersedia untuk "+branch)
         val safe=v.message.replace(Regex("[\\r\\n]+")," ").take(400)
-        return answer(r,"**Aktiviti pembangunan · Aksara Today**\n\nBranch dipantau: "+my.aksara.nativeapp.feature.today.TodayDevelopmentSource.ANDROID_BRANCH+"\nCommit: "+v.sha+"\nMesej: "+safe+"\nTarikh: "+v.date+"\nCI: "+v.ci+"\n\n"+freshness(f)+"\nSumber: [GitHub]("+v.url+")")
+        return answer(r,"**Aktiviti pembangunan · Aksara Today**\n\nBranch dipantau: "+branch+"\nCommit: "+v.sha+"\nMesej: "+safe+"\nTarikh: "+v.date+"\nCI: "+v.ci+"\n\n"+freshness(f)+"\nSumber: [GitHub]("+v.url+")")
     }
     private suspend fun monitor(r:NativeToolRouter.Request)=withContext(Dispatchers.IO){
         val s=AksaraRuntimeSampler.sample(context)
