@@ -55,22 +55,7 @@ internal object IntelligenceCatalogue{
     AksaraText(IntelligenceCatalogue.entries.first{it.title==page}.subtitle,size=11f,color=AksaraColors.gold)
     when(page){
         "Skill Intelligence"->{
-            val registry=NativeSkillRegistryV9.catalogue
-            val bus by NativeRuntimeBus.state.collectAsState()
-            val selected=state.nativeTrace?.coreSkills.orEmpty()
-            IntelligenceFact("Skill berdaftar",registry.size.toString()+" · 100 asli + 40 NVIDIA + 10 Hermes")
-            IntelligenceFact("Domain",registry.map{it.domain}.distinct().size.toString())
-            IntelligenceFact("Permintaan terakhir",registry.filter{it.id in selected}.joinToString{it.title}.ifBlank{"Belum ada pemilihan cloud"})
-            IntelligenceFact("Outcome request",state.nativeTrace?.outcome?:"Belum dilaporkan")
-            val metrics=if(state.memoryEnabled)bus.metrics.filterKeys{it.startsWith("skill.v9.")}else emptyMap()
-            IntelligenceFact("Skill pernah dipilih (sesi proses)",metrics.size.toString()+" / "+registry.size)
-            registry.groupBy{it.domain}.forEach{(domain,skills)->
-                val observed=skills.count{metrics.containsKey("skill.v9."+it.id)}
-                IntelligenceFact(domain,observed.toString()+" / "+skills.size+" pernah dipilih · "+skills.joinToString{it.title})
-            }
-            if(state.memoryEnabled)AksaraLearningLaboratory(state)
-            else IntelligenceNote("Memori OFF: pembelajaran dihormati.")
-            IntelligenceNote("Adaptasi luar ialah panduan teks, bukan runtime NVIDIA/Hermes. Pemilihan bukan bukti kemahiran berjaya. Pengukuran setempat ialah aktiviti proses; draf, kelulusan dan rollback guna ledger sedia ada.")
+            AksaraSkillContent(state)
         }
         "Cognitive Engine"->{
             val trace=state.nativeTrace
@@ -192,4 +177,23 @@ internal object IntelligenceCatalogue{
             BasicTextField(value,onChange,Modifier.fillMaxWidth(),textStyle=AksaraTypography.style(12f,17f),cursorBrush=androidx.compose.ui.graphics.SolidColor(AksaraColors.gold),singleLine=true)
         }
     }
+}
+
+@Composable internal fun AksaraSkillContent(state:ChatState){
+            val registry=NativeSkillRegistryV9.catalogue
+            val bus by NativeRuntimeBus.state.collectAsState()
+            val selected=state.nativeTrace?.coreSkills.orEmpty()
+            IntelligenceFact("Skill berdaftar",registry.size.toString()+" · 100 asli + 40 NVIDIA + 10 Hermes")
+            IntelligenceFact("Domain",registry.map{it.domain}.distinct().size.toString())
+            IntelligenceFact("Permintaan terakhir",registry.filter{it.id in selected}.joinToString{it.title}.ifBlank{"Belum ada pemilihan cloud"})
+            IntelligenceFact("Outcome request",state.nativeTrace?.outcome?:"Belum dilaporkan")
+            val metrics=if(state.memoryEnabled)bus.metrics.filterKeys{it.startsWith("skill.v9.")}else emptyMap()
+            IntelligenceFact("Skill pernah dipilih (sesi proses)",metrics.size.toString()+" / "+registry.size)
+            registry.groupBy{it.domain}.forEach{(domain,skills)->
+                val observed=skills.count{metrics.containsKey("skill.v9."+it.id)}
+                IntelligenceFact(domain,observed.toString()+" / "+skills.size+" pernah dipilih · "+skills.joinToString{it.title})
+            }
+            if(state.memoryEnabled)AksaraLearningLaboratory(state)
+            else IntelligenceNote("Memori OFF: pembelajaran dihormati.")
+            IntelligenceNote("Adaptasi luar ialah panduan teks, bukan runtime NVIDIA/Hermes. Pemilihan bukan bukti kemahiran berjaya. Pengukuran setempat ialah aktiviti proses; draf, kelulusan dan rollback guna ledger sedia ada.")
 }
