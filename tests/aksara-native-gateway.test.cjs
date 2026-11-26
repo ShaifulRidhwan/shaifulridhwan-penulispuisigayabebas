@@ -285,3 +285,19 @@ test("Gemini metadata 429 is honest; it does not become HTTP 200",async()=>{
  assert.equal(row.reason,"metadata_rate_limit");
  assert.equal(await G.probeGeminiConnection({env:{},fetchFn:async()=>{throw Error("must not call");}}),null);
 });
+
+test("Master reliability: chat budget is isolated from auxiliary work and manual health",()=>{
+ const buckets=new Map(),now=100000;
+ for(let i=0;i<4;i++)assert.equal(G.throttle("client","summary",now,buckets),false);
+ assert.equal(G.throttle("client","reflection",now,buckets),true);
+ for(let i=0;i<3;i++)assert.equal(G.throttle("client","health",now,buckets),false);
+ assert.equal(G.throttle("client","health",now,buckets),true);
+ for(let i=0;i<12;i++)assert.equal(G.throttle("client","chat",now,buckets),false);
+ assert.equal(G.throttle("client","chat",now,buckets),true);
+ assert.equal(G.throttle("client","chat",now+60000,buckets),false);
+});
+test("Master reliability: first provider leaves a bounded recovery window",()=>{
+ assert.equal(G.providerWindow(24000,4),12000);
+ assert.equal(G.providerWindow(24000,2),16000);
+ assert.equal(G.providerWindow(24000,0),18000);
+});

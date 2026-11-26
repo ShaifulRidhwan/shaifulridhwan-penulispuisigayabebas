@@ -123,14 +123,16 @@ function providerFailure(configured,attempted,lastStatus,runtime,now=Date.now())
  return {status:lastStatus===429||quotaOnly?429:503,retryAfterSeconds:waits.length?Math.min(...waits):0};
 }
 function providerWindow(remaining,pending){
- return Math.max(1,Math.min(18000,pending?Math.max(1000,remaining-8000):remaining));
+ const count=typeof pending==="number"?pending:pending?1:0;
+ const reserve=count>0?Math.min(12000,Math.max(8000,count*3000)):0;
+ return Math.max(1,Math.min(18000,count?Math.max(1000,remaining-reserve):remaining));
 }
 async function gemini(r,system,question,tools,{signal,onDelta,deadline,firstBudget=18000,fetchFn=fetch}){
  let model=modelFor(r.effort);const slot=r.files.length?null:Pool.pick();
  const started=Date.now();
  let retried=false;
  const key=r.files.length?process.env.GEMINI_API_KEY:slot?.apiKey;
- if(!key)throw fail(503,"Gemini tidak tersedia.");
+ if(!key){const rows=Pool.snapshot(process.env,model);const quota=!r.files.length&&rows.length>0&&rows.every(x=>x.status==="offline"&&x.http===429);throw fail(quota?429:503,quota?"Semua slot Gemini sedang cooldown kuota.":"Gemini tidak tersedia.");}
  const control=requestControl(Math.max(1,Math.min(firstBudget,deadline-Date.now())),signal);
  const contents=[];
  for(const m of r.history){
@@ -175,9 +177,9 @@ async function gemini(r,system,question,tools,{signal,onDelta,deadline,firstBudg
    data={candidates:[candidate]};
   }else{data=await response.json();candidate=data?.candidates?.[0]||{};reply=visible(candidate);}
   if(!reply.trim())throw fail(502,"Jawapan Gemini kosong.");
-  if(slot&&r.purpose!=="health")Pool.success(slot.slot,{model,latencyMs:Date.now()-started});
+  if(slot&&r.purpose==="chat")Pool.success(slot.slot,{model,latencyMs:Date.now()-started});
   return {reply:reply.trim(),provider:"gemini",model,data,candidate};
- }catch(e){if(slot&&!signal?.aborted&&r.purpose!=="health")Pool.failure(slot.slot,e,{model,latencyMs:Date.now()-started});throw e;}finally{control.close();}
+ }catch(e){const error=control.signal.aborted&&!signal?.aborted&&!e.status?fail(504,"Gemini inference timeout"):e;if(slot&&!signal?.aborted&&(r.purpose==="chat"||[401,403,429].includes(error.status)))Pool.failure(slot.slot,error,{model,latencyMs:Date.now()-started});throw error;}finally{control.close();}
 }
 async function semanticRank(p,signal,fetchFn=fetch){
  const q=typeof p.semanticQuery==="string"?p.semanticQuery.trim():"";
@@ -236,8 +238,13 @@ async function modelBenchmark(r,signal,deadline){
  return {model,checks,passed:checks.filter(c=>c.pass).length,total:cases.length,completed:checks.length===cases.length,scope:"live_exact_contract_not_general_intelligence"};
 }
 function response(status,data){return {statusCode:status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Access-Control-Allow-Origin":process.env.ALLOWED_ORIGIN||ORIGIN,"Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type"},body:status===204?"":JSON.stringify({...data,nativeProtocol:1})};}
-function throttle(ip){const now=Date.now();for(const [k,v] of rate)if(now-v.start>60000)rate.delete(k);if(rate.size>1500&&!rate.has(ip))return true;
- const slot=rate.get(ip)||{start:now,count:0};slot.count++;rate.set(ip,slot);return slot.count>12;}
+function throttle(ip,purpose="chat",now=Date.now(),buckets=rate){
+ const lane=purpose==="chat"?"chat":purpose==="health"?"health":"aux";
+ const key=lane+":"+ip,limit=lane==="chat"?12:lane==="health"?3:4;
+ for(const [k,v] of buckets)if(now-v.start>=60000)buckets.delete(k);
+ if(buckets.size>=4500&&!buckets.has(key))return true;
+ const slot=buckets.get(key)||{start:now,count:0};slot.count++;buckets.set(key,slot);return slot.count>limit;
+}
 function statusSnapshot(ai,freeModels=null,probes=[]){
  const available=Router.configured(ai).map(p=>p.id);
  const pool=Pool.snapshot(process.env,modelFor("low"));
@@ -316,9 +323,9 @@ async function handler(event){
   let probe=p.probe===true&&flags.aiEnabled&&manualProbeAllowed(process.env);
   const cached=healthProbes.at>0&&Date.now()-healthProbes.at<90000;
   if(probe&&!cached&&!healthProbes.pending){
-   if(throttle(ip))probe=false;
+   if(throttle(ip,"health"))probe=false;
    if(probe&&process.env.AKSARA_V5_GLOBAL_GUARD==="true"){
-    try{await GlobalGuard.reserve({ip,signal:event.signal});}catch(_){probe=false;}
+    try{await GlobalGuard.reserve({ip,purpose:"health",signal:event.signal});}catch(_){probe=false;}
    }
   }
   const [freeModels,rows]=await Promise.all([catalog,probe?probeProviders(ai):Promise.resolve(cached?healthProbes.rows:[])]);
@@ -326,8 +333,8 @@ async function handler(event){
  }
  if(!flags.aiEnabled)return response(503,{error:"Native Gateway dalam penyelenggaraan."});
  const ip=String(event.headers?.["x-nf-client-connection-ip"]||"unknown").split(",")[0];
- if(throttle(ip))return response(429,{error:"Had permintaan native sementara.",retryAfterSeconds:60});
- if(process.env.AKSARA_V5_GLOBAL_GUARD==="true"){try{await GlobalGuard.reserve({ip,signal:event.signal});}catch(e){return response(e.status===429?429:503,{error:"Had atau kawalan kuota tidak tersedia.",retryAfterSeconds:e.retryAfterSeconds||60});}}
+ if(throttle(ip,r.purpose))return response(429,{code:"NATIVE_INGRESS_RATE_LIMIT",error:r.purpose==="chat"?"Had permintaan chat native sementara.":"Had kerja tambahan native sementara.",retryAfterSeconds:60});
+ if(process.env.AKSARA_V5_GLOBAL_GUARD==="true"){try{await GlobalGuard.reserve({ip,purpose:r.purpose,signal:event.signal});}catch(e){return response(e.status===429?429:503,{code:e.status===429?"NATIVE_SHARED_RATE_LIMIT":"NATIVE_SHARED_GUARD_UNAVAILABLE",error:"Had atau kawalan kuota tidak tersedia.",retryAfterSeconds:e.retryAfterSeconds||60});}}
  const control=requestControl(24500,event.signal),deadline=Date.now()+24500;
  let emitted=false;
  if(r.purpose==="benchmark"){try{return response(200,await modelBenchmark(r,control.signal,deadline));}catch(e){return response(e.status||503,{error:"Benchmark tidak tersedia."});}finally{control.close();}}
@@ -361,14 +368,14 @@ async function handler(event){
    const started=Date.now();
    if(control.signal.aborted||deadline-Date.now()<800)break;
    try{
-    if(provider==="gemini")answer=await gemini(actual,system,question,tools,{signal:control.signal,onDelta:emit,deadline,firstBudget:providerWindow(deadline-Date.now(),index<order.length-1)});
+    if(provider==="gemini")answer=await gemini(actual,system,question,tools,{signal:control.signal,onDelta:emit,deadline,firstBudget:providerWindow(deadline-Date.now(),order.length-index-1)});
     else if(allowed.includes(provider)){
-     answer=await Router.complete({cloudflareAI:ai,system,history:r.history,question,maxTokens:Math.min(3500,r.outputBudget||2500),only:[provider],nativeTransport:true,deadline,timeoutMs:Math.min(r.effort==="high"?11000:8000,providerWindow(deadline-Date.now(),index<order.length-1)),signal:control.signal,onDelta:emit,reasoningLevel:r.effort,task:r.task==="critical"?"critique":r.task,webIntent:flags.toolExecutionEnabled?{question:r.q,search:r.search,hasLink:!!r.url,privateContext:r.privateContext}:null});
+     answer=await Router.complete({cloudflareAI:ai,system,history:r.history,question,maxTokens:Math.min(3500,r.outputBudget||2500),only:[provider],nativeTransport:true,deadline,timeoutMs:Math.min(r.effort==="high"?11000:8000,providerWindow(deadline-Date.now(),order.length-index-1)),signal:control.signal,onDelta:emit,reasoningLevel:r.effort,task:r.task==="critical"?"critique":r.task,webIntent:flags.toolExecutionEnabled?{question:r.q,search:r.search,hasLink:!!r.url,privateContext:r.privateContext}:null});
     }
-    if(answer?.reply){Runtime.observe(provider,true,Date.now()-started);break;}
+    if(answer?.reply){if(r.purpose==="chat")Runtime.observe(provider,true,Date.now()-started);break;}
     const failed=answer?.attempts?.find(a=>a.provider===provider);
-    if(failed){lastStatus=Number(failed.status)||503;attempted.push({provider,status:lastStatus});recent.delete(provider);Runtime.observe(provider,false,Date.now()-started,lastStatus,Date.now(),failed.retryAfterSeconds);}
-   }catch(e){lastStatus=e.status||502;attempted.push({provider,status:lastStatus});if(!control.signal.aborted){recent.delete(provider);Runtime.observe(provider,false,Date.now()-started,lastStatus,Date.now(),e.retryAfterSeconds);}if(emitted)throw e;}
+    if(failed){lastStatus=Number(failed.status)||503;attempted.push({provider,status:lastStatus});if(r.purpose==="chat"){recent.delete(provider);Runtime.observe(provider,false,Date.now()-started,lastStatus,Date.now(),failed.retryAfterSeconds);}}
+   }catch(e){lastStatus=e.status||502;attempted.push({provider,status:lastStatus});if(!control.signal.aborted&&r.purpose==="chat"){recent.delete(provider);Runtime.observe(provider,false,Date.now()-started,lastStatus,Date.now(),e.retryAfterSeconds);}if(emitted)throw e;}
    answer=null;
   }
   if(!answer?.reply){
@@ -377,7 +384,7 @@ async function handler(event){
    const failure=providerFailure(configured,attempted,lastStatus,Runtime);
    return response(failure.status,{error:(restricted?"Gemini sahaja dibenarkan oleh polisi privasi konteks. ":"Tiada provider Native berjaya. ")+(details?details+". ":failure.retryAfterSeconds?"Provider sedang cooldown. ":configured.length?"Provider tidak memberikan jawapan. ":"Provider tidak dikonfigurasi. ")+"Web Brain tidak digunakan.",attempts:attempted,recovery:Parity.recovery(failure.status,""),...(failure.retryAfterSeconds?{retryAfterSeconds:failure.retryAfterSeconds}:{})});
   }
-  recent.set(answer.provider,{at:Date.now(),model:answer.model});
+  if(r.purpose==="chat")recent.set(answer.provider,{at:Date.now(),model:answer.model});
   if(r.purpose==="summary")return response(200,{summary:answer.reply.slice(0,4000)});
   const sources=ctx.refs.map(({title,url})=>({title,url}));
   const used=Array.isArray(answer.toolsUsed)?answer.toolsUsed.slice(0,12):[];
@@ -401,5 +408,5 @@ async function handler(event){
  }catch(e){return response(event.signal?.aborted?499:emitted?502:503,{code:emitted?"STREAM_INTERRUPTED":"NATIVE_UNAVAILABLE",error:emitted?"Aliran native terputus. Teks separa dikekalkan.":"Native Gateway belum berjaya menjawab."});}
  finally{control.close();}
 }
-module.exports={handler,validate,systemFor,contextFor,cosine,semanticRank,providerWindow,providerFailure,gemini,manualProbeAllowed,probeGeminiConnection};
+module.exports={handler,validate,systemFor,contextFor,cosine,semanticRank,providerWindow,providerFailure,gemini,manualProbeAllowed,probeGeminiConnection,throttle};
 module.exports.config={path:"/.netlify/functions/aksara-native-chat",rateLimit:{windowLimit:30,windowSize:60,aggregateBy:["ip","domain"]}};
