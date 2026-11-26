@@ -3,6 +3,11 @@ on:
   push:
     branches: ['feature/aksara-intelligence-v9-skills']
   workflow_dispatch:
+    inputs:
+      refresh_kali:
+        description: Rebuild Kali payload with current signed rolling packages
+        type: boolean
+        default: false
 permissions:
   contents: write
   actions: read
@@ -147,19 +152,95 @@ jobs:
               assert "alpine" not in text, str(path) + ": stale active distro reference"
           print("Active identity and installer contracts passed; see full residual audit above.")
           PY
-      - name: Enable ARM64 emulation for official Kali userland
-        uses: docker/setup-qemu-action@v3
+      - name: Fast failure gate (same preview flags)
+        working-directory: android-native
+        run: |
+          set -euo pipefail
+          echo "AKSARA_CI_START=$(date +%s)" >> "$GITHUB_ENV"
+          tag="$(printf '%s' "$AKSARA_PREVIEW_HEAD_SHA" | cut -c1-8)"
+          gradle --no-daemon --init-script ci/compiler-repository.init.gradle --init-script ci/maven-transport.init.gradle -PenableLinuxPreview=true -PaksaraNativeCore=true -PaksaraPreviewSuffix=.preview.p344.c"$tag" :app:testDebugUnitTest
+      - name: Calculate exact Linux cache inputs
+        id: linux-keys
+        env:
+          FORCE_REFRESH: ${{ inputs.refresh_kali || false }}
+        run: |
+          set -euo pipefail
+          epoch="$(date -u +%G-W%V)"
+          if [ "$FORCE_REFRESH" = true ]; then epoch="$epoch-refresh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"; fi
+          echo "epoch=$epoch" >> "$GITHUB_OUTPUT"
+          echo "LINUX_STARTED=$(date +%s)" >> "$GITHUB_ENV"
+      - name: Restore pinned PRoot binary cache
+        id: proot-cache
+        uses: actions/cache/restore@v4
         with:
-          platforms: arm64
-      - name: Build native PRoot and separate Kali payload
+          path: |
+            android-native/app/src/main/jniLibs/arm64-v8a/libaksara_proot.so
+            android-native/app/src/main/jniLibs/arm64-v8a/libaksara_proot_loader.so
+            ${{ runner.temp }}/aksara-proot.sha256
+          key: aksara-proot-arm64-ndk27.2-api28-v2-${{ hashFiles('android-native/scripts/build-aksara-proot.sh', 'android-native/scripts/verify-aksara-proot.sh') }}
+      - name: Build PRoot on exact cache miss
+        if: steps.proot-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           bash -n android-native/scripts/build-aksara-proot.sh
-          bash -n android-native/scripts/build-aksara-kali-payload.sh
           bash android-native/scripts/build-aksara-proot.sh
+          sha256sum android-native/app/src/main/jniLibs/arm64-v8a/libaksara_proot{,_loader}.so > "$RUNNER_TEMP/aksara-proot.sha256"
+      - name: Verify PRoot even on cache hit
+        run: |
+          set -euo pipefail
+          sha256sum -c "$RUNNER_TEMP/aksara-proot.sha256"
+          bash android-native/scripts/verify-aksara-proot.sh
+      - name: Save verified PRoot immediately
+        if: steps.proot-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            android-native/app/src/main/jniLibs/arm64-v8a/libaksara_proot.so
+            android-native/app/src/main/jniLibs/arm64-v8a/libaksara_proot_loader.so
+            ${{ runner.temp }}/aksara-proot.sha256
+          key: ${{ steps.proot-cache.outputs.cache-primary-key }}
+      - name: Restore verified weekly Kali payload
+        id: kali-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ runner.temp }}/kali-delivery/kali-arm64.bundle
+            ${{ runner.temp }}/kali-delivery/kali-base-image.txt
+            ${{ runner.temp }}/kali-delivery/kali-cache.sha256
+          key: aksara-kali-arm64-v2-${{ steps.linux-keys.outputs.epoch }}-${{ hashFiles('android-native/scripts/build-aksara-kali-payload.sh', 'android-native/scripts/verify-aksara-kali-payload.py', 'android-native/scripts/linux/**') }}
+      - name: Enable ARM64 emulation only on Kali cache miss
+        if: steps.kali-cache.outputs.cache-hit != 'true'
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - name: Build fresh Kali payload on exact cache miss
+        if: steps.kali-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          if ! command -v pigz >/dev/null; then sudo apt-get update && sudo apt-get install -y pigz || echo "::notice::pigz unavailable; using gzip fallback"; fi
+          bash -n android-native/scripts/build-aksara-kali-payload.sh
           bash android-native/scripts/build-aksara-kali-payload.sh "$RUNNER_TEMP/kali-delivery"
+          (cd "$RUNNER_TEMP/kali-delivery" && sha256sum kali-arm64.bundle kali-base-image.txt > kali-cache.sha256)
+      - name: Verify cached payload and bind manifest to this immutable release
+        run: |
+          set -euo pipefail
+          (cd "$RUNNER_TEMP/kali-delivery" && sha256sum -c kali-cache.sha256)
+          if [ "${{ steps.kali-cache.outputs.cache-hit }}" = true ]; then
+            python3 android-native/scripts/verify-aksara-kali-payload.py "$RUNNER_TEMP/kali-delivery/kali-arm64.bundle" android-native/app/src/main/assets/linux/kali-payload.properties "$GITHUB_REPOSITORY" "$AKSARA_KALI_RELEASE_TAG"
+            cp android-native/app/src/main/assets/linux/kali-payload.properties "$RUNNER_TEMP/kali-delivery/kali-payload.properties"
+          fi
           test -s android-native/app/src/main/assets/linux/kali-payload.properties
           ! find android-native/app/src/main/assets/linux -name '*.bundle' | grep .
+          echo "LINUX_FINISHED=$(date +%s)" >> "$GITHUB_ENV"
+      - name: Save verified Kali payload immediately
+        if: steps.kali-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ runner.temp }}/kali-delivery/kali-arm64.bundle
+            ${{ runner.temp }}/kali-delivery/kali-base-image.txt
+            ${{ runner.temp }}/kali-delivery/kali-cache.sha256
+          key: ${{ steps.kali-cache.outputs.cache-primary-key }}
       - name: Prepare official Kali identification watermark
         run: |
           set -euo pipefail
@@ -167,7 +248,7 @@ jobs:
           python3 -m pip install --quiet --disable-pip-version-check cairosvg==2.7.1
           python3 -m cairosvg "$RUNNER_TEMP/kali-dragon.svg" -o android-native/app/src/main/assets/linux/kali-dragon.png --output-width 512
           test -s android-native/app/src/main/assets/linux/kali-dragon.png
-      - name: Compile ARM64 APK and run unit tests
+      - name: Compile ARM64 APK and verify unit tests
         working-directory: android-native
         run: |
           set -euo pipefail
@@ -206,6 +287,19 @@ jobs:
             --title 'Aksara AI Beta Kali Linux ARM64 (QA)' \
             --notes "APK and checksum-pinned payload from $GITHUB_SHA. ARM64 CI only; device QA pending."
           curl --fail --location --head --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/$AKSARA_KALI_RELEASE_TAG/kali-arm64.bundle"
+      - name: Summarize actual build phases
+        if: always()
+        run: |
+          {
+            echo '### Aksara Linux CI'
+            echo '| Phase | Observed |'
+            echo '|---|---|'
+            echo "| PRoot cache | ${{ steps.proot-cache.outputs.cache-hit || 'miss/not reached' }} |"
+            echo "| Kali cache | ${{ steps.kali-cache.outputs.cache-hit || 'miss/not reached' }} |"
+            if [ -n "${LINUX_STARTED:-}" ] && [ -n "${LINUX_FINISHED:-}" ]; then echo "| Linux build/restore/verify | $((LINUX_FINISHED-LINUX_STARTED)) s |"; fi
+            if [ -n "${AKSARA_CI_START:-}" ]; then echo "| From early tests to summary | $(($(date +%s)-AKSARA_CI_START)) s |"; fi
+            echo '| Kali refresh | Weekly key on next build; manual refresh available |'
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: Aksara-AI-Beta-Kali-Linux-V9
