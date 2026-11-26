@@ -201,3 +201,9 @@ test("Gemini pre-stream 503 retries once without switching credentials or bypass
   assert.equal(seen.length,1);
  }finally{if(old===undefined)delete process.env.GEMINI_API_KEY;else process.env.GEMINI_API_KEY=old;}
 });
+
+test("manual provider refresh defaults enabled and retains explicit opt-out",()=>{
+ assert.equal(G.manualProbeAllowed({}),true);
+ assert.equal(G.manualProbeAllowed({AKSARA_NATIVE_ALLOW_SYNTHETIC_PROBE:"true"}),true);
+ assert.equal(G.manualProbeAllowed({AKSARA_NATIVE_ALLOW_SYNTHETIC_PROBE:"false"}),false);
+});
