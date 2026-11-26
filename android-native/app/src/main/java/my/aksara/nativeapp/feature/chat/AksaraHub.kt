@@ -27,9 +27,32 @@ internal val AksaraHubDestinations=listOf(
     HubDestination("Laman Utama","Laman web rasmi Shaiful Ridhwan","home","external-home"),
     HubDestination("Novel • Perpustakaan","Prosa, klasik dan sastera falsafah","novel","literary-notice"),
     HubDestination("Studio • Jana Imej","FLUX · Cloudflare Workers AI","image","studio"),
-    HubDestination("Game","Catur & Cahaya vs Gelap","crossed-swords","game-hub"),
-    HubDestination("Media Engine","Pemprosesan media · FFmpeg","video","media")
+    HubDestination("Game","Catur & Cahaya vs Gelap","crossed-swords","game-hub")
 )
+
+/** Use the exact Settings shell and directory cards instead of stretching tiles. */
+@Composable internal fun AksaraHub(onClose:()->Unit,onNavigate:(String)->Unit){
+    AksaraGlassModal(onClose=onClose,preferredHeight=340.dp){
+        BoxWithConstraints(Modifier.fillMaxSize().padding(16.dp)){
+            val compact=maxHeight<295.dp
+            Column(Modifier.fillMaxSize().then(if(compact)Modifier.verticalScroll(rememberScrollState()) else Modifier)){
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    Column(Modifier.weight(1f)){
+                        AksaraText("AKSARA HUB",size=16f,weight=700,family=AksaraTypography.heading)
+                        AksaraText("Aplikasi & kreativiti",size=10f,color=AksaraColors.muted)
+                    }
+                    AksaraButton("×",onClose,Modifier.width(44.dp),height=44.dp,size=20f,radius=13.dp)
+                }
+                Spacer(Modifier.height(10.dp))
+                Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
+                    AksaraHubDestinations.forEach{destination->
+                        SettingsGroup(destination.title,destination.description,destination.icon,false,{onNavigate(destination.route)}){}
+                    }
+                }
+            }
+        }
+    }
+}
 
 /** One independently navigable page per native capability. Header is fixed;
  * scrollable tool content never expands the Settings directory. */
