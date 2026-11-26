@@ -6,6 +6,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import my.aksara.nativeapp.core.linux.AksaraLinuxRuntime
+import java.io.File
 import my.aksara.nativeapp.core.design.*
 import java.text.DateFormat
 import java.util.Date
@@ -13,8 +16,10 @@ import java.util.Date
 /** Compact fixed provider cards; no swipe scrolling and no fake HTTP success. */
 @Composable internal fun ProviderHealthContent(
     state:ChatState,onRefresh:()->Unit,modifier:Modifier=Modifier,
-    expandedId:String,onExpandedChange:(String)->Unit
+    expandedId:String,onExpandedChange:(String)->Unit,onOpenLinux:()->Unit
 ){
+    val context=LocalContext.current
+    val agentInstalled=remember(context){runCatching{AksaraLinuxRuntime.installed(context)&&File(AksaraLinuxRuntime.rootfs(context),"usr/local/bin/opencode").isFile}.getOrDefault(false)}
     val snapshot=state.providerHealth
     val backend=state.providers.firstOrNull{it.first=="backend"}?.second
     val status=ProviderConnectionStatus.label(state.providers)
@@ -43,7 +48,32 @@ import java.util.Date
                     }
                 }
             }
+            AksaraGlassSurface(Modifier.fillMaxWidth().height(47.dp).clickable{onExpandedChange("opencode")},radius=12.dp,blur=4.dp){
+                Row(Modifier.fillMaxSize().padding(horizontal=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                    AksaraIcon("terminal",Modifier.size(18.dp),AksaraColors.gold)
+                    Column(Modifier.weight(1f)){
+                        AksaraText("Agentic Coding AI",size=11.5f,line=15f,weight=650)
+                        AksaraText("OpenCode · Kali Linux",size=9f,line=12f,color=AksaraColors.muted)
+                    }
+                    AksaraText(if(agentInstalled)"Installed" else "Setup",size=9.5f,color=if(agentInstalled)ProviderStatusPalette.online else ProviderStatusPalette.ready,weight=600)
+                    AksaraText("›",size=16f,color=AksaraColors.gold)
+                }
+            }
             if(snapshot?.probeStatus=="restricted_or_rate_limited") AksaraText("Ujian langsung dihadkan oleh gateway.",size=9f,line=12f,color=AksaraColors.muted)
+        }else if(expandedId=="opencode"){
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                AksaraButton("‹",{onExpandedChange("")},Modifier.width(36.dp),height=32.dp,size=17f)
+                AksaraIcon("terminal",Modifier.size(19.dp))
+                AksaraText("Agentic Coding AI",Modifier.weight(1f),size=13f,weight=650)
+            }
+            AksaraGlassSurface(Modifier.fillMaxWidth(),radius=12.dp){
+                Column(Modifier.fillMaxWidth().padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    AksaraText("OpenCode · Linux ARM64",size=12f,weight=650)
+                    AksaraText(if(agentInstalled)"CLI tersedia. Taip opencode dalam terminal." else "Pemasangan Kali baharu membawa OpenCode. Untuk Kali lama, pasang CLI secara manual.",size=10f,line=14f,color=AksaraColors.muted)
+                    AksaraText("Model percuma tertakluk pada OpenCode. Bukan fallback chat. Kod dihantar ke model pilihan apabila digunakan.",size=10f,line=14f,color=AksaraColors.muted)
+                    AksaraButton("Buka Kali Linux",onOpenLinux,Modifier.fillMaxWidth(),height=32.dp,size=10f)
+                }
+            }
         }else{
             val detail=snapshot?.providers?.firstOrNull{it.id==expandedId}
             val normalized=state.providers.firstOrNull{it.first==expandedId}?.second?:"Unverified"
@@ -76,7 +106,7 @@ import java.util.Date
             }
         }
         Spacer(Modifier.weight(1f))
-        AksaraButton(if(state.providerRefreshing)"Refreshing…" else "Refresh",onRefresh,Modifier.fillMaxWidth(),height=36.dp,radius=12.dp,enabled=!state.providerRefreshing)
+        if(expandedId!="opencode") AksaraButton(if(state.providerRefreshing)"Refreshing…" else "Refresh",onRefresh,Modifier.fillMaxWidth(),height=36.dp,radius=12.dp,enabled=!state.providerRefreshing)
     }
 }
 private fun healthLabel(value:String):String=when(value.lowercase()){
