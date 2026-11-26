@@ -11,7 +11,7 @@ import my.aksara.nativeapp.core.design.*
 @Composable internal fun NativeThinkingContent(state:ChatState,onMode:(String)->Unit){
     val native=BuildConfig.NATIVE_CORE_ENABLED
     AksaraGlassSurface(Modifier.fillMaxWidth(),radius=14.dp,border=AksaraModalStyle.border){
-        Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+        Column(Modifier.padding(9.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
             AksaraText(if(native)"NATIVE THINKING · ADAPTIF" else "THINKING · WEB GATEWAY",size=11f,weight=650,color=AksaraColors.gold)
             AksaraText("Mod dipilih: "+if(state.mode=="gelap")"Gelap" else "Cahaya",size=12f)
             AksaraText(if(state.busy)ChatResponseLifecycle.label(state.responsePhase).ifBlank{"Memproses"} else "Tiada permintaan aktif",size=10.5f,color=AksaraColors.muted)
@@ -26,5 +26,4 @@ import my.aksara.nativeapp.core.design.*
     Spacer(Modifier.height(6.dp))
     SettingsGroup("Cahaya",(if(state.mode=="cahaya")"Aktif · " else "")+"Adaptif, jelas dan praktikal. Effort tinggi apabila tugasan memerlukannya.","sun",false,{if(!state.busy)onMode("cahaya")}){}
     SettingsGroup("Gelap",(if(state.mode=="gelap")"Aktif · " else "")+"Analisis kritikal, andaian, alternatif dan batas bukti. Soalan mudah kekal ringan.","moon",false,{if(!state.busy)onMode("gelap")}){}
-    AksaraText(if(state.busy)"Tukar mod selepas permintaan selesai." else "Mod ialah keutamaan strategi, bukan jaminan model menggunakan reasoning tertentu. Format dan privasi kekal dihormati.",size=10f,line=15f,color=AksaraColors.muted)
 }
