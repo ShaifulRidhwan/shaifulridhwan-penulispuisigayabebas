@@ -100,7 +100,7 @@ internal object IntelligenceCatalogue{
                 IntelligenceFact("Node kemahiran / fakta pengguna",nodes.size.toString())
                 edges.forEach{edge->IntelligenceFact(edge.first.topic+" ↔ "+edge.second.topic,edge.first.kind+" / "+edge.second.kind+" · "+edge.overlap+" istilah berkaitan")}
                 if(edges.isEmpty())IntelligenceNote("Belum ada hubungan memori berstruktur.")
-                IntelligenceNote("Hubungan co-occurrence, bukan fakta yang disahkan. Tanya peta pengetahuan atau masa fakta dalam chat.")
+                IntelligenceNote("Hubungan co-occurrence dan padanan istilah, bukan fakta disahkan. Fakta pengguna ialah kenyataan pengguna, bukan sumber bebas. Tanya graf bukti atau masa fakta untuk rekod sumber dan revisi.")
             }
         }
         "Identity & Personality"->{
