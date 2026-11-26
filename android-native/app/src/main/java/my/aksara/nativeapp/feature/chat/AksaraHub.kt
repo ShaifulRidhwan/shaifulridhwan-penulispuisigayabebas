@@ -21,36 +21,15 @@ private val tools=listOf(
     HubTool("Aksara Linux","Alpine terminal","terminal","linux-observe"),
     HubTool("Game","Chess & Cahaya vs Gelap","crossed-swords","game-hub")
 )
-@Composable
-internal fun AksaraHubUtilities(state:ChatState,onNavigate:(String)->Unit,modifier:Modifier=Modifier){
-    val runtime by NativeRuntimeBus.state.collectAsState()
-    Column(modifier,verticalArrangement=Arrangement.spacedBy(6.dp)){
-        AksaraText("UTILITI & KECERDASAN",size=10f,weight=650,color=AksaraColors.gold,tracking=1f)
-        tools.chunked(2).forEach{row->
-            Row(Modifier.fillMaxWidth().weight(1f),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                row.forEach{tool->
-                    AksaraGlassSurface(Modifier.weight(1f).fillMaxHeight().clickable{onNavigate(tool.route)},radius=15.dp,blur=5.dp){
-                        BoxWithConstraints(Modifier.fillMaxSize().padding(5.dp),contentAlignment=Alignment.Center){
-                            if(maxHeight<66.dp){
-                                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                                    AksaraIcon(tool.icon,Modifier.size(18.dp),AksaraColors.gold)
-                                    AksaraText(tool.title,size=11f,weight=650,line=13f)
-                                }
-                            }else{
-                                Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
-                                    AksaraIcon(tool.icon,Modifier.size(22.dp),AksaraColors.gold)
-                                    Spacer(Modifier.height(4.dp))
-                                    AksaraText(tool.title,size=12f,weight=650,line=15f)
-                                    AksaraText(ObservatoryPolicy.summary(tool.route,state.executionTools,runtime),size=9f,line=12f,color=AksaraColors.muted)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
+/** Hub is a launcher only; technical tools live in Settings. */
+internal data class HubDestination(val title:String,val description:String,val icon:String,val route:String)
+internal val AksaraHubDestinations=listOf(
+    HubDestination("Laman Utama","Laman web rasmi Shaiful Ridhwan","home","external-home"),
+    HubDestination("Novel • Perpustakaan","Prosa, klasik dan sastera falsafah","novel","literary-notice"),
+    HubDestination("Studio • Jana Imej","FLUX · Cloudflare Workers AI","image","studio"),
+    HubDestination("Game","Catur & Cahaya vs Gelap","crossed-swords","game-hub"),
+    HubDestination("Media Engine","Pemprosesan media · FFmpeg","video","media")
+)
 
 /** One independently navigable page per native capability. Header is fixed;
  * scrollable tool content never expands the Settings directory. */
@@ -67,7 +46,7 @@ internal fun AksaraUtilityPage(route:String,state:ChatState,onBack:()->Unit,onCl
                     AksaraIcon(tool.icon,Modifier.size(23.dp),AksaraColors.gold)
                     Column(Modifier.weight(1f)){
                         AksaraText(tool.title,size=18f,weight=700,family=AksaraTypography.heading)
-                        AksaraText("AKSARA HUB · "+tool.description,size=10f,color=AksaraColors.muted)
+                        AksaraText((if(route in setOf("explorer","monitor","research"))"SETTINGS · " else "AKSARA HUB · ")+tool.description,size=10f,color=AksaraColors.muted)
                     }
                     AksaraButton("×",onClose,Modifier.width(42.dp),height=42.dp,size=21f)
                 }
