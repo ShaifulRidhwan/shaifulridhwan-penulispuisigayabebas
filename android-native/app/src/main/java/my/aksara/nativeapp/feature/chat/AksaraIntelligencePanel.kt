@@ -16,7 +16,7 @@ import my.aksara.nativeapp.core.network.NativeSkillRegistryV9
 internal object IntelligenceCatalogue{
     data class Entry(val title:String,val subtitle:String,val icon:String)
     val entries=listOf(
-        Entry("Skill Intelligence","100 core playbook · aktiviti sebenar","code"),
+        Entry("Skill Intelligence","100 core playbook · aktiviti sebenar","grid"),
         Entry("Cognitive Engine","Strategi dan profil respons","brain"),
         Entry("Memory Architecture","Ingatan, retrieval dan pemilihan konteks","book"),
         Entry("Continuous Learning","Draf, revisi dan kemahiran","research"),
@@ -38,7 +38,7 @@ internal object IntelligenceCatalogue{
         AksaraText("Native Cognitive Architecture · V9",size=10.5f,color=AksaraColors.gold)
         IntelligenceCatalogue.entries.forEach{entry->
             AksaraGlassSurface(Modifier.fillMaxWidth(),radius=13.dp,border=AksaraModalStyle.border){
-                Row(Modifier.fillMaxWidth().clickable{page=entry.title}.padding(horizontal=10.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
+                Row(Modifier.fillMaxWidth().clickable{page=entry.title}.padding(horizontal=10.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
                     AksaraIcon(entry.icon,Modifier.size(20.dp))
                     Column(Modifier.weight(1f)){
                         AksaraText(entry.title,size=12.5f,weight=650)

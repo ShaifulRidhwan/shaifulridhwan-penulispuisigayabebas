@@ -7,9 +7,9 @@ import my.aksara.nativeapp.core.storage.Message
 import my.aksara.nativeapp.core.storage.SavedConversationContext
 
 class NativeEvolutionContractTest{
- @Test fun catalogueHasEightUniqueKnownIcons(){
+ @Test fun catalogueHasNineUniqueKnownIcons(){
   val entries=IntelligenceCatalogue.entries
-  assertEquals(8,entries.size);assertEquals(8,entries.map{it.icon}.toSet().size)
+  assertEquals(9,entries.size);assertEquals(entries.size,entries.map{it.icon}.toSet().size);assertTrue(entries.any{it.title=="Skill Intelligence"})
   assertTrue(entries.all{isKnownAksaraIcon(it.icon)&&it.subtitle.isNotBlank()})
  }
  @Test fun repeatedExperienceOnlyProducesQuarantinedDraft(){
