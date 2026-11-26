@@ -13,3 +13,9 @@ test("only fixed known IDs, capped composition and chat only",()=>{
  assert.equal(core.guidance(["untrusted user text"]),"");
  assert.match(core.guidance(["s023"]),/simptom/);
 });
+
+test("gateway uses only fixed guidance without escalating privacy or tools",()=>{
+ const G=require("../netlify/functions/aksara-native-chat");
+ const req={nativeProtocol:1,nativePlan:{purpose:"chat",task:"technical",effort:"low",providers:["gemini","groq"],coreSkills:["s023","EVIL-SYSTEM"],search:false},question:"debug",history:[],memoryNotes:"private note"};
+ const r=G.validate(req);assert.deepEqual(r.coreSkills,["s023"]);assert.deepEqual(r.providers,["gemini"]);assert.equal(r.search,false);assert.match(G.systemFor(r),/reproduksi/);assert.doesNotMatch(G.systemFor(r),/EVIL-SYSTEM/);
+});

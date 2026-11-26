@@ -16,7 +16,7 @@ import my.aksara.nativeapp.core.network.NativeSkillRegistryV9
 internal object IntelligenceCatalogue{
     data class Entry(val title:String,val subtitle:String,val icon:String)
     val entries=listOf(
-        Entry("Skill Intelligence","100 core playbook · aktiviti sebenar","brain"),
+        Entry("Skill Intelligence","100 core playbook · aktiviti sebenar","code"),
         Entry("Cognitive Engine","Strategi dan profil respons","brain"),
         Entry("Memory Architecture","Ingatan, retrieval dan pemilihan konteks","book"),
         Entry("Continuous Learning","Draf, revisi dan kemahiran","research"),
@@ -62,7 +62,7 @@ internal object IntelligenceCatalogue{
             IntelligenceFact("Domain",registry.map{it.domain}.distinct().size.toString())
             IntelligenceFact("Permintaan terakhir",registry.filter{it.id in selected}.joinToString{it.title}.ifBlank{"Belum ada pemilihan cloud"})
             IntelligenceFact("Outcome request",state.nativeTrace?.outcome?:"Belum dilaporkan")
-            val metrics=bus.metrics.filterKeys{it.startsWith("skill.v9.")}
+            val metrics=if(state.memoryEnabled)bus.metrics.filterKeys{it.startsWith("skill.v9.")}else emptyMap()
             IntelligenceFact("Core skill pernah dipilih (sesi proses)",metrics.size.toString()+" / "+registry.size)
             registry.groupBy{it.domain}.forEach{(domain,skills)->
                 val observed=skills.count{metrics.containsKey("skill.v9."+it.id)}
