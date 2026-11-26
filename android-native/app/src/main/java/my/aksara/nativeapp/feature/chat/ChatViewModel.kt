@@ -671,8 +671,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 mutable.update { it.copy(failedRequests=it.failedRequests+1,learning=AksaraContinuousLearning.snapshot(savedContext)) }
                 val retry = (e as? ApiFailure)?.retryAfter?.toIntOrNull()
+                val recovery=when((e as? ApiFailure)?.status){429->"Provider mencapai had kadar. Tunggu sebelum cuba semula.";401,403->"Semak konfigurasi atau kebenaran gateway.";503,502,504->"Gateway atau provider tidak tersedia. Teks separa dikekalkan.";else->"Tiada pengulangan automatik inferens; gunakan Retry jika perlu."}
                 mutable.update{it.copy(nativeTrace=it.nativeTrace?.copy(outcome="failed",http=(e as? ApiFailure)?.status))}
-                val message = (e.message ?: "Sambungan gagal. Cuba lagi.") +
+                val message = (e.message ?: "Sambungan gagal. Cuba lagi.") + " " + recovery +
                     if(retry != null && retry > 0) " Cuba semula selepas "+retry+" saat." else ""
                 mutable.update { it.copy(error = message) }
             } finally {
