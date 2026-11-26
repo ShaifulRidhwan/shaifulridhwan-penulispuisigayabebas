@@ -21,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -99,19 +100,19 @@ fun AksaraLinuxScreen(
                             Box(
                                 Modifier.size(40.dp).clip(RoundedCornerShape(13.dp))
                                     .background(Brush.linearGradient(
-                                        listOf(Color(0x664D7091), Color(0x345C4329))
+                                        listOf(Color(0x669A1722), Color(0x345B1017))
                                     ))
-                                    .border(1.dp, Color(0x66E6C58B), RoundedCornerShape(13.dp)),
+                                    .border(1.dp, Color(0x66E53935), RoundedCornerShape(13.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 AksaraIcon("terminal", Modifier.size(24.dp))
                             }
                             Column(Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                AksaraText("AKSARA / LINUX", size = 14.5f, weight = 700,
+                                AksaraText("AKSARA KALI LINUX", size = 14.5f, weight = 700,
                                     family = AksaraTypography.heading, tracking = .35f)
                                 AksaraText(
-                                    if (vm.installed) "ALPINE ${AksaraLinuxRuntime.alpineVersion} · ARM64"
+                                    if (vm.installed) AksaraLinuxRuntime.distroLabel(context) + " · ARM64"
                                     else if (vm.bundled) "ARM64 · INITIAL SETUP"
                                     else "ANDROID · NATIVE PTY",
                                     size = 8.8f, color = AksaraColors.muted
@@ -155,7 +156,7 @@ fun AksaraLinuxScreen(
                 diagnosticProposal?.let{proposal->
                     AksaraGlassSurface(Modifier.fillMaxWidth(),radius=12.dp){
                         Column(Modifier.padding(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                            AksaraText("Native diagnostic · "+proposal.command,size=11f,color=AksaraColors.gold)
+                            AksaraText("Native diagnostic · "+proposal.command,size=11f,color=LinuxDeckCrimson)
                             Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
                                 AksaraButton("Salin arahan",{
                                     val command=my.aksara.nativeapp.feature.chat.NativeEcosystemBridge.take(proposal.id)
@@ -173,10 +174,10 @@ fun AksaraLinuxScreen(
                     Row(Modifier.fillMaxWidth().padding(6.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        LinuxDeckStat("RUNTIME", if (vm.installed) "ALPINE" else "ANDROID",
+                        LinuxDeckStat("RUNTIME", if (vm.installed) "KALI" else "ANDROID",
                             LinuxDeckBlue, Modifier.weight(1f))
                         LinuxDeckStat("SESSIONS", "${vm.slots.count { !it.ended }}/${vm.slots.size} LIVE",
-                            AksaraColors.gold, Modifier.weight(1f))
+                            LinuxDeckCrimson, Modifier.weight(1f))
                         LinuxDeckStat("STORAGE", if (vm.installed) "/workspace" else "PRIVATE",
                             LinuxDeckMint, Modifier.weight(1f))
                     }
@@ -191,8 +192,8 @@ fun AksaraLinuxScreen(
                             val active = vm.selected == index
                             Row(
                                 Modifier.clip(RoundedCornerShape(11.dp))
-                                    .background(if (active) Color(0x66406179) else Color(0x20253443))
-                                    .border(1.dp, if (active) Color(0x77E6C58B) else Color(0x263F566A),
+                                    .background(if (active) Color(0x669A1722) else Color(0x201B0A0D))
+                                    .border(1.dp, if (active) Color(0x77E53935) else Color(0x264C151A),
                                         RoundedCornerShape(11.dp))
                                     .clickable { vm.selectSession(index) }
                                     .padding(start = 11.dp, end = 7.dp, top = 8.dp, bottom = 8.dp),
@@ -208,15 +209,15 @@ fun AksaraLinuxScreen(
                                     Modifier.testTag("linux-close-session-$index")
                                         .clickable { vm.closeSession(index) }
                                         .padding(horizontal = 3.dp),
-                                    size = 15f, color = AksaraColors.gold)
+                                    size = 15f, color = LinuxDeckCrimson)
                             }
                         }
                         if (vm.installed && vm.slots.size < 6 && !vm.installing) {
                             Box(Modifier.size(33.dp).clip(RoundedCornerShape(10.dp))
-                                .border(1.dp, Color(0x77E6C58B), RoundedCornerShape(10.dp))
+                                .border(1.dp, Color(0x77E53935), RoundedCornerShape(10.dp))
                                 .clickable { vm.addSession() }.testTag("linux-add-session"),
                                 contentAlignment = Alignment.Center) {
-                                AksaraText("+", size = 19f, weight = 600, color = AksaraColors.gold)
+                                AksaraText("+", size = 19f, weight = 600, color = LinuxDeckCrimson)
                             }
                         }
                     }
@@ -232,29 +233,35 @@ fun AksaraLinuxScreen(
                 Column(
                     Modifier.fillMaxWidth().weight(1f)
                         .clip(RoundedCornerShape(19.dp))
-                        .border(1.dp, Color(0x695C83A5), RoundedCornerShape(19.dp))
-                        .background(Color(0xFF080B12))
+                        .border(1.dp, Color(0x69C62828), RoundedCornerShape(19.dp))
+                        .background(Color(0xFF000000))
                         .testTag("linux-terminal-pty")
                 ) {
                     Row(
                         Modifier.fillMaxWidth()
                             .background(Brush.horizontalGradient(
-                                listOf(Color(0x5534526D), Color(0x292B3548), Color(0x253D2A19))))
+                                listOf(Color(0x555A1015), Color(0x292A080D), Color(0x253D0A0A))))
                             .padding(horizontal = 11.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         AksaraText("●", size = 7f, color = LinuxDeckMint)
-                        AksaraText(if (vm.installed) "aksara · alpine · /workspace" else "aksara · first-time setup",
+                        AksaraText(if (vm.installed) "aksara · kali · /workspace" else "aksara · first-time setup",
                             Modifier.weight(1f), size = 10f, color = AksaraColors.muted)
 
                     }
+                    val kaliMark = remember(context) {
+                        runCatching { context.assets.open("linux/kali-dragon.png").use {
+                            android.graphics.BitmapFactory.decodeStream(it)
+                        } }.getOrNull()
+                    }
+                    Box(Modifier.fillMaxSize()) {
                     AndroidView(
                         factory = { context ->
                             TerminalView(context, null).apply {
                                 isFocusable = true
                                 isFocusableInTouchMode = true
-                                setBackgroundColor(android.graphics.Color.rgb(8, 11, 18))
+                                setBackgroundColor(android.graphics.Color.rgb(0, 0, 0))
                                 // Termux TerminalView.setTypeface() dereferences mRenderer.
                                 // setTextSize() MUST initialize the renderer first.
                                 setTextSize(vm.fontSize)
@@ -269,6 +276,12 @@ fun AksaraLinuxScreen(
                         onRelease = { terminal -> vm.detach(terminal) },
                         modifier = Modifier.fillMaxSize()
                     )
+                    kaliMark?.let { mark ->
+                        Image(bitmap = mark.asImageBitmap(), contentDescription = null,
+                            modifier = Modifier.align(Alignment.Center).fillMaxWidth(0.58f),
+                            alpha = 0.10f)
+                    }
+                    }
                 }
 
                 // Same glass radius and blur as both header capsules.
@@ -283,7 +296,7 @@ fun AksaraLinuxScreen(
                             LinuxDeckSwitch("ADVANCED", deck == "system", Modifier.weight(1f)) { deck = "system" }
                             AksaraText("PASTE", Modifier.clickable { vm.paste() }
                                 .padding(horizontal = 6.dp, vertical = 8.dp),
-                                size = 10f, weight = 650, color = AksaraColors.gold)
+                                size = 10f, weight = 650, color = LinuxDeckCrimson)
                         }
                         when (deck) {
                             // No horizontal slide: nine essential PTY keys fit one row.
@@ -332,8 +345,8 @@ fun AksaraLinuxScreen(
                             else -> {
                                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                                    LinuxDeckStat("USERLAND", if (vm.installed) "ALPINE" else "NOT INSTALLED", LinuxDeckBlue)
-                                    LinuxDeckStat("ISOLATION", "PROOT · NO ROOT", AksaraColors.gold)
+                                    LinuxDeckStat("USERLAND", if (vm.installed) "KALI" else "NOT INSTALLED", LinuxDeckBlue)
+                                    LinuxDeckStat("ISOLATION", "PROOT · NO ROOT", LinuxDeckCrimson)
                                     LinuxDeckStat("STORAGE", "APP PRIVATE", LinuxDeckMint)
                                 }
                                 AksaraText("SAF File Bridge → /workspace/imports · Storan Linux kekal dalam sandbox aplikasi.",
@@ -390,7 +403,7 @@ fun AksaraLinuxScreen(
                                         enabled = !vm.vaultBusy && vm.advancedFolder != null)
                                 }
                                 vm.vaultStatus?.let { status ->
-                                    AksaraText(status, size = 9f, color = AksaraColors.gold)
+                                    AksaraText(status, size = 9f, color = LinuxDeckCrimson)
                                 }
                             }
                         }
@@ -402,8 +415,9 @@ fun AksaraLinuxScreen(
     }
 }
 
+private val LinuxDeckCrimson = Color(0xFFEF4444)
 private val LinuxDeckMint = Color(0xFF8CE2CC)
-private val LinuxDeckBlue = Color(0xFFA7D2FF)
+private val LinuxDeckBlue = Color(0xFFFF8888)
 private val LinuxDeckRose = Color(0xFFFFA9A9)
 
 @Composable private fun LinuxRuntimePulse(running: Boolean) {
@@ -421,8 +435,8 @@ private val LinuxDeckRose = Color(0xFFFFA9A9)
     name: String, value: String, accent: Color, modifier: Modifier = Modifier
 ) {
     Column(modifier.clip(RoundedCornerShape(10.dp))
-        .background(Color(0x3C1B2D40))
-        .border(1.dp, Color(0x456D87A2), RoundedCornerShape(10.dp))
+        .background(Color(0x3C301015))
+        .border(1.dp, Color(0x458A2228), RoundedCornerShape(10.dp))
         .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)) {
         AksaraText(name, size = 9.4f, line = 12f, weight = 600, color = AksaraColors.muted)
@@ -435,17 +449,17 @@ private val LinuxDeckRose = Color(0xFFFFA9A9)
     label: String, icon: String, active: Boolean, modifier: Modifier, onClick: () -> Unit
 ) {
     Row(modifier.heightIn(min = 38.dp).clip(RoundedCornerShape(10.dp))
-        .background(if (active) Color(0x63597893) else Color(0x25304053))
-        .border(1.dp, if (active) Color(0x82E6C58B) else Color(0x385E7388),
+        .background(if (active) Color(0x63952229) else Color(0x252B1014))
+        .border(1.dp, if (active) Color(0x82E53935) else Color(0x385A151B),
             RoundedCornerShape(10.dp))
         .clickable(onClick = onClick)
         .padding(horizontal = 5.dp, vertical = 7.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically) {
         AksaraIcon(icon, Modifier.size(14.dp),
-            if (active) AksaraColors.gold else AksaraColors.muted)
+            if (active) LinuxDeckCrimson else AksaraColors.muted)
         AksaraText(label, size = 9.5f, weight = if (active) 700 else 500,
-            color = if (active) AksaraColors.gold else AksaraColors.text)
+            color = if (active) LinuxDeckCrimson else AksaraColors.text)
     }
 }
 
@@ -453,25 +467,25 @@ private val LinuxDeckRose = Color(0xFFFFA9A9)
     action: LinuxQuickCommands.Action, modifier: Modifier, onClick: () -> Unit
 ) {
     Row(modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp))
-        .background(Color(0x3830455C))
-        .border(1.dp, Color(0x466C88A2), RoundedCornerShape(10.dp))
+        .background(Color(0x383D1218))
+        .border(1.dp, Color(0x467A2228), RoundedCornerShape(10.dp))
         .clickable(onClick = onClick)
         .padding(horizontal = 6.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically) {
-        AksaraIcon(action.icon, Modifier.size(15.dp), AksaraColors.gold)
+        AksaraIcon(action.icon, Modifier.size(15.dp), LinuxDeckCrimson)
         AksaraText(action.label, size = 10f, weight = 600)
     }
 }
 
 @Composable private fun LinuxDeckSwitch(label: String, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Box(modifier.clip(RoundedCornerShape(9.dp))
-        .background(if (active) Color(0x665A728B) else Color(0x1E293748))
-        .border(1.dp, if (active) Color(0x6CE6C58B) else Color(0x163F596F),
+        .background(if (active) Color(0x668F1B25) else Color(0x1E300D12))
+        .border(1.dp, if (active) Color(0x6CE53935) else Color(0x164E1519),
             RoundedCornerShape(9.dp))
         .clickable(onClick = onClick).padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
         AksaraText(label, size = 9f, weight = if (active) 700 else 500,
-            color = if (active) AksaraColors.gold else AksaraColors.muted)
+            color = if (active) LinuxDeckCrimson else AksaraColors.muted)
     }
 }
 
@@ -480,13 +494,13 @@ private val LinuxDeckRose = Color(0xFFFFA9A9)
 ) {
     Box(modifier.heightIn(min = 39.dp)
         .clip(RoundedCornerShape(9.dp))
-        .background(if (active) Color(0x775A482B) else Color(0x33354C60))
-        .border(1.dp, if (active) Color(0x93E6C58B) else Color(0x315C7794),
+        .background(if (active) Color(0x779A1A21) else Color(0x33360D12))
+        .border(1.dp, if (active) Color(0x93E53935) else Color(0x315A171A),
             RoundedCornerShape(9.dp))
         .clickable(onClick = onClick)
         .padding(horizontal = 1.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center) {
         AksaraText(label, size = if (label == "ENTER") 9f else 9.4f, weight = 600,
-            color = if (active) AksaraColors.gold else AksaraColors.text)
+            color = if (active) LinuxDeckCrimson else AksaraColors.text)
     }
 }

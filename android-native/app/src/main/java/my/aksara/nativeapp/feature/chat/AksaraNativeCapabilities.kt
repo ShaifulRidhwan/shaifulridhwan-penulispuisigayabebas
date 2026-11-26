@@ -38,7 +38,7 @@ import java.nio.file.Files
 import java.util.Locale
 
 /** Explorer exposes only the existing app-private Linux workspace.
- * Never walk symlinks, the Alpine rootfs, or Android private application data. */
+ * Never walk symlinks, the Linux rootfs, or Android private application data. */
 internal object WorkspaceExplorerPolicy {
     data class Entry(val name: String, val directory: Boolean, val bytes: Long)
     fun resolve(root: File, parts: List<String>): File {
@@ -450,6 +450,8 @@ internal fun AksaraSystemMonitor(state:ChatState) {
     AksaraText("Respons terakhir: "+(state.lastProvider.ifBlank{"Tidak dilaporkan"})+" · "+(state.lastModel.ifBlank{"Model tidak dilaporkan"}),size=11f)
     AksaraText("Masa inferens (RTT): "+(state.lastRequestMs?.let{"$it ms"}?:"Tidak diukur")+" · token pertama: "+(state.lastFirstTokenMs?.let{"$it ms"}?:"Tidak diukur"),size=11f)
     AksaraText("Permintaan sesi proses: "+state.completedRequests+" selesai / "+state.failedRequests+" gagal",size=11f)
+    AksaraText("Mesej sesi aktif: "+state.messages.size+" · Arkib tersulit: "+state.archive.size,size=11f)
+    AksaraText("Status permintaan: "+if(state.busy)"Sedang memproses" else "Tiada permintaan aktif",size=11f)
     val frames=my.aksara.nativeapp.AksaraPerfFrames.snapshot()
     AksaraText(if(frames.first>0)"Debug frames: "+frames.first+" · jank "+frames.second+" · max "+(frames.third/1_000_000L)+" ms" else "JankStats: tiada trace debug diaktifkan.",size=11f)
     AksaraText("CPU hanya proses Aksara. Senarai PTY bukan senarai semua proses guest/telefon. RTT termasuk rangkaian, bukan latency model tulen.",size=10f,color=AksaraColors.muted)

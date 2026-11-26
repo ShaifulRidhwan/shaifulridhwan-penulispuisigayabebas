@@ -12,15 +12,13 @@ import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.Files
-import java.security.DigestInputStream
-import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
 
 /**
- * Alpine ARM64 userland installed inside Aksara's private directory.
+ * Kali ARM64 userland installed inside Aksara's private directory.
  * PRoot provides path translation, not Android root privileges.
  *
- * The package is staged by the PR321 CI from official Alpine minirootfs
+ * The payload is built from the official Kali ARM64 image and pinned by CI
  * with a SHA-256 validation step. Android target SDK 29+ normally forbids
  * executing freshly installed userland binaries; the isolated debug
  * preview has its own documented compatibility gate.
@@ -33,17 +31,28 @@ data class LinuxInstallProgress(
 )
 
 internal object AksaraLinuxRuntime {
-    const val alpineVersion = "3.22.8"
-    // .bundle avoids aapt's special .gz asset transformation.
-    private const val archive = "linux/alpine-minirootfs.bundle"
-    private const val checksum = "linux/alpine-minirootfs.sha256"
-    private const val entriesManifest = "linux/alpine-minirootfs.entries"
-    private const val marker = ".aksara-alpine-installed"
-    private const val imageRevision = "3.22.8-v3-full-devkit"
-    private const val maxEntries = 250_000
-    private const val maxUncompressedBytes = 4L * 1024 * 1024 * 1024
+    private const val manifestAsset = "linux/kali-payload.properties"
+    private const val marker = ".aksara-kali-installed"
+    private const val imageRevision = "kali-arm64-v1"
+    private const val maxEntries = 800_000
+    private const val maxUncompressedBytes = 12L * 1024 * 1024 * 1024
 
-    fun rootfs(context: Context): File = File(context.filesDir, "alpine-arm64")
+    private data class Payload(val download: LinuxPayloadDownload.Manifest, val entries: Int, val expanded: Long)
+    private fun payload(context: Context): Payload {
+        val props = java.util.Properties()
+        context.assets.open(manifestAsset).use { props.load(it) }
+        require(props.getProperty("architecture") == "arm64")
+        require(props.getProperty("distribution") == "kali")
+        val entries = props.getProperty("entries").toInt()
+        val expanded = props.getProperty("expanded").toLong()
+        require(entries in 1..maxEntries && expanded in 1..maxUncompressedBytes)
+        return Payload(LinuxPayloadDownload.Manifest(props.getProperty("url"),
+            props.getProperty("sha256"), props.getProperty("bytes").toLong()), entries, expanded)
+    }
+    fun distroLabel(context: Context): String =
+        if (installed(context)) LinuxRuntimeIdentity.detect(rootfs(context))?.label ?: "Linux" else "NOT INITIALIZED"
+
+    fun rootfs(context: Context): File = File(context.filesDir, "kali-arm64")
     fun workspace(context: Context): File =
         File(context.filesDir, "linux-workspace").apply { mkdirs() }
     fun proot(context: Context): File =
@@ -52,17 +61,15 @@ internal object AksaraLinuxRuntime {
         File(context.applicationInfo.nativeLibraryDir, "libaksara_proot_loader.so")
 
     fun bundled(context: Context): Boolean {
-        val names = runCatching { context.assets.list("linux")?.toList().orEmpty() }.getOrDefault(emptyList())
         return Build.SUPPORTED_ABIS.contains("arm64-v8a") &&
             proot(context).isFile && loader(context).isFile &&
-            "alpine-minirootfs.bundle" in names &&
-            "alpine-minirootfs.sha256" in names &&
-            "alpine-minirootfs.entries" in names
+            runCatching { payload(context) }.isSuccess
     }
 
     fun installed(context: Context): Boolean {
         val root = rootfs(context)
-        return bundled(context) &&
+        return Build.SUPPORTED_ABIS.contains("arm64-v8a") && proot(context).isFile && loader(context).isFile &&
+            runCatching { LinuxRuntimeIdentity.detect(root)?.id == "kali" }.getOrDefault(false) &&
             runCatching { File(root, marker).readText().trim() == imageRevision }.getOrDefault(false) &&
             LinuxRootfsVerifier.hasRequiredCommands(root) &&
             listOf("usr/bin/git", "usr/bin/python3", "usr/bin/gcc", "usr/bin/g++",
@@ -83,42 +90,44 @@ internal object AksaraLinuxRuntime {
         onProgress: (LinuxInstallProgress) -> Unit = {}
     ) {
         require(bundled(context)) {
-            "Bundle Alpine ARM64 atau PRoot belum disertakan dalam APK ini."
+            "Manifest Kali ARM64 atau PRoot belum tersedia dalam APK ini."
         }
         if (installed(context)) return
         // A revision mismatch is NOT permission to erase the owner's Linux files.
         require(!rootfs(context).exists()) {
-            "Rootfs Alpine lama dikesan. Backup dan migrasi manual diperlukan; " +
+            "Rootfs Kali sedia ada dikesan. Backup dan pemulihan diperlukan; " +
                 "fail/pakej lama tidak akan dipadam."
         }
 
         onProgress(LinuxInstallProgress(0, "Menyediakan ruang Linux"))
         val target = rootfs(context)
-        val staging = File(context.filesDir, "alpine-arm64.installing")
-        if (staging.exists()) require(staging.deleteRecursively()) { "Tidak dapat membersihkan pemasangan lama." }
+        val staging = File(context.filesDir, "kali-arm64.installing")
+        if (staging.exists()) require(deleteStaging(staging)) { "Tidak dapat membersihkan pemasangan lama." }
         require(staging.mkdirs()) { "Tidak dapat menyediakan storan Linux." }
 
         try {
-            val expected = context.assets.open(checksum).bufferedReader().use {
-                it.readLine().trim().split(Regex("\\s+")).first().lowercase()
+            LinuxLegacyRecovery.preserve(context.filesDir)?.let { onProgress(LinuxInstallProgress(0, it)) }
+            val spec = payload(context)
+            val totalEntries = spec.entries
+            val downloadDir = File(context.filesDir, "linux-download")
+            require(context.filesDir.usableSpace >= spec.expanded + spec.download.bytes + 512L * 1024 * 1024) {
+                "Storan tidak mencukupi untuk Kali Linux"
             }
-            require(expected.matches(Regex("[0-9a-f]{64}"))) { "Checksum Alpine tidak sah." }
-            val totalEntries = context.assets.open(entriesManifest).bufferedReader().use {
-                it.readLine().trim().toInt()
+            val downloaded = LinuxPayloadDownload.fetch(spec.download, downloadDir) { done, total ->
+                onProgress(LinuxInstallProgress((done * 45 / total).toInt(),
+                    "Memuat turun Kali ARM64: " + (done / 1048576) + "/" + (total / 1048576) + " MiB"))
             }
-            require(totalEntries in 1..maxEntries) { "Manifest kemajuan Alpine tidak sah." }
-            onProgress(LinuxInstallProgress(4, "Mengekstrak Alpine ARM64", 0, totalEntries))
-            var lastReportedPercent = 4
-            val sha = MessageDigest.getInstance("SHA-256")
+            onProgress(LinuxInstallProgress(45, "SHA-256 payload disahkan"))
+            var lastReportedPercent = 45
             val pendingSymlinks = mutableListOf<Pair<File, String>>()
             val pendingHardlinks = mutableListOf<Pair<File, String>>()
             val stagingCanonical = staging.canonicalPath + File.separator
             var count = 0
             var uncompressed = 0L
 
-            context.assets.open(archive).buffered().use { source ->
-                DigestInputStream(source, sha).use { digestStream ->
-                    GZIPInputStream(digestStream).use { gzip ->
+            downloaded.inputStream().buffered().use { source ->
+                source.let { verifiedStream ->
+                    GZIPInputStream(verifiedStream).use { gzip ->
                         TarArchiveInputStream(gzip).use { tar ->
                             // Reuse one buffer across every entry. A full developer image can
                             // contain hundreds of thousands of files; do not allocate per-file.
@@ -157,12 +166,12 @@ internal object AksaraLinuxRuntime {
                                 }
                                 // Count entries as the extractor completes them, not when it opens them.
                                 // Emit at most one UI update per percentage point.
-                                val percent = (4L + count * 81L / totalEntries)
-                                    .coerceIn(4L, 85L).toInt()
+                                val percent = (45L + count * 40L / totalEntries)
+                                    .coerceIn(45L, 85L).toInt()
                                 if (percent > lastReportedPercent) {
                                     lastReportedPercent = percent
                                     onProgress(LinuxInstallProgress(
-                                        percent, "Mengekstrak Alpine ARM64", count, totalEntries
+                                        percent, "Mengekstrak Kali ARM64", count, totalEntries
                                     ))
                                 }
                             }
@@ -170,10 +179,9 @@ internal object AksaraLinuxRuntime {
                     }
                 }
             }
-            require(count == totalEntries) { "Manifest Alpine tidak sepadan dengan arkib." }
-            onProgress(LinuxInstallProgress(87, "Mengesahkan SHA-256", count, totalEntries))
-            val actual = sha.digest().joinToString("") { "%02x".format(it) }
-            require(actual == expected) { "SHA-256 Alpine tidak sepadan." }
+            require(count == totalEntries) { "Manifest Kali tidak sepadan dengan arkib." }
+            require(uncompressed == spec.expanded) { "Saiz ekstrak tidak sepadan dengan manifest." }
+            onProgress(LinuxInstallProgress(87, "Manifest disahkan", count, totalEntries))
 
             // Apply links only after regular files to avoid traversing links
             // while processing archive paths.
@@ -197,14 +205,16 @@ internal object AksaraLinuxRuntime {
                 }
             }
             for ((file, link) in pendingSymlinks) {
+                require(file.parentFile?.canonicalPath?.let { it == staging.canonicalPath || it.startsWith(stagingCanonical) } == true)
                 file.parentFile?.mkdirs()
-                require(!file.exists()) { "Arkib mempunyai laluan pautan berganda." }
+                require(!file.exists() && !Files.isSymbolicLink(file.toPath())) { "Arkib mempunyai laluan pautan berganda." }
                 Os.symlink(link, file.absolutePath)
             }
             onProgress(LinuxInstallProgress(96, "Menyediakan konfigurasi Linux", count, totalEntries))
+            require(LinuxRuntimeIdentity.detect(staging)?.id == "kali") { "Distro payload bukan Kali" }
             val missing = LinuxRootfsVerifier.missingRequiredCommands(staging)
             require(missing.isEmpty()) {
-                "Pemasangan Alpine tidak lengkap: " + missing.joinToString(", ") +
+                "Pemasangan Kali tidak lengkap: " + missing.joinToString(", ") +
                     " tiada sebagai fail atau symbolic link."
             }
             // Install once, without modifying any user-created shell profiles.
@@ -224,32 +234,66 @@ internal object AksaraLinuxRuntime {
             require(!target.exists()) {
             "Rootfs wujud semasa install; aktivasi dibatalkan tanpa overwrite."
         }
+            verifyGuest(staging, context)
             require(staging.renameTo(target)) { "Tidak dapat mengaktifkan rootfs Linux." }
-            onProgress(LinuxInstallProgress(100, "Alpine sedia digunakan", count, totalEntries))
+            downloaded.delete()
+            onProgress(LinuxInstallProgress(100, "Kali sedia digunakan", count, totalEntries))
         } catch (failure: Exception) {
-            staging.deleteRecursively()
+            deleteStaging(staging)
             throw failure
         }
     }
 
 
     /**
-     * Idempotent shell-only cosmetic hook. Alpine login /etc/profile sources
+     * Idempotent shell-only cosmetic hook. Kali login /etc/profile sources
      * shell scripts under /etc/profile.d. Never overwrite a user's existing file or create
      * profiles outside the guest rootfs.
      */
+    private fun deleteStaging(root: File): Boolean = runCatching {
+        java.nio.file.Files.walk(root.toPath()).use { paths ->
+            paths.sorted(java.util.Comparator.reverseOrder()).forEach { java.nio.file.Files.deleteIfExists(it) }
+        }
+        true
+    }.getOrDefault(false)
+
+    private fun verifyGuest(root: File, context: Context) {
+        val binary = proot(context)
+        val command = listOf(binary.absolutePath, "-0", "--kill-on-exit", "-r", root.absolutePath,
+            "-b", "/dev", "-b", "/proc", "-w", "/", "/usr/bin/dpkg", "--print-architecture")
+        val log = File.createTempFile("kali-validation-", ".log", context.cacheDir)
+        var process: Process? = null
+        try {
+            val builder = ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log)
+            builder.environment().apply {
+                clear()
+                put("PATH", "/usr/bin:/bin")
+                put("HOME", "/root")
+                put("PROOT_LOADER", loader(context).absolutePath)
+                put("PROOT_TMP_DIR", context.cacheDir.absolutePath)
+                put("PROOT_NO_SECCOMP", "1")
+            }
+            val running = builder.start()
+            process = running
+            require(running.waitFor(20, java.util.concurrent.TimeUnit.SECONDS)) { "Ujian runtime Kali tamat masa" }
+            require(running.exitValue() == 0 && log.length() <= 65536 && log.readLines().any { it.trim() == "arm64" }) {
+                "Runtime Kali ARM64 tidak dapat dijalankan"
+            }
+        } finally { process?.destroyForcibly(); log.delete() }
+    }
+
     private fun installShellIdentity(root: File) {
         val file = File(root, LinuxShellIdentity.relativePath)
         val dir = file.parentFile ?: return
         val rootPath = root.canonicalPath + File.separator
         require(dir.canonicalPath.startsWith(rootPath)) { "Linux profile directory escaped rootfs" }
-        if (!dir.isDirectory) require(dir.mkdirs()) { "Cannot create Alpine profile directory" }
+        if (!dir.isDirectory) require(dir.mkdirs()) { "Cannot create Kali profile directory" }
         if (file.exists() || Files.isSymbolicLink(file.toPath())) return
         val staging = File.createTempFile(".aksara-prompt-", ".tmp", dir)
         try {
             staging.writeText(LinuxShellIdentity.profile, Charsets.UTF_8)
             if (!file.exists() && !staging.renameTo(file)) {
-                error("Cannot install Alpine profile")
+                error("Cannot install Kali profile")
             }
         } finally {
             if (staging.exists()) staging.delete()
@@ -284,7 +328,7 @@ internal object AksaraLinuxRuntime {
     }
 
     fun createSession(context: Context, client: TerminalSessionClient): TerminalSession {
-        require(installed(context)) { "Alpine belum dipasang atau belum disahkan." }
+        require(installed(context)) { "Kali belum dipasang atau belum disahkan." }
         // The old V1 rootfs was installed before this non-destructive identity hook.
         runCatching {
             installShellIdentity(rootfs(context))

@@ -171,13 +171,14 @@
       "id": "linux",
       "title": "Aksara Linux",
       "aliases": [
-        "alpine rootless",
+        "kali rootless",
+        "aksara kali linux",
         "terminal linux",
         "linux workstation"
       ],
       "facts": [
-        "Aksara Linux ialah persekitaran terminal Alpine ARM64 melalui PRoot, tanpa root Android. Ia menjalankan shell, compiler, bahasa pengaturcaraan dan utiliti Linux dalam APK Full Alpine.",
-        "Explorer mengurus fail workspace yang sama; Linux pula menjalankan arahan dan program. Ketersediaan runtime perlu disahkan pada peranti."
+        "Aksara Kali Linux ialah sasaran migrasi userland ARM64 melalui PRoot tanpa root Android, menggunakan APT/DPKG apabila Kali telah disahkan aktif. Pemasangan on-demand memerlukan persetujuan pengguna dan pengesahan payload; status aktif mesti diperiksa melalui Native System Bridge.",
+        "Explorer mengurus fail workspace yang sama. Ketersediaan distro, compiler dan utiliti mesti disahkan pada peranti. Jangan gunakan maklumat pakej lama sebagai status semasa."
       ]
     },
     {
@@ -227,7 +228,7 @@
         "ffmpeg media"
       ],
       "facts": [
-        "Media Engine menggunakan FFmpeg dalam Alpine untuk ekstrak WAV dan klip MP4 daripada media dipilih pengguna, tanpa upload.",
+        "Media Engine menggunakan FFmpeg dalam runtime Linux yang disahkan untuk ekstrak WAV dan klip MP4 daripada media dipilih pengguna, tanpa upload.",
         "Codec, had input dan ketersediaan FFmpeg menentukan kejayaan operasi."
       ]
     }

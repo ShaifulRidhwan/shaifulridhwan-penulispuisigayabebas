@@ -10,7 +10,7 @@ internal object NativeEpisodicMemory {
     data class Request(val topic:String,val cloud:Boolean)
     data class Hit(val at:Long,val user:String,val answer:String,val score:Int)
     fun request(question:String):Request?{
-        val q=question.trim()
+        val q=LiveExecutionIntent.memoryQuestion(question).trim()
         val prefix=when{
             q.startsWith("ingat sesi lama:",true)->"ingat sesi lama:"
             q.startsWith("rujuk sesi lama:",true)->"rujuk sesi lama:"
@@ -24,10 +24,10 @@ internal object NativeEpisodicMemory {
         return rows.filterIndexed{index,m->
             if(m.role=="user"){
                 val q=m.text.trim().lowercase(java.util.Locale.ROOT)
-                localTurn=rows.getOrNull(index+1)?.let{it.role=="assistant"&&it.model=="native-system-bridge-v6"}==true||request(q)!=null||q.startsWith("diagnostik linux:")||q in setOf("status linux","status peranti","status workspace")
+                localTurn=rows.getOrNull(index+1)?.let{it.role=="assistant"&&it.model in setOf("native-system-bridge-v6","native-episodic-v1","native-ecosystem-v1","native-agent","native-benchmark-report")}==true||request(q)!=null||q.startsWith("diagnostik linux:")||q in setOf("status linux","status peranti","status workspace")
                 !localTurn
             }else if(m.role=="assistant"){
-                !localTurn&&m.model !in setOf("native-episodic-v1","native-ecosystem-v1","native-system-bridge-v6")
+                !localTurn&&m.model !in setOf("native-episodic-v1","native-ecosystem-v1","native-system-bridge-v6","native-agent","native-benchmark-report")
             }else false
         }
     }
@@ -52,5 +52,5 @@ internal object NativeEpisodicMemory {
     }.getOrDefault("Tarikh tidak tersedia")
     fun render(hits:List<Hit>):String=if(hits.isEmpty())"Tiada perbualan lama yang sepadan. Aku tidak akan mereka ingatan." else
         hits.joinToString("\n\n"){h->"**"+stamp(h.at)+"**\nPengguna: "+h.user+"\nAksara: "+h.answer}+"\n\nPetikan daripada arkib setempat; bukan fakta yang disahkan semula."
-    fun context(hits:List<Hit>):String=hits.joinToString("\n\n"){h->stamp(h.at)+"\nPengguna: "+h.user+"\nAksara: "+h.answer}.take(4500)
+    fun context(hits:List<Hit>):String=("[Arkib sejarah; bukan status runtime semasa. Distro, pakej dan keadaan sistem boleh berubah.]\n\n"+hits.joinToString("\n\n"){h->stamp(h.at)+"\nPengguna: "+h.user+"\nAksara: "+h.answer}).take(4500)
 }

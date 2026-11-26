@@ -35,7 +35,7 @@ internal object AksaraContinuousLearning {
         if(created>0)l=event(l,"skill-created: $created · $origin")
         if(changes>0)l=event(l,"skill-evolved: $changes · $origin")
         if(skills.size<old.size)l=event(l,"skill-removed: "+(old.size-skills.size))
-        return s.copy(learning=l)
+        return s.copy(memoryNotes=NativeMemoryIntegrity.consolidate(s.memoryNotes),learning=l)
     }
     fun snapshot(s:SavedConversationContext,now:Long=System.currentTimeMillis()):LearningSnapshot{
         if(!s.memoryEnabled)return LearningSnapshot()
@@ -44,7 +44,7 @@ internal object AksaraContinuousLearning {
             l.evolutions,l.rollbacks,l.skills.sumOf{it.uses},l.skills.sumOf{it.positive},l.skills.sumOf{it.negative},
             l.skills.count{it.updatedAt>0&&now-it.updatedAt>staleMs},s.memoryNotes.length,l.events.takeLast(8).reversed(),
             l.skills.map{SkillMetric(it.topic,it.revision,it.uses,it.positive,it.negative,it.updatedAt>0&&now-it.updatedAt>staleMs,it.retired)},
-            l.samples.filter{it.at in (now-86_400_000L)..now},l.skillChecks,l.skillPasses,if(l.reviewDay==now/86_400_000L)l.dailyReviews else 0)
+            l.samples.filter{it.at in (now-86_400_000L)..now},l.skillChecks,l.skillPasses,if(l.reviewDay==now/86_400_000L)l.dailyReviews else 0, evidenceLinks=l.evidenceLinks.takeLast(48), factStamps=l.factStamps.takeLast(40))
     }
     fun canReview(s:SavedConversationContext,now:Long=System.currentTimeMillis()):Boolean =
         s.memoryEnabled && s.adaptiveDrafts.size<12 && (s.learning.lastAttemptAt==0L||now-s.learning.lastAttemptAt>=60_000L) &&
@@ -135,11 +135,9 @@ internal object AksaraContinuousLearning {
             return AksaraReflection.Command(if(mode=="lupakan fakta:")"Fakta pengguna dan cap masa dibuang." else "Fakta pengguna disimpan sebagai revisi terbaru, bukan bukti disahkan.",s.copy(memoryNotes=next,learning=event(l.copy(factStamps=updated),"user-knowledge-updated")))
         }
         if(name=="peta pengetahuan"){
-            val topics=(l.skills.map{it.topic}+s.memoryNotes.lines().filter{it.startsWith(factMarker)}.map{it.removePrefix(factMarker).substringBefore(" => ")}).distinct().take(40)
-            val edges=topics.flatMapIndexed{i,a->topics.drop(i+1).mapNotNull{b->
-                if(ContextPolicy.conceptTokens(a).intersect(ContextPolicy.conceptTokens(b)).isNotEmpty())"$a ↔ $b" else null
-            }}.take(20)
-            return AksaraReflection.Command("Hubungan konsep berdasarkan istilah dan sinonim setempat, bukan fakta yang disahkan:\n"+edges.joinToString("\n").ifBlank{"Tiada hubungan dikesan."})
+            val nodes=MaturityKnowledgeGraph.nodes(s.memoryNotes,snapshot(s).detail)
+            val edges=MaturityKnowledgeGraph.edges(nodes)
+            return AksaraReflection.Command("Hubungan konsep berdasarkan istilah dan sinonim setempat, bukan fakta yang disahkan:\n"+edges.joinToString("\n"){edge->edge.first.topic+" ("+edge.first.kind+") ↔ "+edge.second.topic+" ("+edge.second.kind+") · "+edge.overlap+" istilah berkaitan"}.ifBlank{"Tiada hubungan dikesan."})
         }
         if(name=="uji pembelajaran"){
             val checks=localChecks()
@@ -174,5 +172,6 @@ data class LearningSnapshot(
     val skills:Int=0,val drafts:Int=0,val reviews:Int=0,val failures:Int=0,val attempts:Int=0,val proposals:Int=0,
     val evolutions:Int=0,val rollbacks:Int=0,val uses:Int=0,val positive:Int=0,val negative:Int=0,
     val stale:Int=0,val memoryChars:Int=0,val events:List<String> = emptyList(),val detail:List<SkillMetric> = emptyList(),
-    val samples:List<LearningSample> = emptyList(),val skillChecks:Int=0,val skillPasses:Int=0,val dailyReviews:Int=0
+    val samples:List<LearningSample> = emptyList(),val skillChecks:Int=0,val skillPasses:Int=0,val dailyReviews:Int=0,
+    val evidenceLinks:List<EvidenceLink> = emptyList(),val factStamps:List<FactStamp> = emptyList()
 )

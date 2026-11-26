@@ -1,0 +1,35 @@
+package my.aksara.nativeapp.feature.chat
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class LiveExecutionIntentTest {
+    @Test fun narrowAgentAliases(){
+        assertEquals("status peranti dan status linux",LiveExecutionIntent.agentObjective("Audit peranti aku dan Linux"))
+        assertNull(LiveExecutionIntent.agentObjective("Audit peranti dan padam fail"))
+        assertNull(LiveExecutionIntent.agentObjective("Tulis puisi tentang Linux"))
+    }
+    @Test fun explicitNaturalStudio(){
+        assertEquals("jana imej: bulan emas",LiveExecutionIntent.nativeQuestion("hasilkan imej tentang bulan emas"))
+        assertEquals("Bagaimana jana imej?",LiveExecutionIntent.nativeQuestion("Bagaimana jana imej?"))
+    }
+    @Test fun localRecallNeverEscalates(){
+        assertEquals("ingat sesi lama: projek Linux",LiveExecutionIntent.memoryQuestion("ingat semula tentang projek Linux"))
+        assertEquals("rujuk sesi lama: projek Linux",LiveExecutionIntent.memoryQuestion("rujuk sesi lama: projek Linux"))
+    }
+    @Test fun localRecallAliasesArePrivate(){
+        assertEquals(false,NativeEpisodicMemory.request("ingat semula tentang projek Linux")?.cloud)
+        assertEquals(true,NativeEpisodicMemory.request("rujuk sesi lama: projek Linux")?.cloud)
+        val turns=listOf(my.aksara.nativeapp.core.storage.Message("1","user","ingat semula tentang projek Linux"),
+            my.aksara.nativeapp.core.storage.Message("2","assistant","petikan peribadi",model="native-episodic-v1"))
+        assertTrue(NativeEpisodicMemory.cloudHistory(turns).isEmpty())
+    }
+    @Test fun inventoryAndQuestionSafety(){
+        assertEquals("compiler linux",LiveExecutionIntent.nativeQuestion("semak semua compiler dalam Linux aku"))
+        assertEquals("hasilkan imej bulan?",LiveExecutionIntent.nativeQuestion("hasilkan imej bulan?"))
+    }
+    @Test fun lifecycleLabel(){
+        assertEquals("Mencari ingatan sesi setempat",ChatResponseLifecycle.label("recall"))
+        assertEquals("",ChatResponseLifecycle.label("unknown"))
+    }
+}

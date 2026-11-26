@@ -108,14 +108,14 @@ class AksaraLinuxViewModel(app: Application) : AndroidViewModel(app),
                 if (!installing && token.isFile &&
                     token.readText().trim() == "SETUJU") {
                     token.delete()
-                    installAlpine()
+                    installKali()
                 }
                 delay(250)
             }
         }
     }
 
-    fun installAlpine() {
+    fun installKali() {
         if (installed || installing || !bundled) return
         installing = true
         installProgress = LinuxInstallProgress(0, "Menyediakan ruang Linux")
@@ -134,18 +134,18 @@ class AksaraLinuxViewModel(app: Application) : AndroidViewModel(app),
                     }
                 }
                 installed = AksaraLinuxRuntime.installed(getApplication())
-                require(installed) { "Pemasangan Alpine tidak lengkap." }
+                require(installed) { "Pemasangan Kali tidak lengkap." }
                 my.aksara.nativeapp.feature.chat.NativeRuntimeBus.publish("linux.install","installed")
                 slots.forEach { it.terminal.finishIfRunning() }
                 slots.clear()
                 selected = 0
                 clearModifiers()
                 addSession()
-                installStatus = "Alpine dipasang. Sesi Linux dimulakan."
+                installStatus = "Kali dipasang. Sesi Linux dimulakan."
                 AksaraLinuxBootstrap.done(getApplication()).writeText(
-                    "[OK] Alpine Linux sedia digunakan.\n")
+                    "[OK] Kali Linux sedia digunakan.\n")
             } catch (failure: Exception) {
-                problem = failure.message ?: "Pemasangan Alpine gagal."
+                problem = failure.message ?: "Pemasangan Kali gagal."
                 installStatus = "Pemasangan gagal."
                 AksaraLinuxBootstrap.output(getApplication()).appendText(
                     "[ERROR] " + problem + "\n")

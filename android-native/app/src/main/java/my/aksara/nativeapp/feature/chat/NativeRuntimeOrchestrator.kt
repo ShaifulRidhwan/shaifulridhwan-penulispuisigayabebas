@@ -35,14 +35,25 @@ internal object NativeRuntimePlanner {
     data class Plan(val requests:List<NativeToolRouter.Request>,val readiness:Boolean=false,val sequential:Boolean=false)
     private fun norm(q:String)=q.trim().lowercase(Locale.ROOT).trimEnd('?','!','.')
     private val blocked=Regex("\\b(padam|hapus|ubah|overwrite|install|pasang|jalankan skrip|sudo|root|hack|serang|puisi|caption|cerita|terjemah)\\b")
-    private val follow=Regex("^(?:semak(?:kan)?|check|cek|refresh|ulang semakan|cuba lagi)(?: (?:lagi|semula|sekali lagi|balik|yang tadi|tu|itu))?$")
+    private val follow=Regex("^(?:semak(?:kan)?|check|cek|refresh|segar semula|ulang semakan|cuba lagi)(?: (?:lagi|semula|sekali lagi|balik|yang tadi|tu|itu))?$")
     fun plan(question:String,previous:List<Message> = emptyList()):Plan?{
         val q=norm(question)
+        // Explicit compound observations stay local and do not send one tool's output to another.
+        if(q.length<=500 && !q.contains('\n') && !blocked.containsMatchIn(q)){
+            val clauses=question.split(';').map{it.trim()}
+            if(clauses.size in 2..4 && clauses.none{it.isBlank()}){
+                val requests=clauses.mapNotNull{NativeToolRouter.explicit(LiveExecutionIntent.nativeQuestion(it))}
+                val local=setOf(NativeToolRouter.Tool.MONITOR,NativeToolRouter.Tool.LINUX,NativeToolRouter.Tool.EXPLORER,NativeToolRouter.Tool.STUDIO,NativeToolRouter.Tool.REGISTRY)
+                if(requests.size==clauses.size&&requests.all{it.tool in local}&&requests.map{it.tool}.distinct().size==requests.size)
+                    return Plan(requests,sequential=true)
+                return null
+            }
+        }
         NativeToolRouter.explicit(question)?.let{return Plan(listOf(it))}
         if(q.length>500||q.contains('\n'))return null
         if(follow.matches(q)){
             val prior=previous.asReversed().filter{it.role=="user"}.take(5).firstOrNull{!follow.matches(norm(it.text))}?:return null
-            val p=plan(prior.text)?:return null
+            val p=plan(LiveExecutionIntent.nativeQuestion(prior.text))?:return null
             if(p.requests.any{it.tool in setOf(NativeToolRouter.Tool.RESEARCH,NativeToolRouter.Tool.STUDIO_GENERATE,NativeToolRouter.Tool.LINUX_PROBE,NativeToolRouter.Tool.PROVIDER_HEALTH)})return null
             return p.copy(requests=p.requests.map{it.copy(refresh=true)})
         }
@@ -55,12 +66,13 @@ internal object NativeRuntimePlanner {
             return Plan(listOf(NativeToolRouter.Request(NativeToolRouter.Tool.MONITOR),NativeToolRouter.Request(NativeToolRouter.Tool.LINUX)),true)
         val pieces=q.split(Regex("\\s+(?:dan|serta|and)\\s+|\\s*;\\s*"))
         if(pieces.size in 2..4){
-            val requests=pieces.mapNotNull{piece->NativeToolRouter.explicit(piece)?:semantic(piece)}
+            val requests=pieces.mapNotNull{piece->NativeToolRouter.explicit(LiveExecutionIntent.nativeQuestion(piece))?:semantic(piece)}
             if(requests.size==pieces.size&&requests.none{it.tool in setOf(NativeToolRouter.Tool.RESEARCH,NativeToolRouter.Tool.STUDIO_GENERATE,NativeToolRouter.Tool.LINUX_PROBE,NativeToolRouter.Tool.PROVIDER_HEALTH)})
                 return Plan(requests.distinct())
         }
         return semantic(q)?.let{Plan(listOf(it))}
     }
+    fun retrySafe(tool:NativeToolRouter.Tool):Boolean=tool in setOf(NativeToolRouter.Tool.MONITOR,NativeToolRouter.Tool.LINUX,NativeToolRouter.Tool.REGISTRY)
     // Explicit local agent request: only typed read-only observations, never arbitrary commands.
     fun agentPlan(question:String):Plan?{
         if(!question.trim().startsWith("/agent native:",ignoreCase=true))return null
@@ -79,7 +91,7 @@ internal object NativeRuntimePlanner {
         }
         if(Regex("\\b(ram|bateri|storage|storan|thermal|memori peranti)\\b").containsMatchIn(q)&&Regex("\\b(aku|telefon|peranti|sekarang|tinggal)\\b").containsMatchIn(q))
             return NativeToolRouter.Request(NativeToolRouter.Tool.MONITOR)
-        if(Regex("\\b(gcc|python3?|clang|ffmpeg|tmux|rustc)\\b").containsMatchIn(q)&&Regex("\\b(linux|alpine|aksara|aku|sekarang)\\b").containsMatchIn(q)){
+        if(Regex("\\b(gcc|python3?|clang|ffmpeg|tmux|rustc)\\b").containsMatchIn(q)&&Regex("\\b(linux|kali|alpine|aksara|aku|sekarang)\\b").containsMatchIn(q)){
             val pkg=Regex("\\b(gcc|python3?|clang|ffmpeg|tmux|rustc)\\b").find(q)!!.value
             return NativeToolRouter.Request(NativeToolRouter.Tool.LINUX,pkg)
         }
@@ -91,7 +103,7 @@ internal object NativeRuntimePlanner {
         val recent=s.learning.events.takeLast(24).filter{it.startsWith("native-tool: ")}
         val relevant=recent.filter{event->plan.requests.any{event.substringBefore(" · ").split("+").any{id->id.removePrefix("native-tool: ")==it.tool.id}}}
         val unstable=relevant.takeLast(6).count{it.contains("native_unavailable")||it.contains("native_partial")||it.contains("native_stale")}
-        return plan.copy(sequential=unstable>=2)
+        return plan.copy(sequential=plan.sequential||unstable>=2)
     }
     fun learn(s:SavedConversationContext,requests:List<NativeToolRouter.Request>,result:ChatEvent.Done,elapsed:Long):SavedConversationContext{
         if(!s.memoryEnabled)return s
@@ -107,7 +119,7 @@ internal object NativeLinuxProbe {
         "ffmpeg" to listOf("/usr/bin/ffmpeg","-version"),"tmux" to listOf("/usr/bin/tmux","-V"))
     fun supported(name:String)=name in commands
     suspend fun run(context:Context,name:String):String=withContext(Dispatchers.IO){
-        require(AksaraLinuxRuntime.installed(context)){"Alpine belum dipasang/disahkan"}
+        require(AksaraLinuxRuntime.installed(context)){"Kali belum dipasang/disahkan"}
         require(NativeResourceGovernor.allowExtraWork(context)){"Sumber peranti tidak mengizinkan diagnostik"}
         val command=requireNotNull(commands[name])
         val root=AksaraLinuxRuntime.rootfs(context)

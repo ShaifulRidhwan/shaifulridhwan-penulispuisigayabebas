@@ -16,7 +16,7 @@ internal object NativeEcosystemBridge {
     fun voiceCompleted(count:Int){if(count>0){activity.update{it.copy(voice=it.voice+count)};NativeRuntimeBus.publish("voice","completed")}}
     fun researchCompleted(){activity.update{it.copy(research=it.research+1)};NativeRuntimeBus.publish("research","completed")}
     data class Proposal(val id:String,val command:String,val expires:Long)
-    private val choices=mapOf("kernel" to "uname -a","disk" to "df -h","python" to "python3 --version","gcc" to "gcc --version","packages" to "apk info")
+    private val choices=mapOf("kernel" to "uname -a","disk" to "df -h","python" to "python3 --version","gcc" to "gcc --version","packages" to "dpkg-query -W")
     private val proposal=MutableStateFlow<Proposal?>(null)
     val pending=proposal.asStateFlow()
     @Synchronized fun prepare(id:String,now:Long=android.os.SystemClock.elapsedRealtime()):Proposal?{
@@ -36,7 +36,7 @@ internal object NativeEcosystemBridge {
         if(q.startsWith("diagnostik linux:")){
             val id=q.substringAfter(':').trim()
             val p=prepare(id)?:return "Pilihan diagnostik: kernel, disk, python, gcc, packages. Tiada arahan shell bebas diterima."
-            return "Cadangan diagnostik disediakan: `"+p.command+"`. Buka Aksara Linux, salin cadangan dalam masa dua minit dan jalankan sendiri jika sesuai. Tiada arahan telah dilaksanakan."
+            return "Cadangan diagnostik disediakan: `"+p.command+"`. Buka Aksara Kali Linux, salin cadangan dalam masa dua minit dan jalankan sendiri jika sesuai. Tiada arahan telah dilaksanakan."
         }
         if(q=="status linux"){
             val rows=LinuxMonitorSnapshot.sessions.value

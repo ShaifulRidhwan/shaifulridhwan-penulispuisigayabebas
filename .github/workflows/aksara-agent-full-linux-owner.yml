@@ -1,17 +1,17 @@
-name: AKSARA Agent PR339 Full Alpine Owner APK
+name: AKSARA V7 PR340 Full Alpine Owner APK
 on:
   push:
-    branches: ['feature/aksara-universal-gateway']
+    branches: ['feature/aksara-live-execution-v7']
   workflow_dispatch:
 permissions:
   contents: write
   actions: read
 concurrency:
-  group: aksara-agent-full-linux-owner
+  group: aksara-v7-full-linux-owner
   cancel-in-progress: true
 jobs:
   build-linux:
-    if: github.ref == 'refs/heads/feature/aksara-universal-gateway'
+    if: github.ref == 'refs/heads/feature/aksara-live-execution-v7'
     runs-on: ubuntu-latest
     timeout-minutes: 100
     env:
@@ -257,7 +257,7 @@ jobs:
             if AKSARA_CI_MAVEN_CENTRAL="$mirror" gradle --no-daemon \
               --init-script ci/compiler-repository.init.gradle \
               --init-script ci/maven-transport.init.gradle \
-              -PenableLinuxPreview=true -PaksaraNativeCore=true -PaksaraPreviewSuffix=.preview.p339.c"$tag" \
+              -PenableLinuxPreview=true -PaksaraNativeCore=true -PaksaraPreviewSuffix=.preview.p340.c"$tag" \
               assembleDebug :app:testDebugUnitTest 2>&1 | tee "$log"; then
               exit 0
             fi
@@ -275,7 +275,7 @@ jobs:
           set -euo pipefail
           mkdir -p delivery
           tag="$(printf '%s' "$AKSARA_PREVIEW_HEAD_SHA" | cut -c1-8)"
-          apk="AKSARA-AGENT-PR339-FULL-LINUX-$tag.apk"
+          apk="AKSARA-AGENT-PR340-FULL-LINUX-$tag.apk"
           cp android-native/app/build/outputs/apk/debug/app-debug.apk "delivery/$apk"
           # Owner-tested PR326 full Alpine APK measured 766233021 bytes (~731 MiB).
           # V5.7 bundled Latin OCR adds native libraries and model assets (observed APK 907545646 bytes).
@@ -315,10 +315,10 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "delivery/$apk"
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 "delivery/$apk"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "delivery/$apk" > delivery/BADGING.txt
-          grep -F "package: name='my.aksara.nativeapp.preview.p339.c$tag'" delivery/BADGING.txt
+          grep -F "package: name='my.aksara.nativeapp.preview.p340.c$tag'" delivery/BADGING.txt
           grep -F "targetSdkVersion:'28'" delivery/BADGING.txt
           sha256sum "delivery/$apk" > delivery/SHA256SUMS.txt
-          tar -czf "delivery/AKSARA-AGENT-PR339-$tag-proot-source.tar.gz" \
+          tar -czf "delivery/AKSARA-AGENT-PR340-$tag-proot-source.tar.gz" \
             -C "$RUNNER_TEMP/aksara-proot-static" --exclude=.git .
       - name: Upload Native V6 full Linux owner APK and corresponding GPL source
         if: steps.gateway.outcome == 'success'
@@ -335,9 +335,9 @@ jobs:
         run: |
           set -euo pipefail
           tag="$(printf '%s' "$AKSARA_PREVIEW_HEAD_SHA" | cut -c1-8)"
-          release="aksara-agent-pr339-full-linux-$tag"
+          release="aksara-agent-pr340-full-linux-$tag"
           echo "### Full Alpine Linux owner QA artifact verified" >> "$GITHUB_STEP_SUMMARY"
-          echo "APK: AKSARA-AGENT-PR339-FULL-LINUX-$tag.apk" >> "$GITHUB_STEP_SUMMARY"
+          echo "APK: AKSARA-AGENT-PR340-FULL-LINUX-$tag.apk" >> "$GITHUB_STEP_SUMMARY"
           echo "Head SHA: $AKSARA_PREVIEW_HEAD_SHA" >> "$GITHUB_STEP_SUMMARY"
           echo "Downloadable Actions artifact: aksara-agent-full-linux-owner" >> "$GITHUB_STEP_SUMMARY"
           if gh release view "$release" >/dev/null 2>&1; then
@@ -347,7 +347,7 @@ jobs:
             }
           else
             output=$(gh release create "$release" delivery/*.apk delivery/*-proot-source.tar.gz delivery/SHA256SUMS.txt \
-              --title "AKSARA Agent PR339 Full Alpine Linux owner QA $tag" \
+              --title "AKSARA Agent PR340 Full Alpine Linux owner QA $tag" \
               --notes "Verified Full Alpine/PRoot APK for Native V6. Not the 240MB native preview. Native V6 bridge; owner QA required. Owner on-device QA and explicit merge approval still required. This is a targetSdk28 preview sideload APK." \
               --prerelease --target "$AKSARA_PREVIEW_HEAD_SHA" 2>&1) || {
               echo "::warning::Verified APK artifact uploaded; GitHub Release creation unavailable: $output"

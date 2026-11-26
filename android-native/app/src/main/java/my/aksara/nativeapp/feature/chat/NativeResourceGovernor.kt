@@ -21,12 +21,13 @@ internal object NativeResourceGovernor{
     }.getOrNull()
     fun charging(context:Context):Boolean=runCatching{context.getSystemService(android.os.BatteryManager::class.java)?.isCharging==true}.getOrDefault(false)
     fun heavyWorkBatteryWarning(context:Context):Boolean=(batteryPercent(context)?:100)<20&&!charging(context)
+    fun parallelism(context:Context):Int=if(allowExtraWork(context)&&!heavyWorkBatteryWarning(context))2 else 1
     fun allowExtraWork(context:Context):Boolean=runCatching{
         val am=context.getSystemService(ActivityManager::class.java)
         val power=context.getSystemService(PowerManager::class.java)
         val mem=ActivityManager.MemoryInfo()
         am?.getMemoryInfo(mem)
-        am!=null&&!mem.lowMemory&&mem.availMem>=384L*1024*1024&&
+        am!=null&&!mem.lowMemory&&mem.availMem>=384L*1024*1024&&!heavyWorkBatteryWarning(context)&&
             power?.isPowerSaveMode!=true&&(power?.currentThermalStatus?:PowerManager.THERMAL_STATUS_NONE)<PowerManager.THERMAL_STATUS_SEVERE
     }.getOrDefault(false)
 }
