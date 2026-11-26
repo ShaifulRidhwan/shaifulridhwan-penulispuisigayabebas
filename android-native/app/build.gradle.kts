@@ -36,8 +36,8 @@ android {
             enableLinuxPreview -> 28
             else -> 35
         }
-        versionCode = 4
-        versionName = "0.2.0-chess-darkness"
+        versionCode = 5
+        versionName = "Aksara-AI-Beta-Kali-Linux"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "API_ORIGIN", "\"https://shaifulridhwan-penulispuisigayabebas.netlify.app\"")
         buildConfigField("String", "NATIVE_API_ORIGIN", "\"https://native-gateway--shaifulridhwan-penulispuisigayabebas.netlify.app\"")

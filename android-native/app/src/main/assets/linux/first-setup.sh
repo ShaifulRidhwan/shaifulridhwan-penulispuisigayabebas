@@ -1,19 +1,19 @@
 #!/system/bin/sh
 # AKSARA Linux first-run PTY. This shell only gathers consent and streams logs.
 # Actual extraction is performed by Android application code after confirmation.
-printf '\033]10;#E0DFDC\007\033]11;#080B12\007\033]12;#E8BF79\007'
-printf '\033[38;2;232;191;121mAKSARA LINUX · FIRST INITIALIZATION\033[0m\n'
+printf '\033]10;#E0DFDC\007\033]11;#000000\007\033]12;#EF4444\007'
+printf '\033[38;2;239;68;68mAKSARA KALI LINUX · FIRST INITIALIZATION\033[0m\n'
 printf '%s\n' '------------------------------------'
-printf '%s\n' 'Environment: Alpine Linux ARM64'
+printf '%s\n' 'Environment: Kali Linux ARM64'
 printf '%s\n' 'Mode: Rootless PRoot (bukan Android root)'
 printf '%s\n' 'Status: NOT INITIALIZED'
 printf '\n%s\n' 'Untuk pertama kali sahaja.'
-printf '%s\n' 'Alpine dan developer tools telah tersedia dalam APK.'
-printf '%s\n' 'Penyediaan akan mengekstrak fail ke storan aplikasi.'
+printf '%s\n' 'Kali dan developer tools dimuat turun selepas persetujuan.'
+printf '%s\n' 'Internet diperlukan untuk download, pengesahan dan ekstrak.'
 printf '%s\n' 'Taip SETUJU untuk meneruskan.'
 printf '%s\n' 'Taip BATAL untuk kembali tanpa pemasangan.'
 while :; do
-  printf '\033[38;2;232;191;121maksara@setup:~$ \033[0m'
+  printf '\033[38;2;239;68;68maksara@setup:~$ \033[0m'
   IFS= read -r REPLY || exit 0
   case "$REPLY" in
     [Ss][Ee][Tt][Uu][Jj][Uu])
