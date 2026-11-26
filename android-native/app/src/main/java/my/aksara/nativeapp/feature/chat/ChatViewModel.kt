@@ -529,15 +529,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     savedContext = savedContext.copy(sessionFirstId = firstId, summary = "", summarizedThrough = 0, thoughtLedger = emptyList())
                 }
                 val standaloneGreeting = BuildConfig.NATIVE_CORE_ENABLED && effective==null && documentText.isBlank() && Regex("^(?:hello|hi|hai|helo|hey)[?.! ]*$",RegexOption.IGNORE_CASE).matches(question.trim())
-                // A bare, common glossary term immediately after a greeting does not
-                // need archived notes or previous private discussion. Never apply this
-                // to arbitrary names, identifiers, attachments or contextual follow-ups.
-                val lastUser = previous.lastOrNull{it.role=="user"}?.text.orEmpty().trim()
-                val afterGreeting = Regex("^(?:hello|hi|hai|helo|hey)[?.! ]*$",RegexOption.IGNORE_CASE).matches(lastUser)
-                val standaloneGlossary = BuildConfig.NATIVE_CORE_ENABLED && effective==null && documentText.isBlank() &&
-                    afterGreeting && Regex("^(?:kontena|container|docker|kubernetes|linux|python|compiler|kompilator|git|github|entropi|relativiti)[?.! ]*$",RegexOption.IGNORE_CASE).matches(question.trim()) &&
-                    getApplication<Application>().getSharedPreferences("aksara_native_routing",android.content.Context.MODE_PRIVATE).getBoolean("context_fallback",true)
-                val isolatedContext = publicOnly || standaloneGreeting || standaloneGlossary
+                val isolatedContext = publicOnly || standaloneGreeting
                 val completed = if(isolatedContext) emptyList() else (if(BuildConfig.NATIVE_CORE_ENABLED)NativeEpisodicMemory.cloudHistory(previous)else previous).filterNot { it.incomplete }
                 val window = ContextPolicy.summaryWindow(completed.size, savedContext.summarizedThrough)
                 if (!BuildConfig.NATIVE_CORE_ENABLED && !publicOnly && window != null && NativeResourceGovernor.allowExtraWork(getApplication<Application>())) {
