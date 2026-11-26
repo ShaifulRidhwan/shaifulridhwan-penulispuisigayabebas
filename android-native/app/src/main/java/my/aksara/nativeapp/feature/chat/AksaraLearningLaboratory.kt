@@ -13,10 +13,8 @@ import my.aksara.nativeapp.core.design.*
 
 @Composable internal fun AksaraLearningLaboratory(state:ChatState){
     val m=state.learning
-    var checks by remember { mutableStateOf<List<Pair<String,Boolean>>>(emptyList()) }
-    var details by remember { mutableStateOf(false) }
-    AksaraText("Continuous Learning",size=16f,weight=700,family=AksaraTypography.heading)
-    AksaraText("Skill lifecycle · V5.8",size=11f,color=AksaraColors.gold)
+    AksaraText("Skill lifecycle · pemerhatian setempat",size=11f,color=AksaraColors.gold)
+    AksaraText("Memori: "+if(state.memoryEnabled)"ON" else "OFF",size=11f,color=AksaraColors.muted)
     if(!state.memoryEnabled){
         AksaraText("Memori OFF. Pengumpulan dan paparan pembelajaran dihentikan.",size=11f,color=AksaraColors.muted)
         return
@@ -45,8 +43,8 @@ import my.aksara.nativeapp.core.design.*
             }else AksaraText("Belum ada maklum balas untuk versi aktif.",size=10f,color=AksaraColors.muted)
         }
     }
-    AksaraButton(if(details)"Tutup butiran" else "Kemahiran, ujian & audit",{details=!details},Modifier.fillMaxWidth(),height=36.dp,size=11f)
-    if(details){
+    AksaraText("Kemahiran, ujian & audit",size=13f,weight=650,color=AksaraColors.gold)
+    if(m.detail.isEmpty()) AksaraText("Belum ada kemahiran berdaftar.",size=10f,color=AksaraColors.muted)
     m.detail.forEach{s->
         AksaraGlassSurface(Modifier.fillMaxWidth(),radius=12.dp){
             Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
@@ -55,13 +53,12 @@ import my.aksara.nativeapp.core.design.*
             }
         }
     }
-    AksaraButton("Jalankan ujian pembelajaran setempat",{checks=NativeLearningQuality.benchmark()},Modifier.fillMaxWidth(),height=38.dp,size=11f)
+    val checks=remember { NativeLearningQuality.benchmark() }
     checks.forEach{(label,ok)->AksaraText((if(ok)"LULUS · " else "GAGAL · ")+label,size=10.5f,color=if(ok)AksaraColors.gold else AksaraColors.muted)}
     AksaraText("Learning audit · 8 peristiwa terakhir",size=12f,weight=650,color=AksaraColors.gold)
     if(m.events.isEmpty())AksaraText("Belum ada peristiwa.",size=10f,color=AksaraColors.muted)
     m.events.forEach{AksaraText(it,size=10f,line=15f,color=AksaraColors.muted)}
     AksaraText("Arahan Chat: uji kemahiran: topik · banding versi: topik · pilihan kekal: bahasa => Melayu · graf bukti · masa fakta · kurikulum pembelajaran · pindah kemahiran: asal => sasaran · semantik on/off · ulang pengalaman terakhir · benchmark model · analitik pembelajaran",size=10f,line=16f,color=AksaraColors.muted)
-    }
 }
 @Composable private fun LearningBar(label:String,value:Int,max:Int){
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
