@@ -123,14 +123,16 @@ function providerFailure(configured,attempted,lastStatus,runtime,now=Date.now())
  return {status:lastStatus===429||quotaOnly?429:503,retryAfterSeconds:waits.length?Math.min(...waits):0};
 }
 function providerWindow(remaining,pending){
- return Math.max(1,Math.min(18000,pending?Math.max(1000,remaining-8000):remaining));
+ const count=typeof pending==="number"?pending:pending?1:0;
+ const reserve=count>0?Math.min(12000,Math.max(8000,count*3000)):0;
+ return Math.max(1,Math.min(18000,count?Math.max(1000,remaining-reserve):remaining));
 }
 async function gemini(r,system,question,tools,{signal,onDelta,deadline,firstBudget=18000,fetchFn=fetch}){
  let model=modelFor(r.effort);const slot=r.files.length?null:Pool.pick();
  const started=Date.now();
  let retried=false;
  const key=r.files.length?process.env.GEMINI_API_KEY:slot?.apiKey;
- if(!key)throw fail(503,"Gemini tidak tersedia.");
+ if(!key){const rows=Pool.snapshot(process.env,model);const quota=!r.files.length&&rows.length>0&&rows.every(x=>x.status==="offline"&&x.http===429);throw fail(quota?429:503,quota?"Semua slot Gemini sedang cooldown kuota.":"Gemini tidak tersedia.");}
  const control=requestControl(Math.max(1,Math.min(firstBudget,deadline-Date.now())),signal);
  const contents=[];
  for(const m of r.history){
@@ -177,7 +179,7 @@ async function gemini(r,system,question,tools,{signal,onDelta,deadline,firstBudg
   if(!reply.trim())throw fail(502,"Jawapan Gemini kosong.");
   if(slot&&r.purpose==="chat")Pool.success(slot.slot,{model,latencyMs:Date.now()-started});
   return {reply:reply.trim(),provider:"gemini",model,data,candidate};
- }catch(e){if(slot&&!signal?.aborted&&(r.purpose==="chat"||[401,403,429].includes(e.status)))Pool.failure(slot.slot,e,{model,latencyMs:Date.now()-started});throw e;}finally{control.close();}
+ }catch(e){const error=control.signal.aborted&&!signal?.aborted&&!e.status?fail(504,"Gemini inference timeout"):e;if(slot&&!signal?.aborted&&(r.purpose==="chat"||[401,403,429].includes(error.status)))Pool.failure(slot.slot,error,{model,latencyMs:Date.now()-started});throw error;}finally{control.close();}
 }
 async function semanticRank(p,signal,fetchFn=fetch){
  const q=typeof p.semanticQuery==="string"?p.semanticQuery.trim():"";
@@ -366,9 +368,9 @@ async function handler(event){
    const started=Date.now();
    if(control.signal.aborted||deadline-Date.now()<800)break;
    try{
-    if(provider==="gemini")answer=await gemini(actual,system,question,tools,{signal:control.signal,onDelta:emit,deadline,firstBudget:providerWindow(deadline-Date.now(),index<order.length-1)});
+    if(provider==="gemini")answer=await gemini(actual,system,question,tools,{signal:control.signal,onDelta:emit,deadline,firstBudget:providerWindow(deadline-Date.now(),order.length-index-1)});
     else if(allowed.includes(provider)){
-     answer=await Router.complete({cloudflareAI:ai,system,history:r.history,question,maxTokens:Math.min(3500,r.outputBudget||2500),only:[provider],nativeTransport:true,deadline,timeoutMs:Math.min(r.effort==="high"?11000:8000,providerWindow(deadline-Date.now(),index<order.length-1)),signal:control.signal,onDelta:emit,reasoningLevel:r.effort,task:r.task==="critical"?"critique":r.task,webIntent:flags.toolExecutionEnabled?{question:r.q,search:r.search,hasLink:!!r.url,privateContext:r.privateContext}:null});
+     answer=await Router.complete({cloudflareAI:ai,system,history:r.history,question,maxTokens:Math.min(3500,r.outputBudget||2500),only:[provider],nativeTransport:true,deadline,timeoutMs:Math.min(r.effort==="high"?11000:8000,providerWindow(deadline-Date.now(),order.length-index-1)),signal:control.signal,onDelta:emit,reasoningLevel:r.effort,task:r.task==="critical"?"critique":r.task,webIntent:flags.toolExecutionEnabled?{question:r.q,search:r.search,hasLink:!!r.url,privateContext:r.privateContext}:null});
     }
     if(answer?.reply){if(r.purpose==="chat")Runtime.observe(provider,true,Date.now()-started);break;}
     const failed=answer?.attempts?.find(a=>a.provider===provider);
