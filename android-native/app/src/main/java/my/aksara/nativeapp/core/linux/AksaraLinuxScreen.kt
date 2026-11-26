@@ -171,8 +171,7 @@ fun AksaraLinuxScreen(
                     }
                 }
                 // Three equal-width facts stay readable without horizontal status scrolling.
-                AksaraGlassSurface(Modifier.fillMaxWidth(), radius = 15.dp, blur = 7.dp) {
-                    Row(Modifier.fillMaxWidth().padding(6.dp),
+                Row(Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         LinuxDeckStat("RUNTIME", if (vm.installed) "KALI" else "ANDROID",
@@ -181,7 +180,6 @@ fun AksaraLinuxScreen(
                             LinuxDeckCrimson, Modifier.weight(1f))
                         LinuxDeckStat("STORAGE", if (vm.installed) "/workspace" else "PRIVATE",
                             LinuxDeckMint, Modifier.weight(1f))
-                    }
                 }
 
                 AksaraGlassSurface(Modifier.fillMaxWidth(), radius = 16.dp, blur = 8.dp) {
