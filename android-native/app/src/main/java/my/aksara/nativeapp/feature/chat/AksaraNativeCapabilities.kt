@@ -212,7 +212,7 @@ internal fun AksaraExplorer() {
     AksaraText("/workspace" + parts.joinToString("") { "/"+it },size=11f,line=15f)
     Row(horizontalArrangement=Arrangement.spacedBy(7.dp)) {
         AksaraButton("Naik",{ parts=parts.dropLast(1);selected="";confirmDelete=false },Modifier.weight(1f),height=35.dp,enabled=parts.isNotEmpty()&&!busy)
-        AksaraButton("Segar semula",{ revision++ },Modifier.weight(1f),height=35.dp,enabled=!busy)
+        AksaraButton("Refresh",{ revision++ },Modifier.weight(1f),height=35.dp,enabled=!busy)
     }
     AksaraText("Carian nama dalam folder",size=10f,color=AksaraColors.muted)
     AksaraGlassSurface(Modifier.fillMaxWidth(),radius=10.dp){
