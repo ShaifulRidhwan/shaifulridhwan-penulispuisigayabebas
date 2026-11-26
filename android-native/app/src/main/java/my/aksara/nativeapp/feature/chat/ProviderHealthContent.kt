@@ -58,7 +58,7 @@ import java.util.Date
                     AksaraText(listOfNotNull(detail?.http?.let{"HTTP $it"},detail?.latencyMs?.let{"$it ms"}).joinToString(" · ").ifBlank{"HTTP belum disahkan"},size=12f,line=16f,weight=650,color=ProviderStatusPalette.color(normalized))
                     if(!detail?.model.isNullOrBlank()) AksaraText(detail!!.model,size=10f,line=14f)
                     val reason=detail?.reason.orEmpty()
-                    AksaraText(when(reason){"native_gateway_configured"->"Dikonfigurasi · belum diuji";"synthetic_inference_verified"->"Ujian inferens berjaya";"recent_reply"->"Inferens sebenar berjaya";"cooldown"->"Cooldown provider";"not_configured"->"Belum dikonfigurasi";else->reason.ifBlank{backend?:"Belum disahkan"}},size=10f,line=14f,color=AksaraColors.muted)
+                    AksaraText(when(reason){"native_gateway_configured"->"Dikonfigurasi · belum diuji";"synthetic_inference_verified"->"Ujian inferens berjaya";"model_metadata_verified"->"Sambungan API disahkan · inferens belum diuji";"metadata_rate_limit"->"Had API metadata Google";"recent_reply"->"Inferens sebenar berjaya";"cooldown"->"Cooldown provider";"not_configured"->"Belum dikonfigurasi";else->reason.ifBlank{backend?:"Belum disahkan"}},size=10f,line=14f,color=AksaraColors.muted)
                     if(expandedId=="gemini"&&detail!=null&&detail.slots.isNotEmpty()){
                         AksaraText("Slot Gemini · "+detail.slots.joinToString("  |  "){it.slot.toString()+": "+(it.http?.let{code->"HTTP $code"}?:healthLabel(it.status))},size=9f,line=13f,color=AksaraColors.muted)
                     }
