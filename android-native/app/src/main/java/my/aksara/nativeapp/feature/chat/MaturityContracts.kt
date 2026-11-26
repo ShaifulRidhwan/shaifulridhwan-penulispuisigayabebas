@@ -21,6 +21,8 @@ internal object MaturityContracts {
             "Graf hubungan berjenis" to MaturityKnowledgeGraph.edges(nodes).any{it.first.kind!=it.second.kind},
             "Agent setempat tidak dihantar semula" to NativeEpisodicMemory.cloudHistory(listOf(Message("x","user","audit peranti"),Message("y","assistant","private",model="native-agent"))).isEmpty(),
             "Retry hanya alat bacaan" to (NativeRuntimePlanner.retrySafe(NativeToolRouter.Tool.MONITOR)&&!NativeRuntimePlanner.retrySafe(NativeToolRouter.Tool.STUDIO_GENERATE)&&!NativeRuntimePlanner.retrySafe(NativeToolRouter.Tool.RESEARCH)),
+            "Alias workspace setempat" to (NativeRuntimePlanner.plan(LiveExecutionIntent.nativeQuestion("semak workspace"))?.requests?.singleOrNull()?.tool==NativeToolRouter.Tool.EXPLORER),
+            "Alias Studio hanya sejarah" to (NativeRuntimePlanner.plan(LiveExecutionIntent.nativeQuestion("semak sejarah studio"))?.requests?.singleOrNull()?.tool==NativeToolRouter.Tool.STUDIO),
             "Hub empat aplikasi" to (AksaraHubDestinations.size==4&&AksaraHubDestinations.last().description=="Stockfish Engine")
         )
     }
