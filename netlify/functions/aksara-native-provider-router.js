@@ -128,7 +128,7 @@ function blockedClassifierPrefix(text){
 function errorToCooldown(status){
  return status===429?60000:status>=500||status===408?20000:status===401||status===403||status===404?300000:15000;
 }
-async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,bufferedTimeoutMs=timeoutMs,deadline=Date.now()+15000,signal,onDelta,skip=[],only=null,reasoningLevel="medium",task="general",prefer="",reaction=false,firstResponseDeadline=deadline,systemPrefix="",mediaImages=[],cloudflareAI=null,webIntent=null,nativeTransport=true}){
+async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,bufferedTimeoutMs=timeoutMs,deadline=Date.now()+15000,signal,onDelta,skip=[],only=null,reasoningLevel="medium",task="general",prefer="",reaction=false,firstResponseDeadline=deadline,systemPrefix="",mediaImages=[],cloudflareAI=null,webIntent=null,nativeTransport=true,synthetic=false}){
  const images=Array.isArray(mediaImages)?mediaImages.slice(0,3).filter(x=>
    x&&["image/jpeg","image/png","image/webp"].includes(x.mimeType)&&
    typeof x.data==="string"&&x.data.length<=4800000&&/^[A-Za-z0-9+/]+={0,2}$/.test(x.data)):[];
@@ -257,7 +257,8 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
    if(!text.trim())throw Object.assign(new Error("Empty response"),{reason:"empty_output",finishReason:data?.choices?.[0]?.finish_reason||"",outputTokens:data?.usage?.completion_tokens});
    validateChatReply(text,data.model||provider.model);
    if(onDelta&&!emitted){emitted=true;onDelta(text);}
-   cooldown.delete(provider.id);CircuitV7.success(provider.id);preferredProvider=provider.id;
+   cooldown.delete(provider.id);CircuitV7.success(provider.id);
+   if(!synthetic){preferredProvider=provider.id;
    Registry.observe(provider.id,{ok:true,latencyMs:Date.now()-attemptStarted});
    if(provider.id==="openrouter")recentOpenRouter={model:data.model||provider.model,at:Date.now()};
    if(provider.id==="workers_ai")recentWorkersAI={model:data.model||provider.model,at:Date.now()};
@@ -265,6 +266,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
    if(healthCache.value){
     healthCache.value=healthCache.value.map(x=>x.id===provider.id?{...x,status:"online",model:data.model||provider.model,latencyMs:Date.now()-attemptStarted,retryAfterSeconds:0}:x);
     healthCache.time=Date.now();
+   }
    }
    freeQuotaFailures.delete(provider.id);
    const finishReason=String(data?.choices?.[0]?.finish_reason||"");
@@ -277,7 +279,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
     err.interruption=err.name==="AbortError"?"timeout":"upstream";
     throw err; // Never splice a second provider into a partial answer.
    }
-   Registry.observe(provider.id,{ok:false,latencyMs:Date.now()-attemptStarted});
+   if(!synthetic)Registry.observe(provider.id,{ok:false,latencyMs:Date.now()-attemptStarted});
    const status=Number(err.status||0);
    const quotaExhausted=status===402&&err.errorType==="free_quota_exhausted";
    const circuit=CircuitV7.failure(provider.id,{status,reason:err.reason||err.name});
