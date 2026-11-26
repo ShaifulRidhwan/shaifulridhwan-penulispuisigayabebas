@@ -7,6 +7,7 @@ object ProviderIdentity {
         "gemini" to ProviderVisual("gemini", "Gemini", "gemini"),
         "groq" to ProviderVisual("groq", "Groq", "groq"),
         "workers_ai" to ProviderVisual("workers_ai", "Workers AI", "workers_ai"),
+        "nvidia" to ProviderVisual("nvidia", "NVIDIA NIM", "nvidia"),
         "openrouter" to ProviderVisual("openrouter", "OpenRouter", "openrouter"),
         "aksara_local" to ProviderVisual("aksara_local", "Aksara Local", "aksara")
     )

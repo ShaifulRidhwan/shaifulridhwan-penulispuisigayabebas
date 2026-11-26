@@ -121,7 +121,7 @@ internal fun AksaraSettings(
                                     SettingsFact("Gateway",if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED)"Android Native" else "Web Gateway")
                                     SettingsLabel("Multi-AI · konteks sesi biasa")
                                     if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED){
-                                        AksaraText("ON secara lalai. Sejarah chat biasa boleh dihantar kepada Groq, Cloudflare Workers AI atau OpenRouter jika diperlukan. Nota memori, ringkasan terlindung, lampiran dan teks yang dikenal pasti sensitif kekal pada Gemini. Pengesanan sensitif tidak sempurna; biarkan OFF untuk sesi sulit. Tiada fallback Web Brain.",size=11f,line=16f,color=AksaraColors.muted)
+                                        AksaraText("ON secara lalai. Sejarah chat biasa boleh dihantar kepada Groq, Cloudflare Workers AI, NVIDIA NIM atau OpenRouter jika diperlukan. Nota memori, ringkasan terlindung, lampiran dan teks yang dikenal pasti sensitif kekal pada Gemini. Pengesanan sensitif tidak sempurna; biarkan OFF untuk sesi sulit. Tiada fallback Web Brain.",size=11f,line=16f,color=AksaraColors.muted)
                                         AksaraButton(if(contextFallback)"Fallback konteks: ON" else "Fallback konteks: OFF",{
                                             contextFallback=!contextFallback
                                             routingPrefs.edit().putBoolean("context_fallback",contextFallback).apply()

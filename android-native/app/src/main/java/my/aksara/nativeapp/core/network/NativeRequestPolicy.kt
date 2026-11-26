@@ -55,7 +55,7 @@ internal object NativeRequestPolicy {
             (0 until (history?.length()?:0)).any { privateWords.containsMatchIn(history?.optJSONObject(it)?.optString("content").orEmpty()) }
         // Explicit owner consent permits ordinary session turns only, never protected payloads.
         val contextFallback=out.optBoolean("contextFallback")&&purpose=="chat"&&(history?.length()?:0)>0&&!protectedContext
-        val providers=if((privateContext&&!contextFallback)||purpose in setOf("summary","reflection","semantic","benchmark"))listOf("gemini") else listOf("gemini","groq","workers_ai","openrouter")
+        val providers=if((privateContext&&!contextFallback)||purpose in setOf("summary","reflection","semantic","benchmark"))listOf("gemini") else listOf("gemini","groq","workers_ai","nvidia","openrouter")
         return out.put("nativeProtocol",VERSION).put("nativePlan",JSONObject()
             .put("purpose",purpose).put("task",task).put("effort",effort)
             .put("search",task=="research"&&!privateContext&&purpose=="chat"&&!out.optBoolean("nativeSynthesis")&&!NativeCognitivePlan.deniesSearch(q))
