@@ -92,6 +92,7 @@ internal object WorkspaceOperations {
         val buffer=ByteArray(65536)
         var total=0L
         while(true){
+            if(Thread.currentThread().isInterrupted)throw java.io.InterruptedIOException("Salinan dibatalkan")
             val count=input.read(buffer)
             if(count<0)break
             total+=count
@@ -111,7 +112,14 @@ internal object WorkspaceOperations {
         require(Files.isRegularFile(file.toPath(),NOFOLLOW_LINKS))
         val bytes=Files.newInputStream(file.toPath(),NOFOLLOW_LINKS).use{it.readNBytes(65536)}
         require(bytes.none{it==0.toByte()}){"Fail binari; profil teks tidak tersedia."}
-        val text=Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+        val decoder=Charsets.UTF_8.newDecoder()
+        val input=java.nio.ByteBuffer.wrap(bytes)
+        val output=java.nio.CharBuffer.allocate(bytes.size)
+        val result=decoder.decode(input,output,file.length()<=bytes.size)
+        if(result.isError)result.throwException()
+        if(file.length()<=bytes.size){val end=decoder.flush(output);if(end.isError)end.throwException()}
+        output.flip()
+        val text=output.toString()
         val lines=text.lineSequence().count()
         return "Profil setempat · "+bytes.size+" bait sampel · "+lines+" baris · "+text.split(Regex("\\s+")).count{it.isNotBlank()}+" perkataan anggaran"+if(file.length()>bytes.size)" (sampel terhad)" else ""
     }
