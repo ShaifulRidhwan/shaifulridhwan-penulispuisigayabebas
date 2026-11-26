@@ -61,6 +61,7 @@ internal object NativeRuntimePlanner {
         }
         return semantic(q)?.let{Plan(listOf(it))}
     }
+    fun retrySafe(tool:NativeToolRouter.Tool):Boolean=tool in setOf(NativeToolRouter.Tool.MONITOR,NativeToolRouter.Tool.LINUX,NativeToolRouter.Tool.REGISTRY)
     // Explicit local agent request: only typed read-only observations, never arbitrary commands.
     fun agentPlan(question:String):Plan?{
         if(!question.trim().startsWith("/agent native:",ignoreCase=true))return null
