@@ -100,6 +100,13 @@ internal object IntelligenceCatalogue{
                 IntelligenceFact("Node kemahiran / fakta pengguna",nodes.size.toString())
                 edges.forEach{edge->IntelligenceFact(edge.first.topic+" ↔ "+edge.second.topic,edge.first.kind+" / "+edge.second.kind+" · "+edge.overlap+" istilah berkaitan")}
                 if(edges.isEmpty())IntelligenceNote("Belum ada hubungan memori berstruktur.")
+                IntelligenceFact("Rekod sumber dilaporkan",m.evidenceLinks.size.toString())
+                m.evidenceLinks.groupBy{it.batch}.values.toList().takeLast(4).forEach{batch->
+                    IntelligenceFact("Kumpulan sumber",batch.first().level+" · "+batch.size+" pautan")
+                    batch.forEach{source->IntelligenceNote(source.title+" · "+source.url)}
+                }
+                m.factStamps.takeLast(8).forEach{stamp->IntelligenceFact(stamp.topic,"Revisi "+stamp.revision+" · "+java.text.DateFormat.getDateInstance().format(java.util.Date(stamp.at)))}
+                IntelligenceNote("Sumber dalam respons yang sama bukan bukti bebas atau pengesahan hubungan fakta.")
                 IntelligenceNote("Hubungan co-occurrence dan padanan istilah, bukan fakta disahkan. Fakta pengguna ialah kenyataan pengguna, bukan sumber bebas. Tanya graf bukti atau masa fakta untuk rekod sumber dan revisi.")
             }
         }
