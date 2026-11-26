@@ -72,7 +72,7 @@ internal fun AksaraUtilityPage(route:String,state:ChatState,onBack:()->Unit,onCl
                 }
                 Spacer(Modifier.height(14.dp))
                 key(route){
-                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    AksaraModalPages(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
                         if(!workspace){
                             AksaraModuleObservatory(route,state)
                             when(route){
