@@ -28,6 +28,7 @@ internal object NativeRuntimeBus {
                 metrics=if(count)old.metrics+(module to metric.copy(calls=metric.calls+1,success=metric.success+if(status=="ok")1 else 0,lastMs=signal.elapsedMs))else old.metrics)
         }
     }
+    fun clearSkillMetrics(){mutable.update{old->old.copy(latest=old.latest.filterKeys{!it.startsWith("skill.v9.")},metrics=old.metrics.filterKeys{!it.startsWith("skill.v9.")},recent=old.recent.filterNot{it.module.startsWith("skill.v9.")})}}
     fun reset(){mutable.value=Snapshot()}
 }
 
