@@ -24,7 +24,7 @@ import java.nio.file.LinkOption.NOFOLLOW_LINKS
     var status by remember{mutableStateOf("Pilih audio atau video.")}
     var job by remember{mutableStateOf<Job?>(null)}
     var result by remember{mutableStateOf<AksaraMediaEngine.Result?>(null)}
-    val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->input=uri;status=if(uri==null)"Tiada media." else "Media dipilih."}
+    val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->input=uri;result=null;status=if(uri==null)"Tiada media." else "Media dipilih."}
     val exporter=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri->
         val file=result?.file
         if(uri!=null&&file!=null)scope.launch{
