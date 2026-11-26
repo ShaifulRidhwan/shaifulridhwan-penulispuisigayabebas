@@ -355,6 +355,47 @@ internal object AksaraLinuxRuntime {
         }
     }
 
+    /**
+     * Update only the exact legacy branding shipped by Aksara, not customized guest
+     * files. This also fixes already-downloaded payloads without resetting the rootfs.
+     */
+    private fun migrateKaliBranding(context: Context, root: File) {
+        val legacy = listOf(
+            Triple("aksara-fetch.sh", "usr/local/bin/aksara-fetch", "adc34f9cbfe6f2cef47e6b100700124839568b38"),
+            Triple("fastfetch-compact.jsonc", "usr/share/aksara/fastfetch-compact.jsonc", "52b34b172c64b0e8101e317bef546eddb2384d1c"),
+            Triple("fastfetch-wide.jsonc", "usr/share/aksara/fastfetch-wide.jsonc", "bde0fb93c7f77292668bb559a45a6ee7ce9a91c8"),
+            Triple("aksara-logo.txt", "usr/share/aksara/aksara-logo.txt", "1bef5770e8020f3c7b155e82b6005ec043c8cd11"),
+            Triple("90-aksara-intro.sh", "etc/profile.d/90-aksara-intro.sh", "7f682e264df9bdae4b39fd414b3e07b6ad9d768a")
+        )
+        val rootPath = root.canonicalPath + File.separator
+        for ((asset, relative, previousBlob) in legacy) {
+            val file = File(root, relative)
+            val parent = file.parentFile ?: continue
+            if (!parent.canonicalPath.startsWith(rootPath) || !parent.isDirectory ||
+                Files.isSymbolicLink(file.toPath())) continue
+            val replacement = context.assets.open("linux/branding/" + asset).use { it.readBytes() }
+            if (!file.isFile || file.length() > 65536) continue
+            val current = file.readBytes()
+            if (current.contentEquals(replacement)) continue
+            val digest = java.security.MessageDigest.getInstance("SHA-1")
+            digest.update(("blob " + current.size + "\u0000").toByteArray(Charsets.UTF_8))
+            val blob = digest.digest(current).joinToString("") { "%02x".format(it.toInt() and 255) }
+            if (blob != previousBlob) continue
+            val temp = File.createTempFile(".aksara-brand-", ".tmp", parent)
+            try {
+                temp.writeBytes(replacement)
+                Os.chmod(temp.absolutePath, if (asset == "aksara-fetch.sh") 0x1ed else 0x1a4)
+                // Recheck before replacement; preserve edits made since the first read.
+                if (!Files.isSymbolicLink(file.toPath()) && file.isFile &&
+                    file.length() == current.size.toLong() && file.readBytes().contentEquals(current)) {
+                    Files.move(temp.toPath(), file.toPath(),
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                }
+            } finally { if (temp.exists()) temp.delete() }
+        }
+    }
+
     fun createSession(context: Context, client: TerminalSessionClient): TerminalSession {
         require(installed(context)) { "Kali belum dipasang atau belum disahkan." }
         // The old V1 rootfs was installed before this non-destructive identity hook.
@@ -362,6 +403,8 @@ internal object AksaraLinuxRuntime {
             installShellIdentity(rootfs(context))
             installLinuxExtras(context, rootfs(context))
         }.onFailure { Log.w("AksaraLinuxRuntime", "Optional Linux setup scripts failed", it) }
+        runCatching { migrateKaliBranding(context, rootfs(context)) }
+            .onFailure { Log.w("AksaraLinuxRuntime", "Kali branding migration failed", it) }
         val workspace = workspace(context)
         val root = rootfs(context)
         val binary = proot(context)

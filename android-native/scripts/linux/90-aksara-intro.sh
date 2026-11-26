@@ -1,4 +1,4 @@
-# Alpine login shell startup: keep noninteractive work and inner shells silent.
+# Kali login shell startup: keep noninteractive work and inner shells silent.
 case "$-" in *i*) ;; *) return 0 ;; esac
 [ "$AKSARA_INTRO_OFF" = "1" ] && return 0
 [ -e /root/.config/aksara/intro-off ] && return 0

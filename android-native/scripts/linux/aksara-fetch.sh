@@ -1,7 +1,8 @@
 #!/bin/sh
 # AKSARA Linux System Identity. Real fastfetch metrics, no remote calls or daemon.
 # A new real PTY shows this once; manual "aksara-fetch" always works.
-case "$1" in
+mode=${1:-}
+case "$mode" in
   ""|--startup|--show|--compact|--wide) ;;
   --off|--disable)
     mkdir -p /root/.config/aksara
@@ -28,16 +29,13 @@ if [ -r /dev/tty ]; then
   set -- $(stty size < /dev/tty 2>/dev/null)
   case "$2" in ""|*[!0-9]*) ;; *) [ "$2" -gt 0 ] && cols="$2" ;; esac
 fi
-# Single, aligned terminal-only identity. No gold A icon or V2 mark.
-# Both narrow and wide layouts use the same 22-column capsule.
-if [ "$1" = "--compact" ] || { [ "$1" != "--wide" ] && { [ "$AKSARA_INTRO_COMPACT" = "1" ] || [ "$cols" -lt 76 ]; }; }; then
+# Use Fastfetch’s built-in Kali dragon above the live metrics.
+if [ "$mode" = "--compact" ] || { [ "$mode" != "--wide" ] && { [ "$AKSARA_INTRO_COMPACT" = "1" ] || [ "$cols" -lt 76 ]; }; }; then
   config=/usr/share/aksara/fastfetch-compact.jsonc
 else
   config=/usr/share/aksara/fastfetch-wide.jsonc
 fi
-printf '\n%b╭────────────────────╮%b\n' "$gold" "$reset"
-printf '%b│%b    AKSARA LINUX    %b│%b\n' "$gold" "$blue" "$gold" "$reset"
-printf '%b╰────────────────────╯%b\n' "$gold" "$reset"
+printf '\n'
 if command -v fastfetch >/dev/null 2>&1; then
   if ! timeout 4 fastfetch --config "$config" 2>/dev/null; then
     printf '%bKali userland · Android host · ARM64 / PRoot%b\n' "$blue" "$reset"
