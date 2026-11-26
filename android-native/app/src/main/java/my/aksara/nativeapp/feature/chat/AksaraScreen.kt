@@ -582,10 +582,10 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
                                 }
                             }
                             if(state.nextJourney!=null) AksaraButton(state.nextJourney,{onJourney(state.nextJourney)},Modifier.padding(horizontal=12.dp,vertical=4.dp),size=11.5f,height=37.dp,radius=999.dp,leadingText="↗")
-                            if(state.error!=null) Row(Modifier.fillMaxWidth().padding(8.dp),
+                            if(state.error!=null) Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=3.dp),
                                 verticalAlignment=Alignment.CenterVertically,
                                 horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-                                AksaraText(state.error,Modifier.weight(1f),size=10.5f,color=Color(0xffe7a08e))
+                                AksaraText(state.error.substringBefore(". Web Brain").take(160),Modifier.weight(1f),size=10.5f,color=Color(0xffe7a08e))
                                 val incomplete=state.messages.lastOrNull()
                                 if(!state.busy && incomplete?.role=="assistant" && incomplete.incomplete) {
                                     AksaraButton("Cuba semula",{
@@ -600,7 +600,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
                         }
                     }
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(4.dp))
                 if(attachmentLoading) Row(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=3.dp),
                     verticalAlignment=Alignment.CenterVertically) {
                     AksaraText(uploadStatus?:"Membaca lampiran...",Modifier.weight(1f),size=10.5f,color=AksaraColors.gold)
