@@ -18,7 +18,7 @@ import my.aksara.nativeapp.core.design.*
     AksaraText("Ekosistem Android yang menyatukan sastera, kecerdasan adaptif dan runtime setempat.",size=11f,line=16f)
     AboutSection("BUILD & IDENTITY",listOf(
         "Versi APK" to BuildConfig.VERSION_NAME,
-        "Intelligence" to if(native)"Native V8 · System Maturity candidate" else "Legacy Web Gateway",
+        "Intelligence" to if(native)"Native V9 · 150 Skill Playbooks" else "Legacy Web Gateway",
         "Source commit" to BuildConfig.SOURCE_COMMIT_SHA.ifBlank{"Tidak dilaporkan"},
         "Android" to (android.os.Build.VERSION.RELEASE+" · API "+android.os.Build.VERSION.SDK_INT),
         "ABI peranti" to android.os.Build.SUPPORTED_ABIS.joinToString()
@@ -27,7 +27,7 @@ import my.aksara.nativeapp.core.design.*
         "Client" to "Kotlin · Jetpack Compose · Liquid Glass",
         "Cognitive policy" to if(native)"Native intent, konteks, retrieval, effort dan routing" else "Web Gateway",
         "Gateway" to if(native)BuildConfig.NATIVE_API_ORIGIN else BuildConfig.API_ORIGIN,
-        "Inferens" to "Gemini · Groq · Cloudflare Workers AI · OpenRouter",
+        "Inferens" to "Gemini · Groq · Cloudflare Workers AI · NVIDIA NIM · OpenRouter",
         "Voice" to "Gemini Live · audio dupleks",
         "Aksara Kali Linux" to "ARM64 · rootless · on-demand",
         "Studio" to "FLUX · Cloudflare Workers AI",

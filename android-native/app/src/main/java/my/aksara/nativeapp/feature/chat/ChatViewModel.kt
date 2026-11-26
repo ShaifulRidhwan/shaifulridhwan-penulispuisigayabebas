@@ -494,12 +494,12 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         val facts=getApplication<Application>().assets.open("aksara_local_knowledge_v2.json").bufferedReader().use{it.readText()}
                         val priorAnswer=previous.lastOrNull()
                         val priorQuestion=previous.lastOrNull{it.role=="user"}?.text.orEmpty()
-                        (if(BuildConfig.NATIVE_CORE_ENABLED)NativeIdentity.answer(question) else null)?:AksaraIntelligenceV8.clockAnswer(question)?:AksaraIntelligenceV8.answer(question,facts)?:
+                        (if(BuildConfig.NATIVE_CORE_ENABLED)my.aksara.nativeapp.core.network.NativeSkillRegistryV9.answer(question)?:NativeIdentity.answer(question) else null)?:AksaraIntelligenceV8.clockAnswer(question)?:AksaraIntelligenceV8.answer(question,facts)?:
                             if(priorAnswer?.model=="project-registry-v8")AksaraIntelligenceV8.followUp(question,priorQuestion,facts)else null
                     }.getOrNull()
                 }else null
                 if(localAnswer!=null){
-                    val identityModel=if(BuildConfig.NATIVE_CORE_ENABLED&&NativeIdentity.answer(question)!=null)"native-identity-v2" else "project-registry-v8"
+                    val identityModel=if(BuildConfig.NATIVE_CORE_ENABLED&&my.aksara.nativeapp.core.network.NativeSkillRegistryV9.answer(question)!=null)"native-skill-registry-v9" else if(BuildConfig.NATIVE_CORE_ENABLED&&NativeIdentity.answer(question)!=null)"native-identity-v2" else "project-registry-v8"
                     mutable.update{value->value.copy(
                         messages=value.messages.map{if(it.id==assistant.id)it.copy(text=localAnswer,incomplete=false,provider="aksara_local",model=identityModel)else it},
                         lastProvider="aksara_local",lastModel=identityModel,completedRequests=value.completedRequests+1,
@@ -561,7 +561,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                     val plan=NativeRequestPolicy.prepare(payload).getJSONObject("nativePlan")
-                    mutable.update{it.copy(nativeTrace=NativeRequestTrace.from(plan,payload).copy(requestId=requestId))}
+                    val trace=NativeRequestTrace.from(plan,payload).copy(requestId=requestId)
+                    mutable.update{it.copy(nativeTrace=trace)}
+                    if(savedContext.memoryEnabled)trace.coreSkills.forEach{id->NativeRuntimeBus.publish("skill.v9."+id,"selected",count=true)}
                 }
                 // Share only ~1 km rounded coordinates when Android location
                 // permission is already granted. Never request permission from chat,
@@ -634,8 +636,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                                 evidenceLevel = event.evidenceLevel,
                                 reviewApplied = event.reviewApplied)
                         }
-                    }, providers = if(event is ChatEvent.Done && event.provider in setOf("gemini","groq","workers_ai","openrouter")) value.providers.map { (id,status) -> id to if(id==event.provider) "online" else status } else value.providers,
-                        providerHealth = if(event is ChatEvent.Done && event.provider in setOf("gemini","groq","workers_ai","openrouter")) value.providerHealth?.let { snapshot -> snapshot.copy(providers=snapshot.providers.map { row -> if(row.id==event.provider) row.copy(status="online",model=event.model.ifBlank{row.model},reason="Inferens berjaya pada sesi ini") else row }) } else value.providerHealth,
+                    }, providers = if(event is ChatEvent.Done && event.provider in setOf("gemini","groq","workers_ai","nvidia","openrouter")) value.providers.map { (id,status) -> id to if(id==event.provider) "online" else status } else value.providers,
+                        providerHealth = if(event is ChatEvent.Done && event.provider in setOf("gemini","groq","workers_ai","nvidia","openrouter")) value.providerHealth?.let { snapshot -> snapshot.copy(providers=snapshot.providers.map { row -> if(row.id==event.provider) row.copy(status="online",model=event.model.ifBlank{row.model},reason="Inferens berjaya pada sesi ini") else row }) } else value.providerHealth,
                         nativeTrace = if(event is ChatEvent.Done) value.nativeTrace?.copy(outcome="done",provider=event.provider,model=event.model,audit=event.nativeAudit,latencyMs=android.os.SystemClock.elapsedRealtime()-inferenceStarted) else value.nativeTrace,
                         lastProvider = if(event is ChatEvent.Done) event.provider else value.lastProvider,
                         lastModel = if(event is ChatEvent.Done) event.model else value.lastModel,

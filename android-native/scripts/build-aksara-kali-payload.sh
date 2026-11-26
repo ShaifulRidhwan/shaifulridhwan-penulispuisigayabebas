@@ -78,28 +78,12 @@ for item in aksara-fetch.sh aksara-security.sh aksara-linux-smoke.sh aksara-linu
  docker cp "$BRAND/$item" "$container:/tmp/$item"
 done
 docker start -a "$container"
-docker export "$container" | gzip -9 > "$OUT/kali-arm64.bundle"
+if command -v pigz >/dev/null 2>&1; then
+ docker export "$container" | pigz -p "$(nproc)" -6 > "$OUT/kali-arm64.bundle"
+else
+ docker export "$container" | gzip -6 > "$OUT/kali-arm64.bundle"
+fi
 # GitHub release assets must be less than 2 GiB. Fail instead of publishing a broken URL.
 test "$(stat -c %s "$OUT/kali-arm64.bundle")" -lt 2147483648
-python3 - "$OUT/kali-arm64.bundle" "$ASSETS/kali-payload.properties" "$REPO" "$TAG" <<'PY'
-import hashlib, pathlib, sys, tarfile
-archive, manifest = map(pathlib.Path, sys.argv[1:3])
-repo, tag = sys.argv[3:5]
-count = size = 0
-seen = set()
-with tarfile.open(archive, "r:gz") as tar:
-    for member in tar:
-        count += 1
-        size += member.size if member.isfile() else 0
-        name = member.name.removeprefix("./").lstrip("/")
-        assert ".." not in pathlib.PurePosixPath(name).parts, name
-        seen.add(name)
-assert 0 < count <= 800000 and 0 < size <= 12 * 1024**3, (count,size)
-for name in ("usr/bin/sh","usr/bin/apt","usr/bin/dpkg","usr/bin/gcc","usr/bin/python3","usr/bin/ffmpeg","var/lib/dpkg/status","etc/aksara-preinstalled-packages.txt"):
-    assert name in seen, name
-with archive.open("rb") as f:
-    digest = hashlib.file_digest(f,"sha256").hexdigest()
-manifest.write_text(f"architecture=arm64\ndistribution=kali\nurl=https://github.com/{repo}/releases/download/{tag}/kali-arm64.bundle\nsha256={digest}\nbytes={archive.stat().st_size}\nentries={count}\nexpanded={size}\n")
-print(f"Verified archive: {count} entries, {size} expanded bytes, SHA256 {digest}")
-PY
+python3 "$ROOT/android-native/scripts/verify-aksara-kali-payload.py" "$OUT/kali-arm64.bundle" "$ASSETS/kali-payload.properties" "$REPO" "$TAG"
 cp "$ASSETS/kali-payload.properties" "$OUT/kali-payload.properties"

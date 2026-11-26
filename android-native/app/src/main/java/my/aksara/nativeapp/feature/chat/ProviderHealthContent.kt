@@ -38,7 +38,7 @@ import java.util.Date
             }
             ProviderConnectionStatus.expected.forEach{id->
                 val detail=snapshot?.providers?.firstOrNull{it.id==id}
-                val name=detail?.name?:when(id){"gemini"->"Google Gemini";"groq"->"Groq";"workers_ai"->"Cloudflare Workers AI";else->"OpenRouter"}
+                val name=detail?.name?:when(id){"gemini"->"Google Gemini";"groq"->"Groq";"workers_ai"->"Cloudflare Workers AI";"nvidia"->"NVIDIA NIM";else->"OpenRouter"}
                 val normalized=state.providers.firstOrNull{it.first==id}?.second?:"Unverified"
                 AksaraGlassSurface(Modifier.fillMaxWidth().weight(1f).clickable{onExpandedChange(id)},radius=12.dp,blur=6.dp){
                     Row(Modifier.fillMaxSize().padding(horizontal=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){

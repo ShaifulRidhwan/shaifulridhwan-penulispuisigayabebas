@@ -25,7 +25,7 @@ data class ProviderHealthSnapshot(
 
 internal object ProviderHealthParser {
     private val names = mapOf("gemini" to "Google Gemini", "groq" to "Groq",
-        "workers_ai" to "Cloudflare Workers AI", "openrouter" to "OpenRouter")
+        "workers_ai" to "Cloudflare Workers AI", "nvidia" to "NVIDIA NIM", "openrouter" to "OpenRouter")
     private fun JSONObject?.string(name:String,limit:Int=140):String =
         this?.optString(name).orEmpty().takeIf { it != "null" }?.take(limit).orEmpty()
     private fun JSONObject?.number(name:String,max:Long):Long? {

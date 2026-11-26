@@ -19,7 +19,7 @@ const chapterQuestions = [
   "Macam Mana Cara Dia Berfikir?",
   "Kenapa Dia Bina Bilik Antara?",
   "Aku Ni Dibina Macam Mana?",
-  "Empat Otak Aku Buat Apa?",
+  "Lima Provider Native Aku Buat Apa?",
   "Hybrid Router Tu Jalan Macam Mana?",
   "Apa Beza Mod Cahaya dan Gelap?",
   "Code Engine Aku Boleh Buat Apa?",
@@ -30,15 +30,15 @@ const chapterQuestions = [
   "Kenapa Shaiful Tambah Terminal?",
   "Apa Beza Terminal Dengan Code Engine?",
   "Shaiful Optimize Bilik Antara Macam Mana?",
-  "Kenapa Dia Cerewet Pasal UI?",
-  "Apa Lagi Yang Perlu Dibaiki Pada Connection?",
-  "Kenapa Aksara Kena Ada Rujukan Web?",
-  "Kenapa Sesi Dan Memori Tak Boleh Main-main?",
-  "Pernah Tak Aksara Bantah Shaiful?",
-  "Apa Kesimpulan Aku Tentang Shaiful?",
-  "Apa Pesanan Terakhir Aksara Untuk Shaiful?"
+  "Apa Itu Aksara Intelligence V9?",
+  "Macam Mana Skill Dipilih?",
+  "Aksara Boleh Belajar Skill Baru?",
+  "Apa Beza Core Skill Dengan Learned Skill?",
+  "Macam Mana Nak Semak 150 Skill?",
+  "Skill Linux Boleh Jalan Automatik?",
+  "Kenapa Skill Perlu Validation?"
 ];
-const chapterFingerprint = "7d8d8f2a";
+const chapterFingerprint = "37264b2c";
 const fingerprint = str => {
   let hash = 0x811c9dc5;
   for(let index=0;index<str.length;index++) {
@@ -47,14 +47,15 @@ const fingerprint = str => {
   return hash.toString(16).padStart(8,"0");
 };
 
-test("Android Journey retains web PR335 30 chapter titles, canonical updated answers, and ten native-only extras", () => {
+test("Android Journey retains revised V9 30 chapter titles, canonical answers and ten native-only extras", () => {
   const rows = JSON.parse(fs.readFileSync(jsonPath,"utf8"));
   assert.equal(rows.length,40);
   assert.deepEqual(rows.slice(0,30).map(row=>row.question),chapterQuestions);
   assert.equal(fingerprint(JSON.stringify(rows.slice(2,30).map(row=>row.answer))),chapterFingerprint);
   for(const row of rows) assert.ok(typeof row.answer === "string" && row.answer.length > 100, row.question);
   assert.match(rows[0].answer,/Android/);
-  assert.match(rows[1].answer,/Aksara Linux/);
+  assert.match(rows[1].answer,/Twister Kernel/);
+  assert.match(rows[23].answer,/100 core playbook/);
   assert.match(rows[29].answer,/Tamat · Kenali Shaiful \(30\/30\)/);
   assert.equal(rows[30].question,"Apa Itu Aksara Local?");
   assert.equal(rows[39].question,"Macam Mana Aksara Ingat Pilihan Lama?");
