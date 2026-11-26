@@ -96,18 +96,23 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
         evidenceLevel=if(available)"native_observation" else "no_external_evidence")
     private fun unavailable(r:NativeToolRouter.Request,why:String)=answer(r,"Aksara tidak dapat mengesahkan data "+r.tool.id+": "+why+". Tiada angka atau status direka.",false)
     suspend fun executeAgent(plan:NativeRuntimePlanner.Plan,progress:(String,String)->Unit={_,_->}):ChatEvent.Done {
-        val first=executePlan(plan,progress)
-        val retry=first.researchStatus=="native_unavailable" && NativeResourceGovernor.allowExtraWork(context)
-        val result=if(retry)executePlan(plan.copy(sequential=true),progress) else first
+        val result=executePlan(plan,progress,allowReadRetry=true)
         val status=if(result.researchStatus=="native_observation") "Pemerhatian tersedia" else "Pemerhatian belum lengkap"
         return result.copy(reply="**Native Agent Loop**\n\nPlan: "+plan.requests.joinToString{it.tool.id}+
-            "\nExecute: pemerhatian setempat · "+(if(retry)"1 retry berurutan" else "1 percubaan")+
+            "\nExecute: pemerhatian setempat · "+"maksimum satu ulang bagi alat bacaan yang gagal; hasil berjaya tidak diulang"+
             "\nVerify: "+status+" (bukan pengesahan fakta luar)\n\n"+result.reply)
     }
-    suspend fun executePlan(plan:NativeRuntimePlanner.Plan,progress:(String,String)->Unit={_,_->}):ChatEvent.Done=coroutineScope {
+    suspend fun executePlan(plan:NativeRuntimePlanner.Plan,progress:(String,String)->Unit={_,_->},allowReadRetry:Boolean=false):ChatEvent.Done=coroutineScope {
         val limit=if(plan.sequential)1 else NativeResourceGovernor.parallelism(context)
-        val results=plan.requests.chunked(limit).flatMap{batch->
+        val initial=plan.requests.chunked(limit).flatMap{batch->
             if(batch.size==1)listOf(execute(batch.first(),progress)) else batch.map{r->async{execute(r,progress)}}.awaitAll()
+        }
+        val results=initial.mapIndexed{index,result->
+            val request=plan.requests[index]
+            if(allowReadRetry&&result.researchStatus=="native_unavailable"&&NativeRuntimePlanner.retrySafe(request.tool)&&NativeResourceGovernor.allowExtraWork(context)){
+                delay(250)
+                execute(request,progress)
+            }else result
         }
         if(results.size==1)return@coroutineScope results.first()
         val ok=results.count{it.researchStatus=="native_observation"}
