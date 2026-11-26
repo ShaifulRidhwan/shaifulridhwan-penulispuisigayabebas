@@ -18,16 +18,17 @@ internal object NativeEpisodicMemory {
         }
         return Request(q.substringAfter(':').trim().take(300),prefix.startsWith("rujuk"))
     }
+    private val localModels=setOf("native-system-bridge-v6","native-episodic-v1","native-ecosystem-v1","native-agent","native-benchmark-report","native-skill-transfer","native-experience-replay","adaptive-reflection-v2","adaptive-learning-v1")
     /** Remove recalled excerpts and local device diagnostics before later cloud/voice context. */
     fun cloudHistory(rows:List<Message>):List<Message>{
         var localTurn=false
         return rows.filterIndexed{index,m->
             if(m.role=="user"){
                 val q=m.text.trim().lowercase(java.util.Locale.ROOT)
-                localTurn=rows.getOrNull(index+1)?.let{it.role=="assistant"&&it.model in setOf("native-system-bridge-v6","native-episodic-v1","native-ecosystem-v1","native-agent","native-benchmark-report")}==true||request(q)!=null||q.startsWith("diagnostik linux:")||q in setOf("status linux","status peranti","status workspace")
+                localTurn=rows.getOrNull(index+1)?.let{it.role=="assistant"&&it.model in localModels}==true||request(q)!=null||q.startsWith("diagnostik linux:")||q in setOf("status linux","status peranti","status workspace")
                 !localTurn
             }else if(m.role=="assistant"){
-                !localTurn&&m.model !in setOf("native-episodic-v1","native-ecosystem-v1","native-system-bridge-v6","native-agent","native-benchmark-report")
+                !localTurn&&m.model !in localModels
             }else false
         }
     }
