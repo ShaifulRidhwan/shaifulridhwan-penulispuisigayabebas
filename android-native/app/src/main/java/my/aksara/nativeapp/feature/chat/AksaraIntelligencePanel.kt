@@ -38,11 +38,11 @@ internal object IntelligenceCatalogue{
         AksaraText("Native Cognitive Architecture · V9",size=10.5f,color=AksaraColors.gold)
         IntelligenceCatalogue.entries.forEach{entry->
             AksaraGlassSurface(Modifier.fillMaxWidth(),radius=13.dp,border=AksaraModalStyle.border){
-                Row(Modifier.fillMaxWidth().clickable{page=entry.title}.padding(horizontal=10.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
+                Row(Modifier.fillMaxWidth().clickable{page=entry.title}.padding(horizontal=10.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
                     AksaraIcon(entry.icon,Modifier.size(20.dp))
                     Column(Modifier.weight(1f)){
-                        AksaraText(entry.title,size=12.5f,weight=650)
-                        AksaraText(entry.subtitle,size=10f,line=14f,color=AksaraColors.muted)
+                        AksaraText(entry.title,size=12f,weight=650)
+                        AksaraText(entry.subtitle,size=9.5f,line=12f,color=AksaraColors.muted)
                     }
                     AksaraText("›",size=18f,color=AksaraColors.gold)
                 }

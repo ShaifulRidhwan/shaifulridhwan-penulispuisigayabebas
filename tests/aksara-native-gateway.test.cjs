@@ -252,3 +252,25 @@ test("Phase 7: aborted request releases pending ingress reader",async()=>{
  await assert.rejects(reading,e=>e.status===499);
  assert.equal(cancelled,true);
 });
+
+test("Gemini Refresh uses metadata GET and never spends generation quota or claims inference",async()=>{
+ const calls=[];
+ const env={GEMINI_API_KEY:"test-only"};
+ const fetchFn=async(url,options)=>{calls.push({url,options});return new Response("{}",{status:200});};
+ const row=await G.probeGeminiConnection({env,fetchFn});
+ assert.equal(calls.length,1);
+ assert.match(calls[0].url,/\/v1beta\/models\/[^:/]+$/);
+ assert.equal(calls[0].options.method,"GET");
+ assert.equal(calls[0].options.body,undefined);
+ assert.equal(row.http,200);
+ assert.equal(row.status,"ready");
+ assert.equal(row.reason,"model_metadata_verified");
+ assert.doesNotMatch(JSON.stringify(row),/test-only/);
+});
+test("Gemini metadata 429 is honest; it does not become HTTP 200",async()=>{
+ const row=await G.probeGeminiConnection({env:{GEMINI_API_KEY:"test-only"},fetchFn:async()=>new Response("{}",{status:429})});
+ assert.equal(row.http,429);
+ assert.equal(row.status,"offline");
+ assert.equal(row.reason,"metadata_rate_limit");
+ assert.equal(await G.probeGeminiConnection({env:{},fetchFn:async()=>{throw Error("must not call");}}),null);
+});
