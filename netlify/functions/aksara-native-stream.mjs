@@ -2,6 +2,32 @@ import main from "./aksara-native-chat.js";
 // Dedicated native transport; never imports the Web chat handler.
 // NDJSON separates partial text from a committed final answer.
 const ORIGIN="https://shaifulridhwan-penulispuisigayabebas.netlify.app";
+const MAX_BODY=5400000;
+export async function readNativeBody(request,limit=MAX_BODY){
+ if(!request.body)return "";
+ const reader=request.body.getReader(),decoder=new TextDecoder("utf-8",{fatal:true});
+ const parts=[];let bytes=0;
+ const error=(status,message)=>Object.assign(new Error(message),{status});
+ const stop=()=>{void reader.cancel().catch(()=>{});};
+ request.signal.addEventListener("abort",stop,{once:true});
+ let timedOut=false;
+ const timer=setTimeout(()=>{timedOut=true;stop();},30000);
+ try{
+  if(request.signal.aborted)throw error(499,"Permintaan dibatalkan.");
+  while(true){
+   const {done,value}=await reader.read();
+   if(timedOut)throw error(408,"Had masa membaca permintaan dicapai.");
+   if(request.signal.aborted)throw error(499,"Permintaan dibatalkan.");
+   if(done)break;
+   bytes+=value.byteLength;
+   if(bytes>limit)throw error(413,"Permintaan terlalu besar.");
+   parts.push(decoder.decode(value,{stream:true}));
+  }
+  parts.push(decoder.decode());
+  return parts.join("");
+ }catch(e){stop();throw e;}
+ finally{clearTimeout(timer);request.signal.removeEventListener("abort",stop);reader.releaseLock();}
+}
 export default async function(request,cloudflareAI=null,publicEvidence="",ownedPage=null){
  const origin=process.env.ALLOWED_ORIGIN||ORIGIN;
  const headers={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Methods":"POST, OPTIONS",
@@ -11,9 +37,8 @@ export default async function(request,cloudflareAI=null,publicEvidence="",ownedP
  if(request.method==="OPTIONS")return new Response(null,{status:204,headers});
  if(request.method!=="POST")return fail(405,"Gunakan POST.");
  if(request.headers.get("origin")&&request.headers.get("origin")!==origin)return fail(403,"Origin tidak dibenarkan.");
- if(Number(request.headers.get("content-length")||0)>5400000)return fail(413,"Permintaan terlalu besar.");
- const body=await request.text();
- if(new TextEncoder().encode(body).length>5400000)return fail(413,"Permintaan terlalu besar.");
+ if(Number(request.headers.get("content-length")||0)>MAX_BODY)return fail(413,"Permintaan terlalu besar.");
+ let body;try{body=await readNativeBody(request);}catch(e){return fail(e.status||400,e.status?e.message:"Badan permintaan tidak sah.");}
  const abort=new AbortController(),encoder=new TextEncoder();let cancelled=false;
  const stop=()=>abort.abort();request.signal.addEventListener("abort",stop,{once:true});
  if(request.signal.aborted)stop();
