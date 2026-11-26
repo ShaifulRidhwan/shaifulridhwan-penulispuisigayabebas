@@ -127,6 +127,19 @@ function providerWindow(remaining,pending){
  const reserve=count>0?Math.min(12000,Math.max(8000,count*3000)):0;
  return Math.max(1,Math.min(18000,count?Math.max(1000,remaining-reserve):remaining));
 }
+function geminiErrorDetails(payload,header,now=Date.now()){
+ const error=payload?.error||{},details=Array.isArray(error.details)?error.details:[];
+ const code=String(error.status||"");
+ const quota=details.filter(d=>d?.["@type"]==="type.googleapis.com/google.rpc.QuotaFailure").flatMap(d=>Array.isArray(d.violations)?d.violations:[]);
+ const quotaKinds=[...new Set(quota.slice(0,8).map(v=>{
+  const id=String(v?.quotaId||"")+" "+String(v?.quotaMetric||"");
+  return /per.?day|daily/i.test(id)?"daily":/per.?minute|per.?min/i.test(id)?"minute":/per.?second/i.test(id)?"second":"unspecified";
+ }))];
+ const delays=details.filter(d=>d?.["@type"]==="type.googleapis.com/google.rpc.RetryInfo").map(d=>String(d.retryDelay||"")).filter(x=>/^\d+(?:\.\d+)?s$/.test(x)).map(x=>Math.ceil(parseFloat(x)));
+ const n=Number(header),headerDelay=Number.isFinite(n)&&n>0?n:header?Math.ceil((Date.parse(header)-now)/1000):0;
+ const retry=Math.max(0,Number.isFinite(headerDelay)?headerDelay:0,...delays);
+ return {reason:/^[A-Z][A-Z_0-9]{1,63}$/.test(code)?code:undefined,quotaKinds,retryAfterSeconds:retry>0?Math.min(3600,Math.ceil(retry)):undefined};
+}
 async function gemini(r,system,question,tools,{signal,onDelta,deadline,firstBudget=18000,fetchFn=fetch}){
  let model=modelFor(r.effort);const slot=r.files.length?null:Pool.pick();
  const started=Date.now();
@@ -168,7 +181,13 @@ async function gemini(r,system,question,tools,{signal,onDelta,deadline,firstBudg
    if(response.body?.cancel)await response.body.cancel().catch(()=>{});
    retried=true;response=await call();
   }
-  if(!response.ok){const error=fail(response.status,"Gemini HTTP "+response.status);const detail=await response.json().catch(()=>({}));const code=String(detail?.error?.status||"");if(/^[A-Z][A-Z_0-9]{1,63}$/.test(code))error.geminiReason=code;const raw=response.headers?.get("retry-after");const numeric=Number(raw);const retry=Number.isFinite(numeric)&&numeric>0?numeric:raw?Math.ceil((Date.parse(raw)-Date.now())/1000):0;if(Number.isFinite(retry)&&retry>0)error.retryAfterSeconds=Math.min(3600,retry);throw error;}
+  if(!response.ok){
+   const error=fail(response.status,"Gemini HTTP "+response.status);
+   const detail=geminiErrorDetails(await response.json().catch(()=>({})),response.headers?.get("retry-after"));
+   error.geminiReason=detail.reason;error.geminiQuotaKinds=detail.quotaKinds;
+   if(detail.retryAfterSeconds)error.retryAfterSeconds=detail.retryAfterSeconds;
+   throw error;
+  }
   let data,candidate={},reply="";
   const visible=c=>(c?.content?.parts||[]).filter(p=>typeof p.text==="string"&&!p.thought).map(p=>p.text).join("");
   if(onDelta&&response.body&&/text\/event-stream/i.test(response.headers.get("content-type")||"")){
@@ -376,7 +395,7 @@ async function handler(event){
     if(answer?.reply){attempted.push({provider,status:200,latencyMs:Date.now()-started});if(r.purpose==="chat")Runtime.observe(provider,true,Date.now()-started);break;}
     const failed=answer?.attempts?.find(a=>a.provider===provider);
     if(failed){lastStatus=Number(failed.status)||503;attempted.push({provider,status:lastStatus,latencyMs:Date.now()-started});if(r.purpose==="chat"){recent.delete(provider);Runtime.observe(provider,false,Date.now()-started,lastStatus,Date.now(),failed.retryAfterSeconds);}}
-   }catch(e){lastStatus=e.status||502;attempted.push({provider,status:lastStatus,latencyMs:Date.now()-started,...(provider==="gemini"&&e.geminiReason?{reason:e.geminiReason}:{})});if(!control.signal.aborted&&r.purpose==="chat"){recent.delete(provider);Runtime.observe(provider,false,Date.now()-started,lastStatus,Date.now(),e.retryAfterSeconds);}if(emitted)throw e;}
+   }catch(e){lastStatus=e.status||502;attempted.push({provider,status:lastStatus,latencyMs:Date.now()-started,...(provider==="gemini"?{...(e.geminiReason?{reason:e.geminiReason}:{}),...(e.geminiQuotaKinds?.length?{quotaKinds:e.geminiQuotaKinds}:{}),...(e.retryAfterSeconds?{retryAfterSeconds:e.retryAfterSeconds}:{})}:{})});if(!control.signal.aborted&&r.purpose==="chat"){recent.delete(provider);Runtime.observe(provider,false,Date.now()-started,lastStatus,Date.now(),e.retryAfterSeconds);}if(emitted)throw e;}
    answer=null;
   }
   if(!answer?.reply){
@@ -409,5 +428,5 @@ async function handler(event){
  }catch(e){return response(event.signal?.aborted?499:emitted?502:503,{code:emitted?"STREAM_INTERRUPTED":"NATIVE_UNAVAILABLE",error:emitted?"Aliran native terputus. Teks separa dikekalkan.":"Native Gateway belum berjaya menjawab."});}
  finally{control.close();}
 }
-module.exports={handler,validate,systemFor,contextFor,cosine,semanticRank,providerWindow,providerFailure,gemini,manualProbeAllowed,probeGeminiConnection,throttle};
+module.exports={handler,validate,systemFor,contextFor,cosine,semanticRank,providerWindow,providerFailure,gemini,manualProbeAllowed,probeGeminiConnection,throttle,geminiErrorDetails};
 module.exports.config={path:"/.netlify/functions/aksara-native-chat",rateLimit:{windowLimit:30,windowSize:60,aggregateBy:["ip","domain"]}};
