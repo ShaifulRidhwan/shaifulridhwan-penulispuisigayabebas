@@ -80,17 +80,9 @@ import my.aksara.nativeapp.feature.tools.*
     val scroll=rememberScrollState()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val h=maxHeight
-        val density=LocalDensity.current
-        val measurer=rememberTextMeasurer()
-        val modeOptions=listOf(Triple("Cahaya","Gaya Aksara asal. Santai, jelas dan responsif.","sun"),Triple("Gelap","Falsafah moden. Mendalam, kritis dan sinis.","moon"))
-        val modeTextWidth=with(density){(maxWidth-156.dp).roundToPx().coerceAtLeast(1)}
-        val modeHeights=modeOptions.map{(_,description,_)->
-            val lines=measurer.measure(AnnotatedString(description),AksaraTypography.style(10.5f,15.75f),constraints=Constraints(maxWidth=modeTextWidth)).lineCount
-            maxOf(73.dp,(24f+18.2f+4f+15.75f*lines).dp)
-        }
         Box(Modifier.fillMaxSize().hazeSource(modalBackdrop).hazeEffect(haze,HazeStyle(tints=emptyList(), backgroundColor=Color(0xff070911),blurRadius=14.dp,noiseFactor=0f)).background(AksaraModalStyle.scrim).clickable(onClick=onClose))
         var expandedProviderId by remember(kind) { mutableStateOf("") }
-        val height=when(kind){"external-home"->245.dp;"response-details"->375.dp;"context-status"->345.dp;"connection"->minOf(530.dp,h-36.dp);"code"->minOf(740.dp,h-28.dp);"terminal"->minOf(650.dp,h*.82f);"game-hub"->minOf(300.dp,h-32.dp);"literary-notice"->minOf(500.dp,h-32.dp);"thinking"->226.dp+modeHeights.fold(0.dp){total,item->total+item};"attachments"->394.dp;"voice-permission"->280.594.dp;"studio"->minOf(800.dp,h-24.dp);"library"->minOf(710.dp,h-32.dp);"novel"->minOf(750.dp,h-32.dp);"knowledge"->minOf(550.dp,h-36.dp);"metrics"->minOf(640.dp,h-36.dp);"security"->minOf(540.dp,h-36.dp);"engines"->minOf(520.dp,h-36.dp);else->minOf(650.dp,h-60.dp)}
+        val height=when(kind){"external-home"->245.dp;"response-details"->375.dp;"context-status"->345.dp;"connection"->minOf(530.dp,h-36.dp);"code"->minOf(740.dp,h-28.dp);"terminal"->minOf(650.dp,h*.82f);"game-hub"->minOf(300.dp,h-32.dp);"literary-notice"->minOf(500.dp,h-32.dp);"thinking"->minOf(410.dp,h-36.dp);"attachments"->394.dp;"voice-permission"->280.594.dp;"studio"->minOf(800.dp,h-24.dp);"library"->minOf(710.dp,h-32.dp);"novel"->minOf(750.dp,h-32.dp);"knowledge"->minOf(550.dp,h-36.dp);"metrics"->minOf(640.dp,h-36.dp);"security"->minOf(540.dp,h-36.dp);"engines"->minOf(520.dp,h-36.dp);else->minOf(650.dp,h-60.dp)}
         val side=when(kind){"terminal"->14.dp;"voice-permission"->15.dp;else->17.dp}+4.dp
         CompositionLocalProvider(LocalBackdrop provides modalBackdrop) {
         AksaraGlassSurface(Modifier.align(Alignment.Center).padding(horizontal=side).widthIn(max=680.dp).fillMaxWidth().heightIn(max=h-maxOf(28.dp,margins.top+margins.bottom+16.dp)).height(height).aksaraModalEntrance().testTag("aksara-glass-modal").clickable(enabled=false){},
@@ -117,7 +109,7 @@ import my.aksara.nativeapp.feature.tools.*
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                         Column(Modifier.weight(1f)) {
                             AksaraText(title,size=16f,line=20.8f,weight=700,tracking=.4f)
-                            val subtitle=when(kind){"connection"->"Routing adaptif Aksara menyelaraskan Gemini, Groq, OpenRouter dan Cloudflare Workers AI, dengan laluan fallback mengikut ketersediaan.";"code"->"Lima runtime untuk menjalankan kod termasuk C++20. Pratonton HTML/CSS diasingkan dalam sandbox. Runtime lain hanya disahkan selepas kod berjaya dijalankan.";"terminal"->"Terminal native dalam proses berasingan. Shell Android, bukan shell server.";"thinking"->"Pilih cara Aksara A.I. berfikir dan menjawab.";"attachments"->"Pilih bahan untuk dihantar bersama mesej.";"game-hub"->"Pilih permainan";else->""}
+                            val subtitle=when(kind){"connection"->"Routing adaptif Aksara menyelaraskan Gemini, Groq, OpenRouter dan Cloudflare Workers AI, dengan laluan fallback mengikut ketersediaan.";"code"->"Lima runtime untuk menjalankan kod termasuk C++20. Pratonton HTML/CSS diasingkan dalam sandbox. Runtime lain hanya disahkan selepas kod berjaya dijalankan.";"terminal"->"Terminal native dalam proses berasingan. Shell Android, bukan shell server.";"thinking"->"Strategi kognitif dan jejak permintaan sebenar.";"attachments"->"Pilih bahan untuk dihantar bersama mesej.";"game-hub"->"Pilih permainan";else->""}
                             if(subtitle.isNotEmpty()){Spacer(Modifier.height(8.dp));AksaraText(subtitle,size=if(kind=="code")11.5f else 12f,line=18.6f,color=Color(0xffc4bfba))}
                         }
                         AksaraButton("×",onClose,Modifier.width(36.dp),size=22f,height=37.dp,radius=10.dp)
@@ -234,29 +226,8 @@ import my.aksara.nativeapp.feature.tools.*
                             AksaraButton("Kembali ke Hub",{onNavigate("portal")},Modifier.fillMaxWidth(),height=38.dp)
                         }
                         "thinking" -> {
-                            Spacer(Modifier.height(14.dp))
-                            Box(Modifier.fillMaxWidth().height(111.dp).clip(RoundedCornerShape(12.dp)).background(Color(5,10,18,66)).border(1.dp,Color(225,207,179,48),RoundedCornerShape(12.dp))){
-                                Column(Modifier.padding(11.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
-                                    AksaraText("STATUS MOD",size=11f,line=14.3f,weight=650,color=Color(0xffe4d2b2),tracking=.22f,family=AksaraTypography.heading)
-                                    listOf("Mod dipilih" to if(state.mode=="gelap")"Gelap" else "Cahaya","Permintaan semasa" to if(state.busy)"Generating Response" else "Tiada permintaan aktif","Permintaan terakhir" to if(state.messages.isEmpty())"Belum ada dalam tab ini" else if(state.messages.last().incomplete)"Belum lengkap" else "Selesai").forEach{(label,value)->
-                                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){AksaraText(label,size=10.5f,line=14.7f,color=Color(0xffd0c2b2));AksaraText(value,size=10.5f,line=14.7f,weight=600)}
-                                    }
-                                }
-                            }
                             Spacer(Modifier.height(12.dp))
-                            modeOptions.forEachIndexed{index,(name,description,icon)->
-                                val selected=state.mode==name.lowercase()
-                                AksaraGlassSurface(Modifier.fillMaxWidth().height(modeHeights[index]).clickable{onMode(name.lowercase());onClose()},radius=13.dp,border=if(selected)Color(239,203,145,190) else AksaraColors.border){
-                                    Row(Modifier.fillMaxSize().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
-                                        AksaraIcon(icon,Modifier.size(25.dp),if(index==0)AksaraColors.gold else Color(0xffadc7e5))
-                                        Spacer(Modifier.width(13.dp))
-                                        Column(Modifier.weight(1f)){AksaraText(name,size=14f,line=18.2f,weight=650);Spacer(Modifier.height(4.dp));AksaraText(description,size=10.5f,line=15.75f,color=Color(0xffc2b8aa))}
-                                        Spacer(Modifier.width(10.dp))
-                                        Box(Modifier.width(18.dp).height(21.dp),contentAlignment=Alignment.Center){if(selected)AksaraText("✓",size=16f,line=21f,weight=500,color=AksaraColors.gold)}
-                                    }
-                                }
-                                if(index==0)Spacer(Modifier.height(10.dp))
-                            }
+                            NativeThinkingContent(state){mode->onMode(mode);onClose()}
                         }
                         "attachments" -> {
                             Spacer(Modifier.height(12.dp))
