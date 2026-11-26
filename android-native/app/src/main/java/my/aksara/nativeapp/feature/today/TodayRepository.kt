@@ -29,6 +29,7 @@ import kotlin.coroutines.resume
 // No API credentials, no inference calls, and no app-specific backend changes.
 internal object TodayDevelopmentSource {
     const val ANDROID_BRANCH="feature/aksara-native-v5"
+    const val GATEWAY_BRANCH="native-gateway"
     val encodedBranch: String get()=java.net.URLEncoder.encode(ANDROID_BRANCH,"UTF-8")
 }
 internal enum class TodayFreshness { LIVE, CACHED, STALE, UNAVAILABLE }
@@ -346,14 +347,16 @@ internal class TodayRepository(context:Context) {
             result.toString()
         }
 
-    suspend fun github(force:Boolean=false):TodayFeed<TodayCommit> =
-        cached("github-native-v5-current",TodayRefreshCoordinator.GITHUB_TTL_MS,force,TodayParsers::commit) {
+    suspend fun github(force:Boolean=false,branch:String=TodayDevelopmentSource.ANDROID_BRANCH):TodayFeed<TodayCommit> {
+        require(branch in setOf(TodayDevelopmentSource.ANDROID_BRANCH,TodayDevelopmentSource.GATEWAY_BRANCH))
+        val encoded=java.net.URLEncoder.encode(branch,"UTF-8")
+        return cached(if(branch==TodayDevelopmentSource.ANDROID_BRANCH)"github-native-v5-current" else "github-native-gateway-current",TodayRefreshCoordinator.GITHUB_TTL_MS,force,TodayParsers::commit) {
             val base="https://api.github.com/repos/ShaifulRidhwan/shaifulridhwan-penulispuisigayabebas"
-            val commits=JSONArray(request(base+"/commits?sha="+TodayDevelopmentSource.encodedBranch+"&per_page=1"))
+            val commits=JSONArray(request(base+"/commits?sha="+encoded+"&per_page=1"))
             require(commits.length()>0) { "Tiada commit" }
             // CI may be temporarily unavailable; preserve the real commit and mark CI unknown.
             val runs=runCatching {
-                JSONObject(request(base+"/actions/runs?branch="+TodayDevelopmentSource.encodedBranch+"&per_page=10"))
+                JSONObject(request(base+"/actions/runs?branch="+encoded+"&per_page=10"))
                     .optJSONArray("workflow_runs") ?: JSONArray()
             }.getOrDefault(JSONArray())
             // Public events are optional: rate limits must not hide a confirmed commit.
@@ -363,4 +366,5 @@ internal class TodayRepository(context:Context) {
             JSONObject().put("commits",commits).put("workflow_runs",runs)
                 .put("events",events).toString()
         }
+    }
 }
