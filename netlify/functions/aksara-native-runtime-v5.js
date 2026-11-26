@@ -11,6 +11,9 @@ function createRuntime(){
  }
  function order(ids,effort,now=Date.now(),preferred="",task="general"){
   return ids.filter(id=>get(id,now).until<=now).map((id,i)=>({id,i,x:get(id,now)})).sort((a,b)=>{
+   // Gemini is the configured primary, not a permanently ranked backup after a failure.
+   // A real cooldown still excludes it; after expiry it gets the next eligible attempt.
+   if(a.id==="gemini"||b.id==="gemini")return a.id==="gemini"?-1:1;
    const score=v=>v.i*8-(v.id===preferred?6:0)-(task==="technical"&&v.id==="groq"&&v.x.ok>0?3:0)+(v.x.ok+v.x.fail>=3?(v.x.fail/(v.x.ok+v.x.fail))*35+(effort==="high"?0:Math.min(15,v.x.ms/1000)):0);
    return score(a)-score(b);
   }).map(v=>v.id);
