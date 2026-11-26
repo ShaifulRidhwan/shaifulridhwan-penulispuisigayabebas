@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import android.graphics.Bitmap
 import android.graphics.Typeface
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.termux.view.TerminalView
@@ -74,7 +75,7 @@ fun AksaraLinuxScreen(
         onDialogVisibilityChange(false)
         onDispose { onDialogVisibilityChange(false) }
     }
-    CompositionLocalProvider(LocalBackdrop provides backdrop, LocalGlassOutlineAccent provides Color(0xFFE53935)) {
+    CompositionLocalProvider(LocalBackdrop provides backdrop, LocalGlassOutlineAccent provides LinuxDeckCrimson) {
         Box(Modifier.fillMaxSize()) {
             ChatWallpaper(Modifier.fillMaxSize().hazeSource(backdrop))
             Column(
@@ -102,7 +103,7 @@ fun AksaraLinuxScreen(
                                     .background(Brush.linearGradient(
                                         listOf(Color(0x669A1722), Color(0x345B1017))
                                     ))
-                                    .border(1.dp, Color(0x66E53935), RoundedCornerShape(13.dp)),
+                                    .border(1.dp, LinuxDeckCrimson.copy(alpha = .82f), RoundedCornerShape(13.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 AksaraIcon("terminal", Modifier.size(24.dp))
@@ -193,7 +194,7 @@ fun AksaraLinuxScreen(
                             Row(
                                 Modifier.clip(RoundedCornerShape(11.dp))
                                     .background(if (active) Color(0x669A1722) else Color(0x201B0A0D))
-                                    .border(1.dp, if (active) Color(0x77E53935) else Color(0x264C151A),
+                                    .border(1.dp, LinuxDeckCrimson.copy(alpha = if (active) .95f else .60f),
                                         RoundedCornerShape(11.dp))
                                     .clickable { vm.selectSession(index) }
                                     .padding(start = 11.dp, end = 7.dp, top = 8.dp, bottom = 8.dp),
@@ -214,7 +215,7 @@ fun AksaraLinuxScreen(
                         }
                         if (vm.installed && vm.slots.size < 6 && !vm.installing) {
                             Box(Modifier.size(33.dp).clip(RoundedCornerShape(10.dp))
-                                .border(1.dp, Color(0x77E53935), RoundedCornerShape(10.dp))
+                                .border(1.dp, LinuxDeckCrimson.copy(alpha = .82f), RoundedCornerShape(10.dp))
                                 .clickable { vm.addSession() }.testTag("linux-add-session"),
                                 contentAlignment = Alignment.Center) {
                                 AksaraText("+", size = 19f, weight = 600, color = LinuxDeckCrimson)
@@ -233,7 +234,7 @@ fun AksaraLinuxScreen(
                 Column(
                     Modifier.fillMaxWidth().weight(1f)
                         .clip(RoundedCornerShape(19.dp))
-                        .border(1.dp, Color(0x69C62828), RoundedCornerShape(19.dp))
+                        .border(1.dp, LinuxDeckCrimson.copy(alpha = .86f), RoundedCornerShape(19.dp))
                         .background(Color(0xFF000000))
                         .testTag("linux-terminal-pty")
                 ) {
@@ -252,7 +253,7 @@ fun AksaraLinuxScreen(
                     }
                     val kaliMark = remember(context) {
                         runCatching { context.assets.open("linux/kali-dragon.png").use {
-                            android.graphics.BitmapFactory.decodeStream(it)
+                            android.graphics.BitmapFactory.decodeStream(it)?.let(::trimKaliDragonPadding)
                         } }.getOrNull()
                     }
                     Box(Modifier.fillMaxSize()) {
@@ -278,8 +279,9 @@ fun AksaraLinuxScreen(
                     )
                     kaliMark?.let { mark ->
                         Image(bitmap = mark.asImageBitmap(), contentDescription = null,
-                            // Optical centering of the asymmetric dragon within the PTY.
-                            modifier = Modifier.align(Alignment.Center).offset(x = 4.dp, y = 10.dp).fillMaxWidth(0.58f),
+                            // Center the visible artwork, not the padded PNG canvas.
+                            modifier = Modifier.align(Alignment.Center).fillMaxWidth(0.58f)
+                                .testTag("linux-dragon-watermark"),
                             alpha = 0.10f)
                     }
                     }
@@ -416,6 +418,31 @@ fun AksaraLinuxScreen(
     }
 }
 
+/** Remove transparent asset margins once so alignment uses the visible dragon bounds. */
+private fun trimKaliDragonPadding(bitmap: Bitmap): Bitmap {
+    val width = bitmap.width
+    val height = bitmap.height
+    val row = IntArray(width)
+    var left = width
+    var right = -1
+    var top = height
+    var bottom = -1
+    for (y in 0 until height) {
+        bitmap.getPixels(row, 0, width, 0, y, width, 1)
+        for (x in 0 until width) {
+            if ((row[x] ushr 24) >= 8) {
+                left = minOf(left, x)
+                right = maxOf(right, x)
+                top = minOf(top, y)
+                bottom = maxOf(bottom, y)
+            }
+        }
+    }
+    if (right < left || bottom < top) return bitmap
+    if (left == 0 && top == 0 && right == width - 1 && bottom == height - 1) return bitmap
+    return Bitmap.createBitmap(bitmap, left, top, right - left + 1, bottom - top + 1)
+}
+
 private val LinuxDeckCrimson = Color(0xFFEF4444)
 private val LinuxDeckMint = Color(0xFF8CE2CC)
 private val LinuxDeckBlue = Color(0xFFFF8888)
@@ -437,7 +464,7 @@ private val LinuxDeckRose = Color(0xFFFFA9A9)
 ) {
     Column(modifier.clip(RoundedCornerShape(10.dp))
         .background(Color(0x3C301015))
-        .border(1.dp, Color(0x458A2228), RoundedCornerShape(10.dp))
+        .border(1.dp, LinuxDeckCrimson.copy(alpha = .65f), RoundedCornerShape(10.dp))
         .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)) {
         AksaraText(name, size = 9.4f, line = 12f, weight = 600, color = AksaraColors.muted)
@@ -451,7 +478,7 @@ private val LinuxDeckRose = Color(0xFFFFA9A9)
 ) {
     Row(modifier.heightIn(min = 38.dp).clip(RoundedCornerShape(10.dp))
         .background(if (active) Color(0x63952229) else Color(0x252B1014))
-        .border(1.dp, if (active) Color(0x82E53935) else Color(0x385A151B),
+        .border(1.dp, LinuxDeckCrimson.copy(alpha = if (active) .95f else .60f),
             RoundedCornerShape(10.dp))
         .clickable(onClick = onClick)
         .padding(horizontal = 5.dp, vertical = 7.dp),
@@ -469,7 +496,7 @@ private val LinuxDeckRose = Color(0xFFFFA9A9)
 ) {
     Row(modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp))
         .background(Color(0x383D1218))
-        .border(1.dp, Color(0x467A2228), RoundedCornerShape(10.dp))
+        .border(1.dp, LinuxDeckCrimson.copy(alpha = .65f), RoundedCornerShape(10.dp))
         .clickable(onClick = onClick)
         .padding(horizontal = 6.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
@@ -482,7 +509,7 @@ private val LinuxDeckRose = Color(0xFFFFA9A9)
 @Composable private fun LinuxDeckSwitch(label: String, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Box(modifier.clip(RoundedCornerShape(9.dp))
         .background(if (active) Color(0x668F1B25) else Color(0x1E300D12))
-        .border(1.dp, if (active) Color(0x6CE53935) else Color(0x164E1519),
+        .border(1.dp, LinuxDeckCrimson.copy(alpha = if (active) .95f else .60f),
             RoundedCornerShape(9.dp))
         .clickable(onClick = onClick).padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
         AksaraText(label, size = 9f, weight = if (active) 700 else 500,
@@ -496,7 +523,7 @@ private val LinuxDeckRose = Color(0xFFFFA9A9)
     Box(modifier.heightIn(min = 39.dp)
         .clip(RoundedCornerShape(9.dp))
         .background(if (active) Color(0x779A1A21) else Color(0x33360D12))
-        .border(1.dp, if (active) Color(0x93E53935) else Color(0x315A171A),
+        .border(1.dp, LinuxDeckCrimson.copy(alpha = if (active) .95f else .60f),
             RoundedCornerShape(9.dp))
         .clickable(onClick = onClick)
         .padding(horizontal = 1.dp, vertical = 9.dp),
