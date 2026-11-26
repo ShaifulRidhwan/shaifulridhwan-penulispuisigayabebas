@@ -323,7 +323,7 @@ async function handler(event){
   if(probe&&!cached&&!healthProbes.pending){
    if(throttle(ip,"health"))probe=false;
    if(probe&&process.env.AKSARA_V5_GLOBAL_GUARD==="true"){
-    try{await GlobalGuard.reserve({ip,signal:event.signal});}catch(_){probe=false;}
+    try{await GlobalGuard.reserve({ip,purpose:"health",signal:event.signal});}catch(_){probe=false;}
    }
   }
   const [freeModels,rows]=await Promise.all([catalog,probe?probeProviders(ai):Promise.resolve(cached?healthProbes.rows:[])]);
@@ -332,7 +332,7 @@ async function handler(event){
  if(!flags.aiEnabled)return response(503,{error:"Native Gateway dalam penyelenggaraan."});
  const ip=String(event.headers?.["x-nf-client-connection-ip"]||"unknown").split(",")[0];
  if(throttle(ip,r.purpose))return response(429,{code:"NATIVE_INGRESS_RATE_LIMIT",error:r.purpose==="chat"?"Had permintaan chat native sementara.":"Had kerja tambahan native sementara.",retryAfterSeconds:60});
- if(process.env.AKSARA_V5_GLOBAL_GUARD==="true"){try{await GlobalGuard.reserve({ip,signal:event.signal});}catch(e){return response(e.status===429?429:503,{error:"Had atau kawalan kuota tidak tersedia.",retryAfterSeconds:e.retryAfterSeconds||60});}}
+ if(process.env.AKSARA_V5_GLOBAL_GUARD==="true"){try{await GlobalGuard.reserve({ip,purpose:r.purpose,signal:event.signal});}catch(e){return response(e.status===429?429:503,{code:e.status===429?"NATIVE_SHARED_RATE_LIMIT":"NATIVE_SHARED_GUARD_UNAVAILABLE",error:"Had atau kawalan kuota tidak tersedia.",retryAfterSeconds:e.retryAfterSeconds||60});}}
  const control=requestControl(24500,event.signal),deadline=Date.now()+24500;
  let emitted=false;
  if(r.purpose==="benchmark"){try{return response(200,await modelBenchmark(r,control.signal,deadline));}catch(e){return response(e.status||503,{error:"Benchmark tidak tersedia."});}finally{control.close();}}
