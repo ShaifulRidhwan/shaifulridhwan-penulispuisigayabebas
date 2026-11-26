@@ -52,7 +52,7 @@ import my.aksara.nativeapp.feature.tools.*
         return
     }
     if(kind=="game"){GameContent(onClose);return}
-    if(kind=="voice"){VoiceContent(onClose,state.mode,onMode,state.messages,state.memoryEnabled,state.memoryNotes,onVoiceTurns,onStatus=onVoiceState);return}
+    if(kind=="voice"){VoiceContent(onClose,state.mode,onMode,state.messages,state.memoryEnabled,if(state.memoryEnabled)NativeMemoryIntegrity.voiceNotes(state.memoryNotes,state.learning) else "",onVoiceTurns,onStatus=onVoiceState);return}
     if(kind=="voice-fixture"){VoiceScreen(VoiceState(phase="preview"),onClose,preview=true);return}
     if(kind=="search-hub") {
         AksaraSearchHub(state,onClose,onSettings={onNavigate("settings")},
