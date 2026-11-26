@@ -32,6 +32,7 @@ internal object NativeCognitivePlan {
         if(format in setOf("concise","one_sentence","two_sentences","three_sentences"))return if(task in setOf("research","technical","critical"))"medium" else "low"
         if(depth=="deep"||deep.containsMatchIn(normalizeIntent(question))||Regex("""\b(andaian|bagaimana jika|what if|jika benar|komprehensif|step by step)\b""",RegexOption.IGNORE_CASE).containsMatchIn(question))return "high"
         if(task in setOf("research","technical","critical")&&(question.length>100||mode=="gelap"))return "high"
+        if(mode=="gelap"&&Regex("""\b(jelaskan|terangkan|huraikan|mengapa|kenapa|bagaimana|implikasi|sebab|risiko|explain)\b""",RegexOption.IGNORE_CASE).containsMatchIn(question))return "medium"
         return if(task in setOf("technical","critical","creative","research"))"medium" else "low"
     }
     fun normalizeIntent(question:String):String = question.trim().replace(Regex("""\b(?:tlg|tolg)\b""",RegexOption.IGNORE_CASE),"tolong")
