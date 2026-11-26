@@ -131,7 +131,13 @@ internal object IntelligenceCatalogue{
             val checks=remember{NativeEvolution.benchmark()+MaturityContracts.evaluate()}
             checks.forEach{(k,v)->IntelligenceFact(k,if(v)"LULUS" else "GAGAL")}
             if(checks.isNotEmpty())IntelligenceFact("Kontrak",checks.count{it.second}.toString()+"/"+checks.size)
-            IntelligenceNote("Taip benchmark model dalam chat untuk ujian cloud eksplisit. Ujian cloud sedia ada menggunakan Gemini; ujian setempat ialah kontrak logik, bukan ujian IQ atau semua provider.")
+            IntelligenceNote("Taip benchmark thinking dalam chat untuk menguji Cahaya dan Gelap dengan fixture yang sama. Benchmark model kekal sebagai ujian Gemini asal. Tiada inferens tambahan apabila halaman dibuka.")
+            if(state.memoryEnabled){
+                val rows=remember(context,state.messages){NativeThinkingBenchmark(context).rows()}
+                rows.takeLast(16).reversed().forEach{r->IntelligenceFact(r.build+" · "+r.mode+" · "+r.fixture,r.status+" · "+r.provider+" / "+r.model+" · "+r.ms+" ms")}
+                if(rows.isEmpty())IntelligenceNote("Belum ada sejarah benchmark thinking.")
+            }
+            IntelligenceNote("Perbandingan sah memerlukan fixture, model dan keadaan ujian setara. Bukan skor IQ.")
         }
         "Evolution Analytics"->{
             val feedback=remember(context){NativeQualityFeedback(context)}
