@@ -105,7 +105,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { DeviceLinkForeground.active.collect { active -> if(!active){remoteEpoch++;remoteJob?.cancel();remoteJob=null;linkJob?.cancel();deviceLink.pause()} } }
         refreshProviders()
     }
-    fun setMode(mode: String) { if(!state.value.busy&&mode in listOf("cahaya","gelap")) { thinkingPrefs.edit().putString("mode",mode).apply(); mutable.update { it.copy(mode = mode) } } }
+    fun setMode(mode: String) { if(!archiveMutation&&!state.value.busy&&mode in listOf("cahaya","gelap")) { thinkingPrefs.edit().putString("mode",mode).apply(); mutable.update { it.copy(mode = mode) } } }
     private suspend fun persistContext() {
         if (contextReadable) contextMutex.withLock { contextStore.save(savedContext) }
     }
@@ -268,8 +268,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
              uploadedFiles: JSONArray? = null, attachmentNames: List<String> = emptyList()): Boolean {
         if (question.isBlank() || archiveMutation || state.value.busy || !state.value.loaded || linkJob?.isActive==true) return false
         if(handleLinkCommand(question))return true
-        val publicOnly = question.trim().equals("/umum",ignoreCase=true) || question.trim().startsWith("/umum ", ignoreCase = true)
-        val publicQuestion = if(publicOnly) question.trim().substringAfter(' ',"").trim() else question
+        val publicPrefix=Regex("^/umum(?:\\s+|$)",RegexOption.IGNORE_CASE).find(question.trim())
+        val publicOnly=publicPrefix!=null
+        val publicQuestion=if(publicPrefix!=null)question.trim().substring(publicPrefix.range.last+1).trim()else question
         if(publicOnly && (publicQuestion.isBlank() || documentText.isNotBlank() || attachmentNames.isNotEmpty() || (media?.length() ?: 0)>0 || (uploadedFiles?.length() ?: 0)>0)) {
             mutable.update { it.copy(error="/umum hanya menerima satu soalan teks tanpa lampiran.") }
             return false
