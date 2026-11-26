@@ -54,7 +54,7 @@ internal object NativeRuntimePlanner {
         if(follow.matches(q)){
             val prior=previous.asReversed().filter{it.role=="user"}.take(5).firstOrNull{!follow.matches(norm(it.text))}?:return null
             val p=plan(LiveExecutionIntent.nativeQuestion(prior.text))?:return null
-            if(p.requests.any{it.tool in setOf(NativeToolRouter.Tool.RESEARCH,NativeToolRouter.Tool.STUDIO_GENERATE,NativeToolRouter.Tool.LINUX_PROBE,NativeToolRouter.Tool.PROVIDER_HEALTH)})return null
+            if(p.requests.any{it.tool in setOf(NativeToolRouter.Tool.RESEARCH,NativeToolRouter.Tool.STUDIO_GENERATE,NativeToolRouter.Tool.LINUX_PROBE)})return null
             return p.copy(requests=p.requests.map{it.copy(refresh=true)})
         }
         // Joint package questions need one inventory observation, not guessed model answers.
