@@ -352,3 +352,23 @@ test("synthetic router failure never opens the real inference cooldown",async()=
   assert.equal(actual.provider,"nvidia");assert.equal(actual.reply,"OK");
  }finally{global.fetch=original;names.forEach((k,i)=>{if(saved[i]===undefined)delete process.env[k];else process.env[k]=saved[i]});}
 });
+
+test("safe context fallback retains ordinary history but never sends protected memory",()=>{
+ const plan={purpose:"chat",task:"general",effort:"low",providers:["gemini","groq","workers_ai","nvidia","openrouter"],private:true,contextFallback:false,safeContextFallback:true};
+ const history=[{role:"user",content:"hello"},{role:"assistant",content:"Hai"}];
+ const input={question:"kontena",history,nativePlan:plan,contextFallback:true,memoryNotes:"OWNER_NOTE",summary:"OWNER_SUMMARY",thoughtLedger:[{idea:"OWNER_IDEA"}]};
+ const r=G.validate(req(input));
+ assert.equal(r.safeContextFallback,true);
+ assert.equal(r.providers.length,5);
+ const reduced=G.safeFallbackContext(r);
+ assert.deepEqual(reduced.history,history);
+ assert.equal(reduced.notes,"");assert.equal(reduced.summary,"");assert.deepEqual(reduced.ideas,[]);
+ assert.equal(reduced.search,false);assert.equal(reduced.verify,false);
+ const rendered=G.contextFor(reduced,{sources:[]}).question;
+ assert.doesNotMatch(rendered,/OWNER_NOTE|OWNER_SUMMARY|OWNER_IDEA/);
+ assert.deepEqual(G.safeFallbackContext(G.validate(req({...input,history:[{role:"user",content:"kata laluan 123456"}]}))).history,[]);
+ for(const extra of [{contextFallback:false},{question:"kata laluan aku"},{documentText:"private document"},{nativeSynthesis:true},{question:"rujuk sesi lama: Kotlin",episodicContext:"private archive"}]){
+  const blocked=G.validate(req({...input,...extra}));
+  assert.equal(blocked.safeContextFallback,false);assert.deepEqual(blocked.providers,["gemini"]);
+ }
+});
