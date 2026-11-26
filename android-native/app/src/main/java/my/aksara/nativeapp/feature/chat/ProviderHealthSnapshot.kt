@@ -16,7 +16,7 @@ data class ObservedProviderRuntime(val id:String,val successes:Int,val failures:
 data class ProviderHealthSnapshot(
     val checkedAt: Long?, val providers: List<ProviderHealthDetail>,
     val catalogModels: List<String>, val catalogTotal: Int,
-    val catalogStatus: String, val runtime:List<ObservedProviderRuntime> = emptyList()
+    val catalogStatus: String, val runtime:List<ObservedProviderRuntime> = emptyList(), val probeStatus:String = ""
 ) {
     val connectedCount get() = providers.count { it.status == "online" }
     val readyCount get() = providers.count { it.status == "ready" }
@@ -72,6 +72,6 @@ internal object ProviderHealthParser {
         return ProviderHealthSnapshot(
             response.number("checkedAt",4_102_444_800_000),rows,models,
             (catalogue?.optInt("total",models.size)?:models.size).coerceAtLeast(models.size),
-            catalogue.string("status",35),observed)
+            catalogue.string("status",35),observed,response.string("probeStatus",64))
     }
 }
