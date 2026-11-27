@@ -32,8 +32,9 @@ class SettingsIconContractTest {
         assertEquals(listOf("external-home","literary-notice","studio","game-hub"),routes)
     }
     @Test fun everySettingsCategoryHasADistinctDrawableIcon() {
-        assertEquals(5, SettingsCategoryIcons.size)
-        assertEquals(5, SettingsCategoryIcons.values.toSet().size)
+        assertEquals(4, SettingsCategoryIcons.size)
+        assertEquals(4, SettingsCategoryIcons.values.toSet().size)
+        assertFalse(SettingsCategoryIcons.containsKey("Kecerdasan & Model"))
         SettingsCategoryIcons.forEach { (category, icon) ->
             assertTrue("Unknown icon for $category: $icon", isKnownAksaraIcon(icon))
         }

@@ -17,28 +17,28 @@ const chapterQuestions = [
   "Macam Mana Dia Menulis Puisi?",
   "Kenapa Dia Suka Falsafah?",
   "Macam Mana Cara Dia Berfikir?",
-  "Kenapa Dia Bina Bilik Antara?",
-  "Aku Ni Dibina Macam Mana?",
-  "Lima Provider Native Aku Buat Apa?",
-  "Hybrid Router Tu Jalan Macam Mana?",
+  "Apa Itu Bilik Antara?",
+  "Macam Mana Otak Aksara Berfungsi?",
+  "Apa Itu Multi A.I. Native?",
+  "Apa Jadi Bila Gemini Gagal?",
   "Apa Beza Mod Cahaya dan Gelap?",
-  "Code Engine Aku Boleh Buat Apa?",
-  "Kenapa SQLite WASM?",
-  "Studio Antara Guna Apa?",
-  "Apa Cabaran Bina Projek Ni?",
-  "Apa Next Untuk Dunia Aksara?",
-  "Kenapa Shaiful Tambah Terminal?",
-  "Apa Beza Terminal Dengan Code Engine?",
-  "Shaiful Optimize Bilik Antara Macam Mana?",
+  "Macam Mana Aksara Local Berfungsi?",
+  "Apa Itu Aksara Memory?",
+  "Macam Mana Memori Aksara Kekal?",
+  "Apa Itu Agentic AI?",
+  "Apa Beza OpenCode, OpenClaw dan Hermes?",
+  "Apa Itu Aksara Kali Linux?",
+  "Apa Boleh Buat Dalam Terminal?",
+  "Macam Mana Aksara Hubungkan Sistem Native?",
   "Apa Itu Aksara Intelligence V9?",
   "Macam Mana Skill Dipilih?",
   "Aksara Boleh Belajar Skill Baru?",
   "Apa Beza Core Skill Dengan Learned Skill?",
-  "Macam Mana Nak Semak 150 Skill?",
-  "Skill Linux Boleh Jalan Automatik?",
-  "Kenapa Skill Perlu Validation?"
+  "Macam Mana Nak Semak Otak Aksara?",
+  "Apa Fungsi Studio dan Deep Research?",
+  "Apa Kesimpulan Tentang Aksara?"
 ];
-const chapterFingerprint = "37264b2c";
+const chapterFingerprint = "df934fa6";
 const fingerprint = str => {
   let hash = 0x811c9dc5;
   for(let index=0;index<str.length;index++) {
@@ -58,6 +58,10 @@ test("Android Journey retains revised V9 30 chapter titles, canonical answers an
   assert.match(rows[23].answer,/100 core playbook/);
   assert.match(rows[29].answer,/Tamat · Kenali Shaiful \(30\/30\)/);
   assert.equal(rows[30].question,"Apa Itu Aksara Local?");
+  assert.equal(new Set(rows.map(row=>row.question.toLowerCase())).size,40);
+  assert.match(rows[16].answer,/Aksara Memory/);
+  assert.match(rows[17].answer,/ON secara lalai/);
+  assert.match(rows[18].answer,/OpenCode, OpenClaw dan Hermes Agent/);
   assert.equal(rows[39].question,"Macam Mana Aksara Ingat Pilihan Lama?");
 });
 

@@ -36,7 +36,7 @@ internal object AksaraTechRegistry {
     val groups = listOf(
         Triple(SYSTEM, "code", "Context, reasoning, routing dan recovery"),
         Triple(CAPABILITIES, "network", "Chat, Voice, Studio, Tools dan Memory"),
-        Triple(DIAGNOSTICS, "activity", "Android, prestasi dan sambungan backend")
+        Triple(DIAGNOSTICS, "activity", "Prestasi, sumber peranti dan status runtime")
     )
     val moduleIcons=mapOf("intelligence-v8" to "brain","context" to "book","router" to "network","thinking" to "moon","recovery" to "activity","chat" to "chat","voice" to "voice","studio" to "image","research" to "research","memory" to "shield","compose" to "grid","network" to "external","metrics" to "clock","explorer" to "file-text","media" to "video")
     // Each reference is relative to android-native/app/src/main/java/my/aksara/nativeapp.
@@ -131,7 +131,7 @@ internal object AksaraTechRegistry {
     }
 }
 
-@Composable internal fun AksaraAdvancedSettings(state: ChatState, onBack: () -> Unit, onRefresh: () -> Unit, onDetail:(Boolean)->Unit={}) {
+@Composable internal fun AksaraAdvancedSettings(state: ChatState, onBack: () -> Unit, onRefresh: () -> Unit, onDetail:(Boolean)->Unit={}, onMode:(String)->Unit={}) {
     var group by rememberSaveable { mutableStateOf("") }
     var moduleId by rememberSaveable { mutableStateOf("") }
     val context = LocalContext.current
@@ -161,7 +161,10 @@ internal object AksaraTechRegistry {
                 AksaraText(selected.description, size=11f, line=17f)
                 AksaraModuleObservatory(if(selected.id=="metrics")"monitor" else selected.id,state)
                 when(selected.id){
-                    "thinking"->state.nativeTrace?.rows()?.forEach{(label,value)->AdvancedFact(label,value)}
+                    "thinking"->{
+                        NativeThinkingContent(state,onMode)
+                        state.nativeTrace?.rows()?.forEach{(label,value)->AdvancedFact(label,value)}
+                    }
                     "explorer"->AksaraExplorer()
                     "media"->AksaraMediaPanel()
                     "research"->{
@@ -173,6 +176,7 @@ internal object AksaraTechRegistry {
                     }
                     "metrics"->AksaraSystemMonitor(state)
                     "router"->{
+                        AdvancedModelRouting(state)
                         AdvancedHeading("Provider Observatory")
                         val observed=state.providerHealth?.runtime.orEmpty()
                         if(observed.isEmpty())AksaraText("Belum ada sampel runtime dilaporkan.",size=10f,color=AksaraColors.muted)
@@ -265,4 +269,24 @@ internal object AksaraTechRegistry {
 }
 @Composable private fun AdvancedCard(icon:String,title:String,description:String,open:()->Unit){
     SettingsGroup(title,description,icon,false,open){}
+}
+
+@Composable private fun AdvancedModelRouting(state:ChatState){
+    val context=LocalContext.current
+    val routingPrefs=remember(context){context.getSharedPreferences("aksara_native_routing",android.content.Context.MODE_PRIVATE)}
+    var contextFallback by rememberSaveable { mutableStateOf(routingPrefs.getBoolean("context_fallback",true)) }
+    AdvancedFact("Model respons terakhir",state.lastModel.ifBlank{"Belum dilaporkan"})
+    AksaraText("Model dipilih automatik mengikut tugasan, kuota dan kesihatan provider.",size=10.5f,color=AksaraColors.muted)
+    AdvancedFact("Provider terakhir",state.lastProvider.ifBlank{"Belum disahkan"})
+    AdvancedFact("Gateway",if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED)"Android Native" else "Web Gateway")
+    AdvancedHeading("Multi-AI · konteks penuh")
+    if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED){
+        AksaraText("ON secara lalai. Gemini diutamakan; jika gagal, provider sandaran menerima sejarah, nota memori dan ringkasan terpilih yang sama. Data teks ini diproses oleh provider cloud yang menjawab, termasuk data sensitif dalam sejarah. OFF untuk sesi sulit. Lampiran, rujukan arkib dan soalan sensitif semasa kekal pada laluan asal.",size=11f,line=16f,color=AksaraColors.muted)
+        AksaraButton(if(contextFallback)"Fallback konteks: ON" else "Fallback konteks: OFF",{
+            contextFallback=!contextFallback
+            routingPrefs.edit().putBoolean("context_fallback",contextFallback).apply()
+        },Modifier.fillMaxWidth(),height=38.dp,size=11f,enabled=!state.busy)
+    }
+    AksaraText("Untuk diagnostik langsung, taip status multi ai dalam Bilik Antara.",size=10.5f,color=AksaraColors.muted)
+    state.providers.forEach { (id,status) -> AdvancedFact(id,status) }
 }

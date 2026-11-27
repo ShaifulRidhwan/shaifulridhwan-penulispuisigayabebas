@@ -47,15 +47,10 @@ internal object NativeRequestPolicy {
         val coreSkills=if(purpose=="chat") NativeSkillRegistryV9.route(q,out.optString("documentText").isNotBlank()||(out.optJSONArray("fileUploads")?.length()?:0)>0,(out.optJSONArray("media")?.length()?:0)>0).map{it.id} else emptyList()
         val effort=if(purpose=="chat")NativeCognitivePlan.adaptiveEffort(q,task,depth,format,out.optString("thoughtMode")) else "low"
         val strategy=NativeCognitivePlan.plan(q,out.optJSONArray("history"),effort,out.optString("thoughtMode"))
-        val history=out.optJSONArray("history")
-        val protectedContext=privateWords.containsMatchIn(q)||out.optString("episodicContext").isNotBlank()||out.optString("memoryNotes").isNotBlank()||
-            out.optString("summary").isNotBlank()||out.optString("documentText").isNotBlank()||
-            (out.optJSONArray("thoughtLedger")?.length()?:0)>0||
-            (out.optJSONArray("media")?.length()?:0)>0||(out.optJSONArray("fileUploads")?.length()?:0)>0||
-            (0 until (history?.length()?:0)).any { privateWords.containsMatchIn(history?.optJSONObject(it)?.optString("content").orEmpty()) }
-        // Explicit owner consent permits ordinary session turns only, never protected payloads.
-        val contextFallback=out.optBoolean("contextFallback")&&purpose=="chat"&&(history?.length()?:0)>0&&!protectedContext
-        val safeContextFallback=out.optBoolean("contextFallback")&&purpose=="chat"&&!out.optBoolean("nativeSynthesis")&&!privateWords.containsMatchIn(q)&&out.optString("episodicContext").isBlank()&&out.optString("documentText").isBlank()&&(out.optJSONArray("media")?.length()?:0)==0&&(out.optJSONArray("fileUploads")?.length()?:0)==0&&privateContext&&!contextFallback
+        // Consent covers the full selected text context (including memory, summary and history).
+        // Keep the separate document/media/archive/synthesis routes and sensitive current input unchanged.
+        val contextFallback=out.optBoolean("contextFallback")&&purpose=="chat"&&!out.optBoolean("nativeSynthesis")&&!privateWords.containsMatchIn(q)&&out.optString("episodicContext").isBlank()&&out.optString("documentText").isBlank()&&(out.optJSONArray("media")?.length()?:0)==0&&(out.optJSONArray("fileUploads")?.length()?:0)==0
+        val safeContextFallback=false
         val providers=if((privateContext&&!contextFallback&&!safeContextFallback)||purpose in setOf("summary","reflection","semantic","benchmark"))listOf("gemini") else listOf("gemini","groq","workers_ai","nvidia","openrouter")
         return out.put("nativeProtocol",VERSION).put("nativePlan",JSONObject()
             .put("purpose",purpose).put("task",task).put("effort",effort)

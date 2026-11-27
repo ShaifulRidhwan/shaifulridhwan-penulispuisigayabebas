@@ -29,7 +29,7 @@ if [ -r /dev/tty ]; then
   set -- $(stty size < /dev/tty 2>/dev/null)
   case "$2" in ""|*[!0-9]*) ;; *) [ "$2" -gt 0 ] && cols="$2" ;; esac
 fi
-# Use Fastfetch’s built-in Kali dragon above the live metrics.
+# Metrics only: the Android terminal already displays the Kali dragon watermark.
 if [ "$mode" = "--compact" ] || { [ "$mode" != "--wide" ] && { [ "$AKSARA_INTRO_COMPACT" = "1" ] || [ "$cols" -lt 76 ]; }; }; then
   config=/usr/share/aksara/fastfetch-compact.jsonc
 else
@@ -37,7 +37,7 @@ else
 fi
 printf '\n'
 if command -v fastfetch >/dev/null 2>&1; then
-  if ! timeout 4 fastfetch --config "$config" 2>/dev/null; then
+  if ! timeout 4 fastfetch --config "$config" --logo none 2>/dev/null; then
     printf '%bKali userland · Android host · ARM64 / PRoot%b\n' "$blue" "$reset"
   fi
 else

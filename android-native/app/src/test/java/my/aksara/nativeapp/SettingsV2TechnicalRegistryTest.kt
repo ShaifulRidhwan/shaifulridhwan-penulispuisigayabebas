@@ -24,7 +24,8 @@ class SettingsV2TechnicalRegistryTest {
     }
     @Test fun diagnosticsExistsOnlyInsideAdvancedCatalogue() {
         assertFalse(SettingsCategoryIcons.containsKey("Sistem & Diagnostik"))
-        assertEquals(5, SettingsCategoryIcons.size)
+        assertEquals(4, SettingsCategoryIcons.size)
+        assertFalse(SettingsCategoryIcons.containsKey("Kecerdasan & Model"))
         assertTrue(AksaraTechRegistry.groups.any { it.first == AksaraTechRegistry.DIAGNOSTICS })
         assertTrue(AksaraTechRegistry.modules.any {
             it.group == AksaraTechRegistry.DIAGNOSTICS && it.id == "metrics"

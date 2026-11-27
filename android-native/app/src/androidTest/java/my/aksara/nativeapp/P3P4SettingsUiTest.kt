@@ -18,10 +18,22 @@ class P3P4SettingsUiTest {
         compose.onNodeWithText("Game").performClick()
         compose.onNodeWithText("Game • Chess").assertExists()
     }
+    @Test fun modelControlsLiveInAdvancedArchitecture(){
+        compose.setContent { AksaraScreen(ChatState(loaded=true),initialOverlay="settings") }
+        compose.onNodeWithText("Advanced Settings").performClick()
+        compose.onNodeWithText("System Architecture").performClick()
+        compose.onNodeWithText("Multi-AI & Provider Health").performClick()
+        compose.onNodeWithText("Model respons terakhir").assertExists()
+        compose.onNodeWithText("Provider terakhir").assertExists()
+        compose.onNodeWithText("‹ Kembali").performClick()
+        compose.onNodeWithText("Thinking & Verification").performClick()
+        compose.onNodeWithText("Thinking & Verification").assertExists()
+    }
     @Test fun compactDirectoryAndProgressiveDetails(){
         compose.setContent { AksaraScreen(ChatState(loaded=true,memoryEnabled=true),initialOverlay="settings") }
-        val groups=listOf("Kecerdasan & Model","Chat & Lampiran","Voice & Audio","Memori & Privasi","Tentang Aksara","Advanced Settings")
+        val groups=listOf("Chat & Lampiran","Voice & Audio","Memori & Privasi","Tentang Aksara","Advanced Settings")
         groups.forEach { compose.onNodeWithText(it).assertExists() }
+        compose.onNodeWithText("Kecerdasan & Model").assertDoesNotExist()
         val intelligence=compose.onNodeWithText("Aksara Intelligence").fetchSemanticsNode().boundsInRoot.top
         val about=compose.onNodeWithText("Tentang Aksara").fetchSemanticsNode().boundsInRoot.top
         val advanced=compose.onNodeWithText("Advanced Settings").fetchSemanticsNode().boundsInRoot.top

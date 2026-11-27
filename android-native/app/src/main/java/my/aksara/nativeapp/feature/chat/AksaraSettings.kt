@@ -20,7 +20,6 @@ import androidx.compose.ui.semantics.semantics
 
 /** Every category has a distinct, present icon. Do not duplicate semantic identities. */
 internal val SettingsCategoryIcons = mapOf(
-    "Kecerdasan & Model" to "brain",
     "Chat & Lampiran" to "chat",
     "Voice & Audio" to "voice",
     "Memori & Privasi" to "shield",
@@ -61,10 +60,7 @@ internal fun AksaraSettings(
         preferences.getString("language_style","Bahasa Santai") ?: "Bahasa Santai") }
     var captions by rememberSaveable { mutableStateOf(preferences.getBoolean("captions_visible",true)) }
     var pushToTalk by rememberSaveable { mutableStateOf(preferences.getBoolean("push_to_talk",false)) }
-    val routingPrefs=remember(context){context.getSharedPreferences("aksara_native_routing",android.content.Context.MODE_PRIVATE)}
-    var contextFallback by rememberSaveable { mutableStateOf(routingPrefs.getBoolean("context_fallback",true)) }
     val tabs=listOf(
-        Triple("Kecerdasan & Model","Keutamaan Thinking dan privasi routing",SettingsCategoryIcons.getValue("Kecerdasan & Model")),
         Triple("Chat & Lampiran","Konteks sesi, fail, eksport dan draf",SettingsCategoryIcons.getValue("Chat & Lampiran")),
         Triple("Voice & Audio","Gemini Live, bahasa dan peranti audio",SettingsCategoryIcons.getValue("Voice & Audio")),
         Triple("Memori & Privasi","Pembelajaran, kunci dan perlindungan data",SettingsCategoryIcons.getValue("Memori & Privasi")),
@@ -74,7 +70,7 @@ internal fun AksaraSettings(
     fun back(){notice="";when{privacyPage->privacyPage=false;intelligencePage->intelligencePage=false;advancedPage->advancedPage=false;expanded.isNotBlank()->expanded="";else->onClose()}}
     androidx.activity.compose.BackHandler(expanded.isNotBlank()||advancedPage||privacyPage||intelligencePage){back()}
     AksaraGlassModal(onClose = onClose,
-        preferredHeight = when { advancedPage&&!advancedDetail->270.dp; intelligencePage&&!intelligenceDetail->665.dp; expanded.isBlank()&&!advancedPage&&!privacyPage&&!intelligencePage->630.dp; else->665.dp }) {
+        preferredHeight = when { advancedPage&&!advancedDetail->330.dp; intelligencePage&&!intelligenceDetail->665.dp; expanded.isBlank()&&!advancedPage&&!privacyPage&&!intelligencePage->630.dp; else->665.dp }) {
         Column(Modifier.fillMaxSize().padding(16.dp)) {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     if((expanded.isNotBlank()||advancedPage||privacyPage||intelligencePage)&&!(advancedPage&&advancedDetail)&&!(intelligencePage&&intelligenceDetail)){
@@ -94,7 +90,7 @@ internal fun AksaraSettings(
                     if(privacyPage) {
                         AksaraPrivacyDataControl(onBack={privacyPage=false},onExport=onExport,onErase=onErase)
                     } else if(advancedPage) {
-                        AksaraAdvancedSettings(state,onBack={advancedPage=false},onRefresh=onRefresh,onDetail={advancedDetail=it})
+                        AksaraAdvancedSettings(state,onBack={advancedPage=false},onRefresh=onRefresh,onDetail={advancedDetail=it},onMode=onMode)
                     } else if(intelligencePage){
                         AksaraIntelligencePanel(state,onBack={intelligencePage=false},onDetail={intelligenceDetail=it},onAsk=onAsk)
                     } else if(expanded.isBlank()) {
@@ -108,24 +104,6 @@ internal fun AksaraSettings(
 
                     } else {
                         when(expanded) {
-                                "Kecerdasan & Model" -> {
-                                    AksaraModuleObservatory("router",state)
-                                    NativeThinkingContent(state,onMode)
-                                    SettingsFact("Model respons terakhir",state.lastModel.ifBlank{"Belum dilaporkan"})
-                                    AksaraText("Model dipilih automatik mengikut tugasan, kuota dan kesihatan provider.",size=10.5f,color=AksaraColors.muted)
-                                    SettingsFact("Provider terakhir",state.lastProvider.ifBlank{"Belum disahkan"})
-                                    SettingsFact("Gateway",if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED)"Android Native" else "Web Gateway")
-                                    SettingsLabel("Multi-AI · konteks sesi biasa")
-                                    if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED){
-                                        AksaraText("ON secara lalai. Gemini diutamakan; jika gagal, chat biasa beralih secara automatik ke Groq, Cloudflare Workers AI, NVIDIA NIM atau OpenRouter. Nota memori, ringkasan dan sejarah sensitif ditinggalkan daripada fallback terhad. Lampiran dan soalan sensitif kekal pada Gemini. Pengesanan sensitif tidak sempurna; OFF untuk sesi sulit.",size=11f,line=16f,color=AksaraColors.muted)
-                                        AksaraButton(if(contextFallback)"Fallback konteks: ON" else "Fallback konteks: OFF",{
-                                            contextFallback=!contextFallback
-                                            routingPrefs.edit().putBoolean("context_fallback",contextFallback).apply()
-                                        },Modifier.fillMaxWidth(),height=38.dp,size=11f,enabled=!state.busy)
-                                    }
-                                    AksaraText("Untuk diagnostik langsung, taip status multi ai dalam Bilik Antara.",size=10.5f,color=AksaraColors.muted)
-                                    state.providers.forEach { (id,status) -> SettingsFact(id,status) }
-                                }
                                 "Chat & Lampiran" -> {
                                     AksaraModuleObservatory("chat",state)
                                     SettingsFact("Sesi tersulit",state.sessionStarts.size.toString())
