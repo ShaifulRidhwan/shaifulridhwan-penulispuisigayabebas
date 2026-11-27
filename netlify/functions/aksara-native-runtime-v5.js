@@ -1,5 +1,6 @@
 "use strict";
 /* Native-only observed runtime. No Web quality registry or user text. */
+const Mesh=require("./aksara-adaptive-mesh");
 function createRuntime(){
  const rows=new Map(),TTL=30*60*1000;
  function get(id,now=Date.now()){const x=rows.get(id);return x&&(now-x.at<TTL||x.until>now)?x:{ok:0,fail:0,ms:0,at:0,until:0};}
@@ -11,10 +12,7 @@ function createRuntime(){
  }
  function order(ids,effort,now=Date.now(),preferred="",task="general"){
   return ids.filter(id=>get(id,now).until<=now).map((id,i)=>({id,i,x:get(id,now)})).sort((a,b)=>{
-   // Gemini is the configured primary, not a permanently ranked backup after a failure.
-   // A real cooldown still excludes it; after expiry it gets the next eligible attempt.
-   if(a.id==="gemini"||b.id==="gemini")return a.id==="gemini"?-1:1;
-   const score=v=>v.i*8-(v.id===preferred?6:0)-(task==="technical"&&v.id==="groq"&&v.x.ok>0?3:0)+(v.x.ok+v.x.fail>=3?(v.x.fail/(v.x.ok+v.x.fail))*35+(effort==="high"?0:Math.min(15,v.x.ms/1000)):0);
+   const score=v=>Mesh.prior(v.id,effort,task)-(v.id===preferred?3:0)+(v.x.ok+v.x.fail>0?(v.x.fail/(v.x.ok+v.x.fail))*24+(v.x.ms?Math.min(30,v.x.ms/500):0):0);
    return score(a)-score(b);
   }).map(v=>v.id);
  }

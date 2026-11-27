@@ -9,7 +9,7 @@ const Cloudflare=require("./aksara-cloudflare-rest");
 const yes=(env,key,defaultOn=false)=>defaultOn?env[key]!=="false":env[key]==="true";
 const configured=(env,key)=>typeof env[key]==="string"&&!!env[key].trim();
 const observations=new Map();
-function observe(id,feature,now=Date.now()){if(["gemini","groq","workers_ai","nvidia","openrouter"].includes(id)&&["chat","urlContext","googleSearch","codeExecution","structuredOutput","multimodal","embeddings","functionCalling","browserSearch","rerank"].includes(feature))observations.set(id+":"+feature,now);}
+function observe(id,feature,now=Date.now()){if(require("./aksara-adaptive-mesh").CHAT_PROVIDERS.includes(id)&&["chat","urlContext","googleSearch","codeExecution","structuredOutput","multimodal","embeddings","functionCalling","browserSearch","rerank"].includes(feature))observations.set(id+":"+feature,now);}
 const safePublicQuery=q=>typeof q==="string"&&q.length>=4&&q.length<=180&&!/https?:|@|\d{6,}|(?:api.?key|token|password|kata laluan|rahsia|peribadi|private|alamat rumah|credential|passport|pasport|otp)/i.test(q);
 function manifest({env=process.env,providers=[],model="",freeModels=[]}={}){
  const f=Security.flags(env),enabled=id=>providers.some(p=>p.id===id);
@@ -23,6 +23,11 @@ function manifest({env=process.env,providers=[],model="",freeModels=[]}={}){
    row("workers_ai",{reasoning:feature(true,enabled("workers_ai"),"high_chat"),functionCalling:feature(true,enabled("workers_ai")&&f.toolExecutionEnabled,"bounded_calculator"),rerank:feature(true,enabled("workers_ai")&&f.toolExecutionEnabled&&yes(env,"AKSARA_WORKERS_RERANK_ENABLED"),"public_only")}),
    row("nvidia",{reasoning:feature(true,enabled("nvidia"),"high_chat"),functionCalling:feature(true,enabled("nvidia")&&f.toolExecutionEnabled,nvidiaExtended(env)?"bounded_calculator":"shared_gateway_function"),embeddings:feature(true,enabled("nvidia")&&yes(env,"AKSARA_NVIDIA_EMBEDDINGS_ENABLED"),"public_query_only"),multimodal:feature(true,enabled("nvidia")&&nvidiaExtended(env),"explicit_image_consent")}),
    row("openrouter",{reasoning:feature(true,enabled("openrouter"),"free_model_dependent"),multimodal:feature(true,enabled("openrouter"),"explicit_image_consent_free_model"),webFetch:feature(true,enabled("openrouter")&&f.toolExecutionEnabled&&yes(env,"AKSARA_OPENROUTER_FETCH_ENABLED",true),"model_dependent"),paidSearch:feature(true,enabled("openrouter")&&f.toolExecutionEnabled&&yes(env,"AKSARA_OPENROUTER_PAID_SEARCH_ENABLED"),"explicit_owner_opt_in"),structuredOutput:feature(true,enabled("openrouter"),"json_object_model_dependent"),functionCalling:feature(true,enabled("openrouter")&&f.toolExecutionEnabled,"bounded_calculator_model_dependent")})
+   ,row("zai",{reasoning:feature(true,enabled("zai"),"adaptive")})
+   ,row("typhoon",{})
+   ,row("sealion",{reasoning:feature(true,enabled("sealion"),"adaptive")})
+   ,row("crowllm",{})
+   ,{id:"ai_horde",configured:require("./lib/aksara-horde-queue").configured(env),features:{chat:feature(false,false,"queue_only"),imageGeneration:feature(true,require("./lib/aksara-horde-queue").configured(env),"queue_adapter_not_studio_connected")}}
   ],
   shared:{nativeRead:f.researchEnabled&&f.toolExecutionEnabled,nativeCrawl:f.researchEnabled&&f.toolExecutionEnabled,calculator:f.toolExecutionEnabled,tavily:f.researchEnabled&&yes(env,"AKSARA_TAVILY_ENABLED")&&configured(env,"TAVILY_API_KEY"),brave:f.researchEnabled&&yes(env,"AKSARA_WEB_SEARCH_ENABLED")&&configured(env,"BRAVE_SEARCH_API_KEY"),geminiSlots:slots,workersRest:Cloudflare.readiness(env).enabled,freeModelCount:freeModels.length,primaryModel:model}};
 }

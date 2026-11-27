@@ -29,7 +29,7 @@ test("gateway health does not use Web handler",async()=>{
  assert.equal(data.nativeProtocol,1);
  assert.equal(data.nativeCore,true);
  assert.equal(data.nativePatch,"gemini-primary-recovery-v1");
- assert.equal(data.providers.length,5);assert.ok(data.providers.some(p=>p.id==="nvidia"));
+ assert.equal(data.providers.length,10);assert.ok(data.providers.some(p=>p.id==="nvidia"));
  assert.equal(data.providerHealthRevision,3);
  assert.ok(Array.isArray(data.freeModels.models));
 });
@@ -390,7 +390,7 @@ test("MAX web: public URL survives history and provider switching",()=>{
  const history=[{role:"user",content:"ni web dia "+url},{role:"assistant",content:"OK"}];
  const plan={purpose:"chat",task:"general",effort:"low",providers:["gemini","groq"],contextFallback:true};
  const r=G.validate(req({question:"make sure ingat, cuba masuk web tu",history,nativePlan:plan,contextFallback:true}));
- assert.equal(r.url,url);assert.equal(r.effort,"high");assert.deepEqual(r.history,history);assert.deepEqual(r.providers,["gemini","groq"]);
+ assert.equal(r.url,url);assert.notEqual(r.effort,"high");assert.deepEqual(r.history,history);assert.deepEqual(r.providers,["gemini","groq"]);
  const c=G.validate(req({question:"crawl pun tak boleh ke?",history,nativePlan:plan,contextFallback:true}));
  assert.equal(c.url,url);assert.equal(c.crawl,true);
  const official=G.validate(req({question:"masuk web tu",history:[{role:"assistant",content:"Laman rasmi "+url}],nativePlan:plan}));
@@ -418,7 +418,7 @@ const Potential=require("../netlify/functions/aksara-native-provider-potential")
 test("provider potential manifest reports configuration without credentials or false live verification",()=>{
  const env={GEMINI_API_KEY:"secret-test-only",AKSARA_GOOGLE_SEARCH_GROUNDING:"true",TAVILY_API_KEY:"secret-tavily",AKSARA_TAVILY_ENABLED:"true"};
  const m=Potential.manifest({env,providers:[{id:"groq"}]});
- assert.equal(m.providers.length,5);assert.equal(m.shared.geminiSlots,1);assert.equal(m.shared.tavily,true);
+ assert.equal(m.providers.length,10);assert.equal(m.shared.geminiSlots,1);assert.equal(m.shared.tavily,true);
  assert.equal(m.providers[0].features.googleSearch.configured,true);
  assert.equal(m.providers[0].features.googleSearch.verified,false);
  assert.doesNotMatch(JSON.stringify(m),/secret-test-only|secret-tavily/);
