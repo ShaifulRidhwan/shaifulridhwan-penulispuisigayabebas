@@ -1,8 +1,6 @@
 {
   "logo": {
-    "type": "builtin",
-    "source": "kali",
-    "position": "top"
+    "type": "none"
   },
   "display": {
     "separator": "  ›  ",

@@ -365,7 +365,11 @@ internal object AksaraLinuxRuntime {
             Triple("fastfetch-compact.jsonc", "usr/share/aksara/fastfetch-compact.jsonc", "52b34b172c64b0e8101e317bef546eddb2384d1c"),
             Triple("fastfetch-wide.jsonc", "usr/share/aksara/fastfetch-wide.jsonc", "bde0fb93c7f77292668bb559a45a6ee7ce9a91c8"),
             Triple("aksara-logo.txt", "usr/share/aksara/aksara-logo.txt", "1bef5770e8020f3c7b155e82b6005ec043c8cd11"),
-            Triple("90-aksara-intro.sh", "etc/profile.d/90-aksara-intro.sh", "7f682e264df9bdae4b39fd414b3e07b6ad9d768a")
+            Triple("90-aksara-intro.sh", "etc/profile.d/90-aksara-intro.sh", "7f682e264df9bdae4b39fd414b3e07b6ad9d768a"),
+            // Prior Kali dragon branding (PR #358); migrate existing installations too.
+            Triple("aksara-fetch.sh", "usr/local/bin/aksara-fetch", "1402413f9e5f05e18ddc71fb97c4df4126c6073b"),
+            Triple("fastfetch-compact.jsonc", "usr/share/aksara/fastfetch-compact.jsonc", "5cef774a38781ebb37e2d477e41d89bffadf7830"),
+            Triple("fastfetch-wide.jsonc", "usr/share/aksara/fastfetch-wide.jsonc", "ba3ac0e18d4669a26c363cf05ccd472bf28c71bd")
         )
         val rootPath = root.canonicalPath + File.separator
         for ((asset, relative, previousBlob) in legacy) {

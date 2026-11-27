@@ -115,9 +115,9 @@ internal fun AksaraSettings(
                                     AksaraText("Model dipilih automatik mengikut tugasan, kuota dan kesihatan provider.",size=10.5f,color=AksaraColors.muted)
                                     SettingsFact("Provider terakhir",state.lastProvider.ifBlank{"Belum disahkan"})
                                     SettingsFact("Gateway",if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED)"Android Native" else "Web Gateway")
-                                    SettingsLabel("Multi-AI · konteks sesi biasa")
+                                    SettingsLabel("Multi-AI · konteks penuh")
                                     if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED){
-                                        AksaraText("ON secara lalai. Gemini diutamakan; jika gagal, chat biasa beralih secara automatik ke Groq, Cloudflare Workers AI, NVIDIA NIM atau OpenRouter. Nota memori, ringkasan dan sejarah sensitif ditinggalkan daripada fallback terhad. Lampiran dan soalan sensitif kekal pada Gemini. Pengesanan sensitif tidak sempurna; OFF untuk sesi sulit.",size=11f,line=16f,color=AksaraColors.muted)
+                                        AksaraText("ON secara lalai. Gemini diutamakan; jika gagal, provider sandaran menerima sejarah, nota memori dan ringkasan terpilih yang sama. Data teks ini diproses oleh provider cloud yang menjawab, termasuk data sensitif dalam sejarah. OFF untuk sesi sulit. Lampiran, rujukan arkib dan soalan sensitif semasa kekal pada laluan asal.",size=11f,line=16f,color=AksaraColors.muted)
                                         AksaraButton(if(contextFallback)"Fallback konteks: ON" else "Fallback konteks: OFF",{
                                             contextFallback=!contextFallback
                                             routingPrefs.edit().putBoolean("context_fallback",contextFallback).apply()
