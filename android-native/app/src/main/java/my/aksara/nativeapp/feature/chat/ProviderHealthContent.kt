@@ -58,7 +58,7 @@ import java.util.Date
     val backend=state.providers.firstOrNull{it.first=="backend"}?.second
     val status=ProviderConnectionStatus.label(state.providers)
     fun label(id:String)=snapshot?.providers?.firstOrNull{it.id==id}?.name?:when(id){
-        "gemini"->"Google Gemini";"groq"->"Groq";"workers_ai"->"Cloudflare Workers AI";"nvidia"->"NVIDIA NIM";else->"OpenRouter"
+        "gemini"->"Google Gemini";"groq"->"Groq";"workers_ai"->"Cloudflare Workers AI";"nvidia"->"NVIDIA NIM";else->ProviderIdentity.of(id)?.name?:id
     }
     Column(modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(5.dp)){
         Spacer(Modifier.height(2.dp))
@@ -67,18 +67,21 @@ import java.util.Date
                 AksaraText(if(state.providerRefreshing)"Menguji sambungan…" else backend?:("Gateway · "+(snapshot?.checkedAt?.let{DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it))}?: "Belum disemak")),Modifier.weight(1f),size=10f,color=AksaraColors.muted)
                 AksaraText(status,size=11f,weight=650,color=ProviderStatusPalette.color(status))
             }
-            ProviderConnectionStatus.expected.forEach{id->
-                val detail=snapshot?.providers?.firstOrNull{it.id==id}
-                val normalized=state.providers.firstOrNull{it.first==id}?.second?:"Unverified"
-                AksaraGlassSurface(Modifier.fillMaxWidth().height(47.dp).clickable{onExpandedChange(id)},radius=12.dp,blur=4.dp){
-                    Row(Modifier.fillMaxSize().padding(horizontal=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
-                        AksaraIcon(ProviderIdentity.of(id)?.icon?:"network",Modifier.size(18.dp),AksaraColors.gold)
-                        Column(Modifier.weight(1f)){
-                            AksaraText(label(id),size=11.5f,line=15f,weight=650)
-                            AksaraText(healthSummary(detail,normalized),size=9f,line=12f,color=AksaraColors.muted)
+            ProviderConnectionStatus.expected.chunked(2).forEach{pair->
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                    pair.forEach{id->
+                        val detail=snapshot?.providers?.firstOrNull{it.id==id}
+                        val normalized=state.providers.firstOrNull{it.first==id}?.second?:"Unverified"
+                        AksaraGlassSurface(Modifier.weight(1f).height(47.dp).clickable{onExpandedChange(id)},radius=12.dp,blur=4.dp){
+                            Row(Modifier.fillMaxSize().padding(horizontal=7.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                                AksaraIcon(ProviderIdentity.of(id)?.icon?:"network",Modifier.size(15.dp),AksaraColors.gold)
+                                Column(Modifier.weight(1f)){
+                                    AksaraText(label(id),size=10.5f,line=13f,weight=650)
+                                    AksaraText(healthLabel(normalized),size=9f,line=12f,color=ProviderStatusPalette.color(normalized))
+                                }
+                                AksaraText("›",size=14f,color=AksaraColors.gold)
+                            }
                         }
-                        AksaraText(healthLabel(normalized),size=9.5f,color=ProviderStatusPalette.color(normalized),weight=600)
-                        AksaraText("›",size=16f,color=AksaraColors.gold)
                     }
                 }
             }

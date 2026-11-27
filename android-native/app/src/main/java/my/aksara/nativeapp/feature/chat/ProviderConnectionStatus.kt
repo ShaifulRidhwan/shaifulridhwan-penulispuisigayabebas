@@ -2,7 +2,7 @@ package my.aksara.nativeapp.feature.chat
 
 /** Ready means configured/authenticated but not necessarily inference-tested. */
 object ProviderConnectionStatus {
-    val expected = listOf("gemini", "groq", "workers_ai", "nvidia", "openrouter")
+    val expected = listOf("gemini", "groq", "workers_ai", "nvidia", "openrouter", "zai", "typhoon", "sealion", "crowllm", "ai_horde")
     fun state(status: String, http: Int = 0, reason: String = ""): String {
         val value = status.trim().lowercase(java.util.Locale.ROOT)
         if (reason == "cooldown" && http == 0) return "cooldown"
@@ -26,7 +26,7 @@ object ProviderConnectionStatus {
         val backend = providers.firstOrNull { it.first == "backend" }?.second
         if (backend != null) return if (backend.startsWith("Backend unreachable")) "Backend unreachable" else "Status unavailable"
         if (providers.isEmpty()) return "Unverified"
-        val evaluated = expected.filter { it != "nvidia" || providers.any { p -> p.first == it } }
+        val evaluated = expected.filter { id -> id in listOf("gemini","groq","workers_ai","openrouter") || providers.any { p -> p.first == id } }
         val statuses = evaluated.map { id -> providers.firstOrNull { it.first == id }?.second?.trim()?.lowercase() ?: "unknown" }
         val failing = statuses.count { it in setOf("offline", "off", "error", "unavailable", "misconfigured", "rate limited", "degraded", "auth error", "cooldown") }
         val online = statuses.count { it == "online" }

@@ -6,7 +6,7 @@ import org.junit.Test
 
 class ProviderIdentityTest {
     @Test fun identifiesOnlyActualBackendFinalProvider() {
-        for (id in listOf("gemini", "groq", "workers_ai", "nvidia", "openrouter", "aksara_local")) {
+        for (id in listOf("gemini", "groq", "workers_ai", "nvidia", "openrouter", "zai", "typhoon", "sealion", "crowllm", "ai_horde", "aksara_local")) {
             assertEquals(id, ProviderIdentity.of(id)?.id)
         }
         assertEquals("gemini", ProviderIdentity.normalize(" Gemini "))

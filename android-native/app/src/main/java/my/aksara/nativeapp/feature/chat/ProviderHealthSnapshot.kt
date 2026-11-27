@@ -33,7 +33,7 @@ data class ProviderHealthSnapshot(
 
 internal object ProviderHealthParser {
     private val names = mapOf("gemini" to "Google Gemini", "groq" to "Groq",
-        "workers_ai" to "Cloudflare Workers AI", "nvidia" to "NVIDIA NIM", "openrouter" to "OpenRouter")
+        "workers_ai" to "Cloudflare Workers AI", "nvidia" to "NVIDIA NIM", "openrouter" to "OpenRouter", "zai" to "Z.AI", "typhoon" to "Typhoon", "sealion" to "SEA-LION", "crowllm" to "CrowLLM", "ai_horde" to "AI Horde")
     private fun JSONObject?.string(name:String,limit:Int=140):String =
         this?.optString(name).orEmpty().takeIf { it != "null" }?.take(limit).orEmpty()
     private fun JSONObject?.number(name:String,max:Long):Long? {
@@ -74,7 +74,7 @@ internal object ProviderHealthParser {
         }
         val runtime=response.optJSONArray("runtime")
         val checked=response.number("checkedAt",4_102_444_800_000)
-        val observed=(0 until minOf(runtime?.length()?:0,8)).mapNotNull { i ->
+        val observed=(0 until minOf(runtime?.length()?:0,16)).mapNotNull { i ->
             val row=runtime?.optJSONObject(i)?:return@mapNotNull null
             val id=row.string("id",35)
             if(id !in names||row.optLong("at",0)<=0)return@mapNotNull null

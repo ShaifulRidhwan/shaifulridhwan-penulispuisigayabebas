@@ -50,19 +50,19 @@ class NativeGatewayContractTest {
         payload.put("contextFallback",true)
         val plan=NativeRequestPolicy.prepare(payload).getJSONObject("nativePlan")
         val providers=plan.getJSONArray("providers")
-        assertEquals(listOf("gemini","groq","workers_ai","nvidia","openrouter"),(0 until providers.length()).map{providers.getString(it)})
+        assertEquals(listOf("gemini","groq","workers_ai","nvidia","openrouter","zai","typhoon","sealion","crowllm"),(0 until providers.length()).map{providers.getString(it)})
         assertTrue(plan.getBoolean("private"))
         assertFalse(plan.getBoolean("search"))
         assertTrue(plan.getBoolean("contextFallback"))
         assertFalse(plan.getBoolean("safeContextFallback"))
         payload.put("history",org.json.JSONArray().put(JSONObject().put("role","user").put("content","OTP 123456")))
         val fullHistoryPlan=NativeRequestPolicy.prepare(payload).getJSONObject("nativePlan")
-        assertEquals(5,fullHistoryPlan.getJSONArray("providers").length())
+        assertEquals(9,fullHistoryPlan.getJSONArray("providers").length())
         assertTrue(fullHistoryPlan.getBoolean("contextFallback"))
         assertFalse(fullHistoryPlan.getBoolean("safeContextFallback"))
         payload.put("memoryNotes","nota pemilik").put("summary","ringkasan sesi").put("thoughtLedger",org.json.JSONArray().put(JSONObject().put("idea","idea pengguna")))
         val fullMemoryPlan=NativeRequestPolicy.prepare(payload).getJSONObject("nativePlan")
-        assertEquals(5,fullMemoryPlan.getJSONArray("providers").length())
+        assertEquals(9,fullMemoryPlan.getJSONArray("providers").length())
         assertTrue(fullMemoryPlan.getBoolean("contextFallback"))
         assertFalse(fullMemoryPlan.getBoolean("safeContextFallback"))
         payload.put("contextFallback",false)
@@ -73,7 +73,7 @@ class NativeGatewayContractTest {
     @Test fun fullTextFallbackDoesNotPermitUnsupportedCurrentInput(){
         val base=JSONObject().put("question","kontena").put("memoryNotes","nota pemilik").put("contextFallback",true)
         val plan=NativeRequestPolicy.prepare(base).getJSONObject("nativePlan")
-        assertEquals(5,plan.getJSONArray("providers").length())
+        assertEquals(9,plan.getJSONArray("providers").length())
         assertFalse(plan.getBoolean("safeContextFallback"))
         assertTrue(plan.getBoolean("contextFallback"))
         for ((key,value) in listOf<Pair<String,Any>>("question" to "kata laluan aku","documentText" to "dokumen","episodicContext" to "arkib","nativeSynthesis" to true,"media" to org.json.JSONArray().put(JSONObject()),"fileUploads" to org.json.JSONArray().put(JSONObject()))){
@@ -112,22 +112,22 @@ class NativeGatewayContractTest {
         assertFalse(plan.getBoolean("search"))
         assertEquals(1,plan.getJSONArray("providers").length())
     }
-    @Test fun highestEffortAndContextualUrl(){
+    @Test fun adaptiveEffortAndContextualUrl(){
         val history=org.json.JSONArray().put(JSONObject().put("role","user").put("content","https://example.org/"))
         for(question in listOf("hai","terangkan ringkas","masuk web tu","crawl pun tak boleh ke")){
             val plan=NativeRequestPolicy.prepare(JSONObject().put("question",question).put("history",history).put("contextFallback",true)).getJSONObject("nativePlan")
-            assertEquals("high",plan.getString("effort"))
+            assertEquals(if(question.contains("web")||question.contains("crawl"))"medium" else "low",plan.getString("effort"))
             if(question.contains("web")||question.contains("crawl"))assertTrue(plan.getBoolean("url"))
         }
     }
-    @Test fun publicSearchAliasesKeepContextConsentAndMaximumEffort(){
+    @Test fun publicSearchAliasesKeepContextConsentAndAdaptiveEffort(){
         val history=org.json.JSONArray().put(JSONObject().put("role","user").put("content","Kotlin"))
         for(question in listOf("cari di web Kotlin","google Kotlin","cari maklumat Kotlin")){
             val input=JSONObject().put("question",question).put("history",history).put("contextFallback",true)
             val plan=NativeRequestPolicy.prepare(input).getJSONObject("nativePlan")
             assertEquals("research",plan.getString("task"))
             assertTrue(plan.getBoolean("search"))
-            assertEquals("high",plan.getString("effort"))
+            assertEquals("medium",plan.getString("effort"))
             val blocked=NativeRequestPolicy.prepare(input.put("contextFallback",false)).getJSONObject("nativePlan")
             assertFalse(blocked.getBoolean("search"))
         }
