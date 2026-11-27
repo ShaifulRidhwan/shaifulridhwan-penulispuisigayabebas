@@ -40,7 +40,8 @@ const rows=[
  ["Runtime & Budget","AKSARA_V5_GLOBAL_GUARD","false","native + web","Kawalan kuota bersama"],
  ["Agent & Bot","AKSARA_AGENT_ENABLED","false","agent","Agent runtime"],
  ["Agent & Bot","AKSARA_TELEGRAM_ENABLED","false","telegram","Telegram bot"],
- ["Agent & Bot","AKSARA_TELEGRAM_PUBLIC_ENABLED","false","telegram","Telegram public mode"]
+ ["Agent & Bot","AKSARA_TELEGRAM_PUBLIC_ENABLED","false","telegram","Telegram public mode"],
+ ["Agent & Bot","AKSARA_TELEGRAM_PUBLIC_MEDIA_ENABLED","false","telegram","Lampiran Telegram public"]
 ];
 const allowedModels=new Set(["gemini-3.6-flash","gemini-3.8-flash","gemini-3.5-flash-lite","gemini-3.1-flash-lite","gemini-2.5-flash","gemini-2.5-flash-lite"]);
 const models=[
@@ -54,11 +55,24 @@ function readValue(env,key,defaultValue,allowed){
  if(typeof raw==="string"&&allowed.has(raw))return {value:raw,source:"explicit"};
  return {value:"invalid",source:"invalid"};
 }
+const budgets=[
+ ["Runtime & Budget","AKSARA_TAVILY_MONTHLY_CREDITS","auto",0,100000,"native + web","Had kredit bulanan Tavily"],
+ ["Runtime & Budget","AKSARA_CHAT_DAILY_REQUESTS","800",0,100000,"web","Bajet chat harian"],
+ ["Agent & Bot","AKSARA_TELEGRAM_PUBLIC_DAILY","100",1,10000,"telegram","Kuota harian public bot"],
+ ["Agent & Bot","AKSARA_TELEGRAM_PUBLIC_USER_DAILY","10",1,1000,"telegram","Kuota harian setiap pengguna"]
+];
+function boundedNumber(env,key,defaultValue,min,max){
+ const raw=env[key];
+ if(raw===undefined||raw==="")return {value:defaultValue,source:"default"};
+ if(typeof raw==="string"&&/^[0-9]{1,6}$/.test(raw)&&Number(raw)>=min&&Number(raw)<=max)return {value:String(Number(raw)),source:"explicit"};
+ return {value:"invalid",source:"invalid"};
+}
 function snapshot(env=process.env,now=Date.now()){
  const result=rows.map(([group,key,defaultValue,scope,description])=>({group,key,scope,description,...readValue(env,key,defaultValue,new Set(["true","false"]))}));
+ for(const [group,key,defaultValue,min,max,scope,description] of budgets)result.push({group,key,scope,description,...boundedNumber(env,key,defaultValue,min,max)});
  for(const [key,description] of models)result.push({group:"Model Configuration",key,scope:"native + web",description,...readValue(env,key,"auto",allowedModels)});
  // Only known non-sensitive enum values, never custom origin, account identifiers,
- // secret names, unvalidated model names or internal quota numbers.
+ // secret names, unvalidated model names or internal rate-limit thresholds.
  result.push({group:"Runtime & Budget",key:"AKSARA_CLOUD_MIGRATION",scope:"web",description:"Cloudflare migration preview",...readValue(env,"AKSARA_CLOUD_MIGRATION","default",new Set(["preview"]))});
  return {revision:1,checkedAt:now,scope:"allowlisted_non_secret_function_environment",rows:result};
 }
