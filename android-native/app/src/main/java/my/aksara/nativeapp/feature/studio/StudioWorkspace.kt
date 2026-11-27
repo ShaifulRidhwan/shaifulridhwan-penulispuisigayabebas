@@ -175,6 +175,7 @@ private fun cloudModelId(label:String):String?=when{
     label=="klein"||label.contains("Klein",true)->"klein"
     label=="schnell"||label.contains("Schnell",true)->"schnell"
     label=="ovh"||label.contains("OVH",true)->"ovh"
+    label=="horde"||label.contains("AI Horde",true)->"horde"
     else->null
 }
 
@@ -269,7 +270,7 @@ fun StudioContent() {
                     AksaraText("Tempat imaginasi menjadi visual",size=10f,color=AksaraColors.muted)
                 }
                 Box(Modifier.align(Alignment.TopStart).padding(9.dp).background(Color(0xC9111824),RoundedCornerShape(8.dp)).padding(7.dp)){
-                    AksaraText((item?.model?:when(model){"klein"->"FLUX.2 Klein";"schnell"->"FLUX.1 Schnell";else->"OVH Beta"})+" · "+(item?.ratio?:ratio),size=9f,color=AksaraColors.gold)
+                    AksaraText((item?.model?:when(model){"klein"->"FLUX.2 Klein";"schnell"->"FLUX.1 Schnell";"horde"->"AI Horde Queue";else->"OVH Beta"})+" · "+(item?.ratio?:ratio),size=9f,color=AksaraColors.gold)
                 }
             }
             if(preview!=null){
@@ -336,7 +337,7 @@ fun StudioContent() {
         }
         else->{
             StudioSectionHeader("Kawalan kreatif","Model, komposisi dan kualiti penjanaan.")
-            listOf(Triple("klein","FLUX.2 Klein","Nisbah fleksibel · seed"),Triple("schnell","FLUX.1 Schnell","Pantas · 1:1"),Triple("ovh","OVH Beta","Eksperimen · 1:1")).forEach{(id,label,note)->
+            listOf(Triple("klein","FLUX.2 Klein","Nisbah fleksibel · seed"),Triple("schnell","FLUX.1 Schnell","Pantas · 1:1"),Triple("ovh","OVH Beta","Eksperimen · 1:1"),Triple("horde","AI Horde","Queue sukarelawan · 512×512 · jangan hantar data sensitif")).forEach{(id,label,note)->
                 AksaraGlassSurface(Modifier.fillMaxWidth().clickable{selectModel(id)},radius=13.dp,border=if(model==id)AksaraColors.gold else AksaraColors.border){Row(Modifier.padding(10.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){AksaraText(label,size=13f,weight=650);AksaraText(note,size=10f,color=AksaraColors.muted)};if(model==id)AksaraText("✓",color=AksaraColors.gold)}};Spacer(Modifier.height(6.dp))
             }
             StudioSectionHeader("Nisbah","Bingkai untuk hasil akhir")

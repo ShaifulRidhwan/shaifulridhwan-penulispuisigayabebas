@@ -7,7 +7,7 @@ internal enum class StudioPage { GENERATE, GALLERY, HISTORY, SETTINGS }
 internal object StudioRules {
     const val MAX_PROMPT = 1200
     const val MAX_SEED = 2147483647L
-    val cloudModels = setOf("klein", "schnell", "ovh")
+    val cloudModels = setOf("klein", "schnell", "ovh", "horde")
     val cloudQualities = setOf("fast", "balanced", "detail")
     val cloudRatios = setOf("1:1", "4:5", "9:16", "16:9", "3:2")
     val presets = listOf("none" to "Ikut prompt", "sastera" to "Sastera",
@@ -28,7 +28,7 @@ internal object StudioRules {
     fun cloud(model: String, ratio: String, quality: String, seed: Long?) {
         require(model in cloudModels && ratio in cloudRatios && quality in cloudQualities) { "Tetapan Cloud tidak sah." }
         require(model == "klein" || (ratio == "1:1" && seed == null)) {
-            "Schnell dan OVH hanya menyokong 1:1 tanpa seed."
+            "Schnell, OVH dan Horde hanya menyokong 1:1 tanpa seed."
         }
     }
     fun local(ratio: String, steps: Int, cfgScale: Float) {
