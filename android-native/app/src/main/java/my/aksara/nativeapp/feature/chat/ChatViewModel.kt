@@ -351,7 +351,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 val lastStudio=previous.lastOrNull()?.takeIf{it.role=="assistant"&&!it.incomplete&&it.studioImageId!=null&&it.toolsUsed.contains("studio.generate")}
                 val imageFollowUp=nativeEligible&&lastStudio!=null&&(
                     StudioIntent.explicitRepeat(question)||Regex("""\b(?:buat versi|jana versi|hasilkan versi|versi lain|another version|new variation|buat satu lagi|jana lagi|generate another)\b""",RegexOption.IGNORE_CASE).containsMatchIn(question))
-                val priorImagePrompt=if(imageFollowUp)my.aksara.nativeapp.feature.studio.StudioHistoryStore(getApplication<Application>()).list().firstOrNull{it.id==lastStudio?.studioImageId}?.prompt.orEmpty() else ""
+                val priorImagePrompt=if(imageFollowUp)try{
+                    my.aksara.nativeapp.feature.studio.StudioHistoryStore(getApplication<Application>()).list().firstOrNull{it.id==lastStudio?.studioImageId}?.prompt.orEmpty()
+                }catch(e:CancellationException){throw e}catch(_:Exception){""} else ""
                 var semanticResolved=false
                 // Explicit Studio requests and clear variations use model reasoning; local matching is outage recovery.
                 val selected=if((localImage!=null||imageFollowUp&&priorImagePrompt.isNotBlank())&&!nativeAgent){
@@ -697,7 +699,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                             }else nativeBridge.executePlan(plan,progress)
                             ensureActive()
                             if(activeRequestId!=requestId)return
-                            actual
+                            actual.copy(nativeAudit=actual.nativeAudit+mapOf("Semantic route" to directive.action,"Intent model" to (directive.provider+" · "+directive.model)))
                         }
                     }else incoming
                     if (event is ChatEvent.Delta) {
