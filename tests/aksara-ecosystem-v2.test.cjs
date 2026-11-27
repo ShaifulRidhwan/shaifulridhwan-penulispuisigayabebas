@@ -37,7 +37,7 @@ const RSS=require("../netlify/functions/aksara-public-news-rss");
 test("V8 resolves actual owner comparison and preserves mentioned order",()=>{
  const answer=V8.answer("Apa beza Aksara Explorer dengan Aksara Linux?");
  assert.ok(answer);
- assert.match(answer,/pengurus fail native/);
+ assert.match(answer,/file manager native/);
  assert.match(answer,/Aksara Kali Linux.*ARM64.*PRoot/);
  assert.match(answer,/APT\/DPKG/);
  assert.match(answer,/Native System Bridge/);

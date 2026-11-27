@@ -55,6 +55,8 @@ internal object LiveExecutionIntent {
                 val label=when(id){
                     "linux.inventory"->"Kali Linux · inventori"
                     "linux.probe"->"Linux · diagnostik binari"
+                    "native_web_read"->"Baca laman web"
+                    "native_web_crawl"->"Teroka halaman web"
                     "deep_research"->"Deep Research"
                     "research.synthesis"->"Sintesis kajian"
                     "system.monitor"->"System Monitor"
