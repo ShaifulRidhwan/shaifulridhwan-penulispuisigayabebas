@@ -38,7 +38,7 @@ const chapterQuestions = [
   "Apa Fungsi Studio dan Deep Research?",
   "Tentang Aksara A.I dan Shaiful Ridhwan"
 ];
-const chapterFingerprint = "021eacc2";
+const chapterFingerprint = "a571c5d4";
 const fingerprint = str => {
   let hash = 0x811c9dc5;
   for(let index=0;index<str.length;index++) {
@@ -47,7 +47,7 @@ const fingerprint = str => {
   return hash.toString(16).padStart(8,"0");
 };
 
-test("Android Journey retains revised V9 30 chapter titles, canonical answers and ten native-only extras", () => {
+test("Android Journey retains Shared Brain V10 30 chapter titles, canonical answers and ten native-only extras", () => {
   const rows = JSON.parse(fs.readFileSync(jsonPath,"utf8"));
   assert.equal(rows.length,40);
   assert.deepEqual(rows.slice(0,30).map(row=>row.question),chapterQuestions);
@@ -64,8 +64,13 @@ test("Android Journey retains revised V9 30 chapter titles, canonical answers an
   assert.match(rows[18].answer,/OpenCode.*Hermes Agent/);
   assert.doesNotMatch(JSON.stringify(rows),/OpenClaw|Redmi 4X|Twister Kernel|\bawan\b/i);
   assert.match(rows[6].answer,/shaifulridhwan-penulispuisigayabebas\.netlify\.app/);
-  assert.match(rows[14].answer,/Maximum Thinking/);
-  assert.match(rows[28].answer,/Web Intelligence/);
+  assert.match(rows[14].answer,/Adaptive Thinking/);
+  assert.match(rows[14].answer,/bukan High Thinking/);
+  assert.match(rows[28].answer,/Web Reader/);
+  assert.match(rows[28].answer,/Crawler/);
+  assert.match(rows[28].answer,/AI Horde Queue Beta/);
+  for (const provider of ["Gemini","Groq","Cloudflare Workers AI","NVIDIA NIM","OpenRouter","Z.AI","Typhoon","SEA-LION","CrowLLM","AI Horde"]) assert.ok(rows[12].answer.includes(provider),provider);
+  assert.match(rows[0].answer,/10 AI, 1 otak/);
   assert.equal(rows[39].question,"Macam Mana Aksara Ingat Pilihan Lama?");
 });
 
