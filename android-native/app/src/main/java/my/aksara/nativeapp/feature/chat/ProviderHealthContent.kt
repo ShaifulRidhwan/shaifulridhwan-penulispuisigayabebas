@@ -56,7 +56,13 @@ import java.util.Date
     val liveSessions by my.aksara.nativeapp.core.linux.LinuxMonitorSnapshot.sessions.collectAsState()
     val snapshot=state.providerHealth
     val backend=state.providers.firstOrNull{it.first=="backend"}?.second
-    val status=ProviderConnectionStatus.label(state.providers)
+    fun normalizedStatus(id:String):String {
+        val detail=snapshot?.providers?.firstOrNull{it.id==id}
+        return detail?.let{ProviderConnectionStatus.state(it.status,it.http?:0,it.reason)}
+            ?:state.providers.firstOrNull{it.first==id}?.second?:"Unverified"
+    }
+    val status=ProviderConnectionStatus.label(state.providers.filter{it.first=="backend"}+
+        ProviderConnectionStatus.expected.map{it to normalizedStatus(it)})
     fun label(id:String)=snapshot?.providers?.firstOrNull{it.id==id}?.name?:when(id){
         "gemini"->"Google Gemini";"groq"->"Groq";"workers_ai"->"Cloudflare Workers AI";"nvidia"->"NVIDIA NIM";else->ProviderIdentity.of(id)?.name?:id
     }
@@ -71,7 +77,7 @@ import java.util.Date
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
                     pair.forEach{id->
                         val detail=snapshot?.providers?.firstOrNull{it.id==id}
-                        val normalized=state.providers.firstOrNull{it.first==id}?.second?:"Unverified"
+                        val normalized=normalizedStatus(id)
                         AksaraGlassSurface(Modifier.weight(1f).height(47.dp).clickable{onExpandedChange(id)},radius=12.dp,blur=4.dp){
                             Row(Modifier.fillMaxSize().padding(horizontal=7.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
                                 AksaraIcon(ProviderIdentity.of(id)?.icon?:"network",Modifier.size(15.dp),AksaraColors.gold)
@@ -155,7 +161,7 @@ import java.util.Date
             }
         }else{
             val detail=snapshot?.providers?.firstOrNull{it.id==expandedId}
-            val normalized=state.providers.firstOrNull{it.first==expandedId}?.second?:"Unverified"
+            val normalized=normalizedStatus(expandedId)
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 AksaraButton("‹",{onExpandedChange("")},Modifier.width(36.dp),height=32.dp,size=17f)
                 AksaraIcon(ProviderIdentity.of(expandedId)?.icon?:"network",Modifier.size(19.dp))
@@ -183,7 +189,7 @@ import java.util.Date
                     if(expandedId=="openrouter"&&(snapshot?.catalogTotal?:0)>0) AksaraText("Katalog: "+snapshot!!.catalogTotal+" model disenaraikan",size=9f,line=13f,color=AksaraColors.muted)
                     snapshot?.potential?.firstOrNull{it.id==expandedId}?.let{group->
                         group.catalogCount?.let{AksaraText("Model metadata: $it",size=9f,line=12f,color=AksaraColors.muted)}
-                        AksaraText("CAPABILITY · "+group.features.count{it.configured}+"/"+group.features.size+" configured",size=10f,weight=650,color=AksaraColors.gold)
+                        AksaraText("CAPABILITY · "+group.features.count{it.verified}+" verified · "+group.features.count{it.configured}+" configured",size=10f,weight=650,color=AksaraColors.gold)
                         group.features.chunked(2).forEach{pair->
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
                                 pair.forEach{feature->
@@ -191,6 +197,8 @@ import java.util.Date
                                         AksaraText(capabilityLabel(feature.id),size=10f,line=13f)
                                         AksaraText(when{feature.verified->"Verified";feature.configured->"Configured";feature.supported->"Available / not enabled";else->"Unsupported"},size=8.5f,line=11f,color=if(feature.verified)ProviderStatusPalette.online else if(feature.configured)AksaraColors.gold else AksaraColors.muted)
                                         if(feature.execution=="shared_gateway_function")AksaraText("Gateway tool",size=8f,line=10f,color=AksaraColors.muted)
+                                        if(feature.execution=="zero_price_model_conditional")AksaraText("Free model · conditional",size=8f,line=10f,color=AksaraColors.muted)
+                                        if(feature.execution=="gateway_json_validation")AksaraText("Gateway validation",size=8f,line=10f,color=AksaraColors.muted)
                                     }
                                 }
                                 if(pair.size==1)Spacer(Modifier.weight(1f))
@@ -206,7 +214,7 @@ import java.util.Date
     }
 }
 internal fun capabilityLabel(id:String):String=when(id){
-    "chat"->"Chat";"reasoning"->"Reasoning";"urlContext"->"URL Context";"googleSearch"->"Google Search";"codeExecution"->"Code Execution";"structuredOutput"->"Structured Output";"multimodal"->"Vision / Media";"embeddings"->"Embeddings";"functionCalling"->"Function Calling";"browserSearch"->"Browser Search";"rerank"->"Reranking";"webFetch"->"Web Fetch";"paidSearch"->"Paid Search";"nativeRead"->"Native Web Read";"nativeCrawl"->"Native Crawl";"calculator"->"Calculator";"tavily"->"Tavily";"brave"->"Brave";"workersRest"->"Workers REST";else->id
+    "textToSpeech"->"Text-to-Speech";"imageToImage"->"Image-to-Image";"inpainting"->"Inpainting";"speechToText"->"Speech-to-Text";"imageGeneration"->"Image Generation";"chat"->"Chat";"reasoning"->"Reasoning";"urlContext"->"URL Context";"googleSearch"->"Google Search";"codeExecution"->"Code Execution";"structuredOutput"->"Structured Output";"multimodal"->"Vision / Media";"embeddings"->"Embeddings";"functionCalling"->"Function Calling";"browserSearch"->"Browser Search";"rerank"->"Reranking";"webFetch"->"Web Fetch";"paidSearch"->"Paid Search";"nativeRead"->"Native Web Read";"nativeCrawl"->"Native Crawl";"calculator"->"Calculator";"tavily"->"Tavily";"brave"->"Brave";"workersRest"->"Workers REST";else->id
 }
 private fun healthLabel(value:String):String=when(value.lowercase()){
     "online","connected"->"Online"
@@ -229,6 +237,8 @@ private fun healthReason(reason:String):String=when(reason){
     "metadata_inconclusive"->"Metadata belum disahkan"
     "probe_rate_limit","rate_limit"->"Had permintaan provider"
     "recent_inference_failure"->"Inferens sebenar terakhir gagal"
+    "probe_auth_rejected"->"API key ditolak (401)"
+    "probe_access_denied"->"Akses model atau akaun ditolak (403)"
     "probe_rejected","metadata_rejected"->"Permintaan pemeriksaan ditolak"
     else->reason
 }

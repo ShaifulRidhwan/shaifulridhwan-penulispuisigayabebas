@@ -47,7 +47,8 @@ internal object StudioGateway {
         .retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false).build()
     private val endpoint get() = BackendRoutes.configuredOrigin + BackendRoutes.STUDIO_IMAGE
     data class Result(val bitmap:Bitmap,val model:String,val elapsed:Long,val width:Int,val height:Int)
-    suspend fun generate(prompt:String,model:String,style:String,quality:String,ratio:String,seed:Long?=null):Result = withContext(Dispatchers.IO) {
+    data class HordeEdit(val mode:String,val image:String,val mask:String?=null)
+    suspend fun generate(prompt:String,model:String,style:String,quality:String,ratio:String,seed:Long?=null,edit:HordeEdit?=null):Result = withContext(Dispatchers.IO) {
         require(prompt.trim().length in 4..1200) {"Prompt mesti 4 hingga 1200 aksara."}
         require(model in setOf("schnell","klein","ovh","horde")) {"Model tidak disokong."}
         require(style in setOf("none","antara","sastera","langit","falsafah","cinta","futuristik","realistic","illustration","minimal","fantasy")) {"Preset tidak disokong."}
@@ -56,16 +57,19 @@ internal object StudioGateway {
         StudioRules.cloud(model,ratio,quality,seed)
         val body=JSONObject().put("prompt",prompt.trim()).put("model",model)
             .put("style",style).put("quality",if(model=="horde")"balanced" else quality).put("ratio",ratio).apply { if(seed!=null) put("seed",seed) }
-        val request=Request.Builder().url(endpoint).post(body.toString().toRequestBody("application/json".toMediaType()))
-            .header("Accept","application/json").header("Origin",BackendRoutes.configuredOrigin).build()
+        if(edit!=null){require(model=="horde"&&edit.mode in setOf("img2img","inpainting")&&edit.image.length in 1..600000&&((edit.mode=="inpainting"&&edit.mask!=null&&edit.mask.length in 1..600000)||(edit.mode=="img2img"&&edit.mask==null))){"Edit Horde tidak sah."};body.put("hordeEdit",JSONObject().put("mode",edit.mode).put("image",edit.image).apply{edit.mask?.let{put("mask",it)}})}
+        val origin=if(edit!=null)BackendRoutes.nativeGatewayOrigin else BackendRoutes.configuredOrigin
+        val route=origin+BackendRoutes.STUDIO_IMAGE
+        val request=Request.Builder().url(route).post(body.toString().toRequestBody("application/json".toMediaType()))
+            .header("Accept","application/json").header("Origin",origin).build()
         val started=android.os.SystemClock.elapsedRealtime()
-        var response=try{client.newCall(request).awaitBoundedText(7_000_000)}catch(e:IOException){throw BackendNetworkErrors.translate(e,BackendRoutes.configuredOrigin)}
+        var response=try{client.newCall(request).awaitBoundedText(7_000_000)}catch(e:IOException){throw BackendNetworkErrors.translate(e,origin)}
         if(model=="horde"&&response.code==202){
             val ticket=JSONObject(response.text).optString("ticket")
             require(ticket.isNotBlank()&&ticket.length<=160){"Tiket queue Horde tidak sah."}
-            fun action(name:String)=Request.Builder().url(endpoint)
+            fun action(name:String)=Request.Builder().url(route)
                 .post(JSONObject().put("hordeAction",name).put("ticket",ticket).toString().toRequestBody("application/json".toMediaType()))
-                .header("Accept","application/json").header("Origin",BackendRoutes.configuredOrigin).build()
+                .header("Accept","application/json").header("Origin",origin).build()
             var completed=false
             try{
                 while(response.code==202&&android.os.SystemClock.elapsedRealtime()-started<240000){
@@ -102,6 +106,21 @@ internal object StudioGateway {
                 ?: throw IOException("Imej Studio tidak dapat dibaca.")
             Result(bitmap,json.optString("modelName",model),json.optLong("durationMs",android.os.SystemClock.elapsedRealtime()-started),bounds.outWidth,bounds.outHeight)
         }
+    }
+    data class Speech(val bytes:ByteArray,val model:String)
+    suspend fun speech(text:String,provider:String,language:String):Speech=withContext(Dispatchers.IO){
+        require(text.trim().length in 1..200){"Teks audio mesti 1–200 aksara."}
+        val body=JSONObject().put("speechAction","generate").put("provider",provider).put("language",language).put("text",text.trim())
+        val origin=BackendRoutes.nativeGatewayOrigin
+        val req=Request.Builder().url(origin+BackendRoutes.STUDIO_IMAGE).post(body.toString().toRequestBody("application/json".toMediaType())).header("Accept","application/json").header("Origin",origin).build()
+        val response=client.newCall(req).awaitBoundedText(4_800_000)
+        val json=JSONObject(response.text)
+        if(!response.isSuccessful||!json.optBoolean("ok"))throw IOException(json.optString("error","Audio gagal (HTTP "+response.code+")."))
+        val encoded=json.optString("audio")
+        require(json.optString("mime")=="audio/wav"&&encoded.length in 1..4_700_000){"Audio tidak sah."}
+        val bytes=Base64.decode(encoded,Base64.DEFAULT)
+        require(bytes.size in 44..3_500_000&&String(bytes,0,4,Charsets.US_ASCII)=="RIFF"&&String(bytes,8,4,Charsets.US_ASCII)=="WAVE"){"WAV tidak sah."}
+        Speech(bytes,json.optString("modelName",provider))
     }
     suspend fun enhance(prompt:String):String = withContext(Dispatchers.IO) {
         val clean=StudioRules.prompt(prompt)

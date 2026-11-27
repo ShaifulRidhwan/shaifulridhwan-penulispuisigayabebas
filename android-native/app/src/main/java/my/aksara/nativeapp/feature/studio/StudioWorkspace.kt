@@ -4,6 +4,13 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.net.Uri
+import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.os.SystemClock
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
@@ -172,6 +179,7 @@ private fun StudioIdeas(onPick:(String)->Unit,onClose:()->Unit) {
 }
 
 private fun cloudModelId(label:String):String?=when{
+    label.endsWith(" · img2img")||label.endsWith(" · inpainting")->null
     label=="klein"||label.contains("Klein",true)->"klein"
     label=="schnell"||label.contains("Schnell",true)->"schnell"
     label=="ovh"||label.contains("OVH",true)->"ovh"
@@ -203,6 +211,29 @@ fun StudioContent() {
     var showIdeas by remember{mutableStateOf(false)}
     var showTemplates by remember{mutableStateOf(false)}
     var showViewer by remember{mutableStateOf(false)}
+    var showSpeech by remember{mutableStateOf(false)}
+    var hordeMode by remember{mutableStateOf("txt2img")}
+    var hordeSource by remember{mutableStateOf<String?>(null)}
+    var hordeMask by remember{mutableStateOf<String?>(null)}
+    var picking by remember{mutableIntStateOf(0)}
+    fun loadHorde(uri:Uri,mask:Boolean){scope.launch{
+        picking++
+        try{
+            val encoded=withContext(Dispatchers.IO){
+                val bitmap=ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver,uri)){decoder,_,_->decoder.allocator=ImageDecoder.ALLOCATOR_SOFTWARE;decoder.setTargetSize(512,512)}
+                try{
+                    val output=java.io.ByteArrayOutputStream()
+                    check(bitmap.compress(if(mask)Bitmap.CompressFormat.WEBP_LOSSLESS else Bitmap.CompressFormat.WEBP_LOSSY,if(mask)100 else 85,output)){"Gagal membaca imej."}
+                    Base64.encodeToString(output.toByteArray(),Base64.NO_WRAP).also{require(it.length<=600000){"Imej terlalu besar."}}
+                }finally{bitmap.recycle()}
+            }
+            if(mask)hordeMask=encoded else hordeSource=encoded
+            message=if(mask)"Mask tersedia." else "Imej sumber tersedia."
+        }catch(e:CancellationException){throw e}catch(e:Exception){message=e.message?:"Imej tidak dapat dibaca."}
+        finally{picking--}
+    }}
+    val sourcePicker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->if(uri!=null)loadHorde(uri,false)}
+    val maskPicker=rememberLauncherForActivityResult(ActivityResultContracts.GetContent()){uri->if(uri!=null)loadHorde(uri,true)}
     var confirmDelete by remember{mutableStateOf<String?>(null)}
     var confirmClear by remember{mutableStateOf(false)}
     var galleryPage by remember{mutableIntStateOf(0)}
@@ -214,7 +245,7 @@ fun StudioContent() {
     DisposableEffect(Unit){onDispose{job?.cancel();enhanceJob?.cancel()}}
     fun selectModel(id:String){model=id;if(id!="klein"){ratio="1:1";seedDraft=""};prefs.edit().putString("model",model).putString("ratio",ratio).apply()}
     fun generate(replay:StudioPreview?=null,variation:Boolean=false){
-        if(busy)return
+        if(busy||picking>0)return
         val selected=if(replay!=null)cloudModelId(replay.model)?:run{message="Rekod lama boleh dilihat, tetapi tidak boleh dijana semula dengan enjin asal. Guna prompt sebagai draf Cloud.";return}else model
         val clean=try{StudioRules.prompt(replay?.prompt?:prompt)}catch(e:Exception){message=e.message.orEmpty();return}
         val r=if(selected=="klein")replay?.ratio?:ratio else "1:1"
@@ -222,15 +253,21 @@ fun StudioContent() {
         val st=replay?.style?:style
         val seed=try{if(selected!="klein")null else if(variation)newStudioSeed()else if(replay!=null)replay.seed else StudioRules.seed(seedDraft)}catch(e:Exception){message=e.message.orEmpty();return}
         try{StudioRules.cloud(selected,r,q,seed)}catch(e:Exception){message=e.message.orEmpty();return}
+        val edit=if(selected=="horde"&&replay==null&&hordeMode!="txt2img"){
+            val source=hordeSource?:run{message="Pilih imej sumber dahulu.";return}
+            val mask=if(hordeMode=="inpainting")hordeMask?:run{message="Pilih mask hitam putih dahulu.";return}else null
+            StudioGateway.HordeEdit(hordeMode,source,mask)
+        }else null
         busy=true;message="Studio Cloud sedang menghasilkan imej…"
         job=scope.launch{
             val began=SystemClock.elapsedRealtime()
             try{
-                val result=StudioGateway.generate(clean,selected,st,q,r,seed)
+                val result=StudioGateway.generate(clean,selected,st,q,r,seed,edit)
                 val elapsed=SystemClock.elapsedRealtime()-began
-                preview=StudioPreview(result.bitmap,StudioEngine.CLOUD,result.model,clean,elapsed,r,q,seed,st)
+                val resultLabel=result.model+(edit?.let{" · "+it.mode}?:"")
+                preview=StudioPreview(result.bitmap,StudioEngine.CLOUD,resultLabel,clean,elapsed,r,q,seed,st)
                 page=StudioPage.GENERATE.name
-                try{store.save(result.bitmap,"CLOUD",result.model,clean,elapsed,seed,r,q,st);records=store.list();message="Imej siap · disimpan dalam Studio."}
+                try{store.save(result.bitmap,"CLOUD",resultLabel,clean,elapsed,seed,r,q,st);records=store.list();message="Imej siap · disimpan dalam Studio."}
                 catch(e:CancellationException){throw e}catch(_:Exception){message="Imej siap; simpanan sejarah gagal."}
             }catch(e:CancellationException){message="Permintaan dihentikan. Draf dikekalkan.";throw e}
             catch(e:Exception){message=e.message?:"Penjanaan gagal."}
@@ -299,8 +336,26 @@ fun StudioContent() {
                 StudioInput(enhanced.orEmpty(),{if(it.length<=1200)enhanced=it},"Draf perkemas",100.dp)
                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){AksaraButton("Batal",{enhanced=null},Modifier.weight(1f));AksaraButton("Guna draf",{prompt=enhanced.orEmpty();enhanced=null},Modifier.weight(1f))}
             }
+            if(model=="horde"){
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                    listOf("txt2img" to "Teks", "img2img" to "Imej", "inpainting" to "Mask").forEach{(id,label)->
+                        AksaraButton(label,{hordeMode=id},Modifier.weight(1f),size=10f,height=32.dp,enabled=!busy&&picking==0,contentColor=if(hordeMode==id)AksaraColors.gold else AksaraColors.muted)
+                    }
+                }
+                if(hordeMode!="txt2img"){
+                    AksaraText("Imej dihantar kepada sukarelawan AI Horde. Jangan guna imej sensitif. Saiz 512×512.",size=10f,color=AksaraColors.muted)
+                    Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                        AksaraButton(if(hordeSource==null)"Pilih imej" else "Tukar imej",{sourcePicker.launch("image/*")},Modifier.weight(1f),size=10f,height=34.dp,enabled=!busy&&picking==0)
+                        if(hordeMode=="inpainting")AksaraButton(if(hordeMask==null)"Pilih mask" else "Tukar mask",{maskPicker.launch("image/*")},Modifier.weight(1f),size=10f,height=34.dp,enabled=!busy&&picking==0)
+                    }
+                    if(hordeMode=="inpainting")AksaraText("Mask putih: kawasan diubah. Hitam: kawasan dikekalkan.",size=10f,color=AksaraColors.muted)
+                    AksaraButton("Kosongkan imej",{hordeSource=null;hordeMask=null},Modifier.fillMaxWidth(),size=10f,height=30.dp,enabled=!busy&&picking==0)
+                }
+            }
             Spacer(Modifier.height(8.dp))
-            AksaraButton(if(busy)"Hentikan penjanaan" else "✦  Jana Imej",{if(busy)job?.cancel()else generate()},Modifier.fillMaxWidth(),height=47.dp,size=14f,enabled=busy||prompt.trim().length>=4,contentColor=AksaraColors.gold)
+            AksaraButton(if(busy)"Hentikan penjanaan" else "✦  Jana Imej",{if(busy)job?.cancel()else generate()},Modifier.fillMaxWidth(),height=47.dp,size=14f,enabled=busy||prompt.trim().length>=4&&picking==0,contentColor=AksaraColors.gold)
+            Spacer(Modifier.height(5.dp));AksaraButton("Studio Audio · TTS",{showSpeech=true},Modifier.fillMaxWidth(),height=34.dp,size=11f,enabled=!busy)
             Spacer(Modifier.height(5.dp));AksaraText(message,size=10.5f,line=15f,color=AksaraColors.muted)
         }
         StudioPage.GALLERY.name,StudioPage.HISTORY.name->{
@@ -351,6 +406,7 @@ fun StudioContent() {
             AksaraButton("Kosongkan sejarah",{confirmClear=true},Modifier.fillMaxWidth(),height=38.dp,enabled=records.isNotEmpty())
         }
     }
+    if(showSpeech)StudioSpeechDialog{showSpeech=false}
     if(showTemplates)Dialog(onDismissRequest={showTemplates=false}){
         AksaraGlassSurface(Modifier.fillMaxWidth(),radius=20.dp,brush=DialogGradient){Column(Modifier.heightIn(max=580.dp).verticalScroll(rememberScrollState()).padding(12.dp)){
             StudioTemplateGallery{t->prompt=t.prompt;style=t.style;selectModel("klein");ratio=t.ratio;prefs.edit().putString("ratio",ratio).apply();showTemplates=false;page=StudioPage.GENERATE.name}
