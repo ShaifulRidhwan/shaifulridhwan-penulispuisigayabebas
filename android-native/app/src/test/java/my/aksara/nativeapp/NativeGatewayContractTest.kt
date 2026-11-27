@@ -132,4 +132,19 @@ class NativeGatewayContractTest {
             assertFalse(blocked.getBoolean("search"))
         }
     }
+    @Test fun nativeWebEvidenceSurvivesNdjsonAndSourceRendering(){
+        for(tool in listOf("native_web_read","native_web_crawl")){
+            val frame=JSONObject().put("type","done").put("reply","Teks halaman").put("provider","gemini")
+                .put("sources",org.json.JSONArray().put(JSONObject().put("title","Example").put("url","https://example.org/")))
+                .put("toolsUsed",org.json.JSONArray().put(tool))
+                .put("evidenceProfile",JSONObject().put("level","page_text"))
+            val event=Ndjson.parse(frame.toString()) as ChatEvent.Done
+            assertEquals("page_text",event.evidenceLevel)
+            assertTrue(EvidenceIntegrity.formatSources(event.sources,event.evidenceLevel).contains("Teks halaman dirujuk"))
+            assertEquals("links_only",EvidenceIntegrity.normalizeLevel("page_text",emptyList(),1))
+            assertEquals("links_only",EvidenceIntegrity.normalizeLevel("links_only",listOf(tool),1))
+            assertEquals("no_external_evidence",EvidenceIntegrity.normalizeLevel("page_text",listOf(tool),0))
+        }
+        assertEquals("search_excerpt",EvidenceIntegrity.normalizeLevel("search_excerpt",listOf("brave_search"),1))
+    }
 }
