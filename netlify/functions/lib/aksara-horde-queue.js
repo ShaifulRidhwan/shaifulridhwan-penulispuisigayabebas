@@ -15,9 +15,23 @@ async function probe(options={}){
  catch(e){return {id:"ai_horde",status:e.status?"offline":"ready",reason:e.status?"metadata_rejected":"metadata_inconclusive",...(e.status?{http:e.status}:{}),latencyMs:Date.now()-start,checkedAt:Date.now()};}
 }
 function idPath(id){if(!/^[a-f0-9-]{36}$/i.test(String(id)))throw Error("Invalid job id");return encodeURIComponent(id);}
+function editPayload(edit){
+ if(!edit)return {};
+ if(!["img2img","inpainting"].includes(edit.mode))throw Object.assign(Error("Mod edit Horde tidak sah."),{status:400});
+ const valid=value=>{
+  if(typeof value!=="string"||value.length>600000||!/^[A-Za-z0-9+/]+={0,2}$/.test(value))throw Object.assign(Error("Imej sumber tidak sah."),{status:400});
+  const bytes=Buffer.from(value,"base64");
+  const info=require("./studio-http").imageInfo(bytes);
+  if(info.mime!=="image/webp"||info.width!==512||info.height!==512)throw Object.assign(Error("Imej dan mask mesti WebP 512×512."),{status:400});
+  return value;
+ };
+ const source_image=valid(edit.image);
+ if(edit.mode==="img2img"&&edit.mask!==undefined)throw Object.assign(Error("Mask hanya untuk inpainting."),{status:400});
+ return {source_image,source_processing:edit.mode,...(edit.mode==="inpainting"?{source_mask:valid(edit.mask)}:{})};
+}
 async function submitImage(prompt,options={}){
  if(typeof prompt!=="string"||!prompt.trim()||prompt.length>2000)throw Error("Invalid prompt");
- const data=await request("/generate/async",{...options,method:"POST",body:{prompt,params:{n:1,width:512,height:512,steps:20},nsfw:false,censor_nsfw:true,shared:false,r2:false}});
+ const data=await request("/generate/async",{...options,method:"POST",body:{prompt,params:{n:1,width:512,height:512,steps:20,...(options.edit?{denoising_strength:0.65}:{})},...editPayload(options.edit),nsfw:false,censor_nsfw:true,shared:false,r2:false}});
  idPath(data.id);return {id:data.id};
 }
 const check=(id,options)=>request("/generate/check/"+idPath(id),options);
@@ -37,4 +51,4 @@ function verify(ticket,env=process.env,now=Date.now()){
  if(!timingSafeEqual(Buffer.from(signature),Buffer.from(expected)))throw Object.assign(Error("Invalid Horde receipt"),{status:403});
  idPath(id);return id;
 }
-module.exports={configured,probe,submitImage,check,status,cancel,issue,verify};
+module.exports={editPayload,configured,probe,submitImage,check,status,cancel,issue,verify};
