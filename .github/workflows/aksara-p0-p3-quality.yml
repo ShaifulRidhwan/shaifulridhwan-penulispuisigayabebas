@@ -43,5 +43,16 @@ jobs:
           bash -n android-native/scripts/build-aksara-kali-payload.sh
           grep -Fq '"linux/aksara-agents.sh" to "usr/local/bin/aksara-agents"' android-native/app/src/main/java/my/aksara/nativeapp/core/linux/AksaraLinuxRuntime.kt
           grep -Fq '"linux/zz-aksara-agents.sh" to "etc/profile.d/zz-aksara-agents.sh"' android-native/app/src/main/java/my/aksara/nativeapp/core/linux/AksaraLinuxRuntime.kt
+          ! grep -qi openclaw android-native/app/src/main/assets/linux/aksara-agents.sh
+          ! grep -qi openclaw android-native/app/src/main/assets/linux/first-setup.sh
+          grep -Fq 'setup-pending-hermes' android-native/app/src/main/assets/linux/aksara-agents.sh
+          grep -Fq 'ready-hermes' android-native/app/src/main/assets/linux/aksara-agents.sh
+          grep -Fq 'Autonomous reasoning, adaptive learning and code execution.' android-native/app/src/main/java/my/aksara/nativeapp/feature/chat/AksaraOverlay.kt
+          grep -Fq -- '--depth=1 --no-tags' android-native/app/src/main/assets/linux/aksara-agents.sh
+          grep -Fq -- '--stage "$stage"' android-native/app/src/main/assets/linux/aksara-agents.sh
+          grep -Fq 'Checkpoint restored:' android-native/app/src/main/assets/linux/aksara-agents.sh
+          grep -Fq 'Resume Setup' android-native/app/src/main/java/my/aksara/nativeapp/feature/chat/ProviderHealthContent.kt
+      - name: Offline Hermes bootstrap recovery test
+        run: python3 android-native/ci/test-agent-bootstrap.py
       - name: Android feature preservation contracts
         run: python3 android-native/ci/performance-contracts.py

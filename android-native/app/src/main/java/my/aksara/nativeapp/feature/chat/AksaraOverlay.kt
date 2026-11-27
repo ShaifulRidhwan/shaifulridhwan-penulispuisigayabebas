@@ -116,7 +116,7 @@ import my.aksara.nativeapp.feature.tools.*
                             AksaraButton("×",onClose,Modifier.width(36.dp),size=22f,height=37.dp,radius=10.dp)
                         }
                         Spacer(Modifier.height(6.dp))
-                        AksaraText("Orkestrasi OpenCode, OpenClaw dan Hermes dalam sesi tmux Kali dengan semakan pemasangan berkala.",size=11f,line=16f,color=Color(0xffc4bfba))
+                        AksaraText("Autonomous reasoning, adaptive learning and code execution.",size=11f,line=16f,color=Color(0xffc4bfba))
                     }else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                         Column(Modifier.weight(1f)) {
                             AksaraText(title,size=16f,line=20.8f,weight=700,tracking=.4f)
