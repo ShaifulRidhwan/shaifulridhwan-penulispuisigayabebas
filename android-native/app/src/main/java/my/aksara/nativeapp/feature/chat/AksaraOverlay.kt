@@ -91,7 +91,7 @@ import my.aksara.nativeapp.feature.tools.*
             radius=if(kind=="voice-permission")24.dp else AksaraModalStyle.radius,blur=if(kind=="voice-permission")27.dp else AksaraModalStyle.blur,
             brush=when(kind){"voice-permission"->Brush.linearGradient(listOf(Color(29,39,53,97),Color(10,17,30,77),Color(25,38,54,102)));else->DialogGradient},
             border=AksaraModalStyle.border) {
-            AksaraModalPages((if(wrapModal) Modifier.fillMaxWidth() else Modifier.fillMaxSize()).padding(if(kind=="voice-permission")18.dp else if(kind=="terminal")15.dp else 16.dp).then(if(kind in setOf("library","novel"))Modifier.verticalScroll(rememberScrollState()) else Modifier),enabled=kind in setOf("response-details","context-status","knowledge","metrics","security","engines","privacy","literary-notice")) {
+            AksaraModalPages((if(wrapModal) Modifier.fillMaxWidth() else Modifier.fillMaxSize()).then(if(isAgenticPanel) Modifier.padding(start=16.dp,top=16.dp,end=16.dp,bottom=12.dp) else Modifier.padding(if(kind=="voice-permission")18.dp else if(kind=="terminal")15.dp else 16.dp)).then(if(kind in setOf("library","novel"))Modifier.verticalScroll(rememberScrollState()) else Modifier),enabled=kind in setOf("response-details","context-status","knowledge","metrics","security","engines","privacy","literary-notice")) {
                 if(kind=="voice-permission") {
                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(13.dp)) {
                         AksaraGlassSurface(Modifier.size(44.dp),radius=999.dp) { AksaraIcon("mic",Modifier.align(Alignment.Center).size(22.dp)) }
