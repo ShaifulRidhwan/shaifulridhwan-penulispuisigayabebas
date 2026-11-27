@@ -400,13 +400,47 @@ internal object AksaraLinuxRuntime {
         }
     }
 
-    fun createSession(context: Context, client: TerminalSessionClient): TerminalSession {
+    /** Replace only previous stock agent scripts; never overwrite customized files or profiles. */
+    private fun migrateAgentBootstrap(context:Context,root:File) {
+        val legacy=listOf(
+            Triple("aksara-agents.sh","usr/local/bin/aksara-agents","91af35f8d720f8b3c4d02a93d485488fe045e527"),
+            Triple("zz-aksara-agents.sh","etc/profile.d/zz-aksara-agents.sh","fb216bc97efac138ab4c31833eac0d8ba8ec86d3")
+        )
+        for((asset,relative,previousBlob) in legacy){
+            val file=File(root,relative)
+            val parent=file.parentFile?:continue
+            if(!parent.canonicalPath.startsWith(root.canonicalPath+File.separator)||Files.isSymbolicLink(file.toPath())||!file.isFile||file.length()>65536)continue
+            val current=file.readBytes()
+            val digest=java.security.MessageDigest.getInstance("SHA-1")
+            digest.update(("blob "+current.size+"\u0000").toByteArray(Charsets.UTF_8))
+            val blob=digest.digest(current).joinToString(""){"%02x".format(it.toInt() and 255)}
+            if(blob!=previousBlob)continue
+            val temp=File.createTempFile(".aksara-agent-",".tmp",parent)
+            try{
+                context.assets.open("linux/"+asset).use{input->temp.outputStream().use{output->input.copyTo(output)}}
+                Os.chmod(temp.absolutePath,0x1ed)
+                if(!Files.isSymbolicLink(file.toPath())&&file.isFile&&file.readBytes().contentEquals(current)){
+                    Files.move(temp.toPath(),file.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                }
+            }finally{if(temp.exists())temp.delete()}
+        }
+    }
+
+    private val pendingAgent= kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    internal val agentRequest: kotlinx.coroutines.flow.StateFlow<String?> = pendingAgent
+    fun requestAgent(id:String) { require(id in setOf("opencode","hermes")); pendingAgent.value=id }
+    internal fun consumeAgent(id:String) { pendingAgent.compareAndSet(id,null) }
+
+    fun createSession(context: Context, client: TerminalSessionClient, agent:String?=null): TerminalSession {
+        require(agent==null || agent in setOf("opencode","hermes"))
         require(installed(context)) { "Kali belum dipasang atau belum disahkan." }
         // The old V1 rootfs was installed before this non-destructive identity hook.
         runCatching {
             installShellIdentity(rootfs(context))
             installLinuxExtras(context, rootfs(context))
         }.onFailure { Log.w("AksaraLinuxRuntime", "Optional Linux setup scripts failed", it) }
+        runCatching { migrateAgentBootstrap(context, rootfs(context)) }
+            .onFailure { Log.w("AksaraLinuxRuntime", "Agent bootstrap migration failed", it) }
         runCatching { migrateKaliBranding(context, rootfs(context)) }
             .onFailure { Log.w("AksaraLinuxRuntime", "Kali branding migration failed", it) }
         val workspace = workspace(context)
@@ -441,6 +475,7 @@ internal object AksaraLinuxRuntime {
             "-w", "/workspace",
             "/bin/sh", "-l"
         )
-        return TerminalSession(binary.absolutePath, workspace.absolutePath, args, env, 3000, client)
+        val launchArgs=if(agent==null) args else args.dropLast(2).toTypedArray()+arrayOf("/bin/bash","-lc","exec /usr/local/bin/aksara-agents run "+agent)
+        return TerminalSession(binary.absolutePath, workspace.absolutePath, launchArgs, env, 3000, client)
     }
 }
