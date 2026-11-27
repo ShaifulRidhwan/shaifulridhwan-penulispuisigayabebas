@@ -189,18 +189,21 @@ async function gemini(r,system,question,tools,{signal,onDelta,deadline,firstBudg
   if(response.status===400&&!retried&&!control.signal.aborted){
    const detail=await response.json().catch(()=>({}));
    if(/thinking(?:config|level|_config|_level| budget)|thinking level/i.test(String(detail?.error?.message||""))){
-    retried=true;delete body.generationConfig.thinkingConfig;response=await call();
+    retried=true;
+    const alternate=[process.env.GEMINI_MODEL_COMPLEX,process.env.GEMINI_MODEL,process.env.GEMINI_MODEL_FAST,"gemini-3.1-flash-lite","gemini-3.5-flash-lite"].find(x=>MODELS.has(x)&&x!==model);
+    if(r.purpose==="chat"&&alternate)model=alternate;else delete body.generationConfig.thinkingConfig;
+    response=await call();
    }
   }
   // A rejected model ID may use one approved alternate, within the same deadline. Never retry quota or auth failures.
   if(response.status===404&&!retried&&!control.signal.aborted&&deadline-Date.now()>2500){
    const alternate=[process.env.GEMINI_MODEL_FAST,process.env.GEMINI_MODEL,process.env.GEMINI_MODEL_COMPLEX,"gemini-3.1-flash-lite"].find(x=>MODELS.has(x)&&x!==model);
-   if(alternate){model=alternate;delete body.generationConfig.thinkingConfig;response=await call();}
+   if(alternate){model=alternate;retried=true;if(r.purpose!=="chat")delete body.generationConfig.thinkingConfig;response=await call();}
   }
   // One bounded retry for a pre-stream transient 503; no quota/auth retry, no key rotation, no privacy downgrade.
   if(response.status===503&&!retried&&!control.signal.aborted&&deadline-Date.now()>3500&&!response.headers?.get("retry-after")){
    const alternate=[process.env.GEMINI_MODEL_FAST,process.env.GEMINI_MODEL,process.env.GEMINI_MODEL_COMPLEX].find(x=>MODELS.has(x)&&x!==model);
-   if(alternate){model=alternate;delete body.generationConfig.thinkingConfig;}
+   if(alternate){model=alternate;if(r.purpose!=="chat")delete body.generationConfig.thinkingConfig;}
    if(response.body?.cancel)await response.body.cancel().catch(()=>{});
    retried=true;response=await call();
   }
@@ -441,7 +444,8 @@ async function handler(event){
   let answer=null,lastStatus=503;
   const attempted=[];
   const routeStarted=Date.now();
-  const configured=r.providers.filter(id=>id==="gemini"?Pool.configured().length>0:allowed.includes(id));
+  const functionTask=flags.toolExecutionEnabled?Potential.functionRequest(r):null;
+  const configured=r.providers.filter(id=>id==="gemini"?Pool.configured().length>0:allowed.includes(id)).filter(id=>!functionTask||id!=="nvidia"&&(id!=="gemini"||process.env.AKSARA_GEMINI_FUNCTIONS_ENABLED!=="false"));
   const order=Runtime.order(configured,r.effort,Date.now(),r.preferred,r.task);
   for(const [index,provider] of order.entries()){
    const started=Date.now();
@@ -452,7 +456,7 @@ async function handler(event){
      const reduced=r.safeContextFallback?safeFallbackContext(r):r;
      const fallbackQuestion=r.safeContextFallback?contextFor(reduced,{sources:[]}).question:question;
      const fallbackSystem=r.safeContextFallback?systemFor(reduced)+"\nSebahagian konteks tidak tersedia pada laluan ini. Jangan reka ingatan; jawab soalan semasa setakat maklumat tersedia.":system;
-     answer=await Router.complete({cloudflareAI:ai,system:fallbackSystem,history:reduced.history,question:fallbackQuestion,maxTokens:r.purpose==="chat"?4400:Math.min(4400,r.outputBudget||4400),only:[provider],nativeTransport:true,deadline,timeoutMs:Math.min(r.effort==="high"?11000:8000,providerWindow(deadline-Date.now(),order.length-index-1)),signal:control.signal,onDelta:emit,reasoningLevel:r.effort,format:r.format,functionTask:flags.toolExecutionEnabled?Potential.functionRequest(r):null,task:r.task==="critical"?"critique":r.task,webIntent:flags.toolExecutionEnabled&&!r.safeContextFallback&&!r.privateContext&&!research.sources.length?{question:r.url||r.webQuery||r.q,search:r.search,hasLink:!!r.url,calculate:Potential.wantsCode(r),privateContext:false}:null});
+     answer=await Router.complete({cloudflareAI:ai,system:fallbackSystem,history:reduced.history,question:fallbackQuestion,maxTokens:r.purpose==="chat"?4400:Math.min(4400,r.outputBudget||4400),only:[provider],nativeTransport:true,deadline,timeoutMs:Math.min(r.effort==="high"?11000:8000,providerWindow(deadline-Date.now(),order.length-index-1)),signal:control.signal,onDelta:emit,reasoningLevel:r.effort,format:r.format,functionTask,task:r.task==="critical"?"critique":r.task,webIntent:flags.toolExecutionEnabled&&!r.safeContextFallback&&!r.privateContext&&!research.sources.length?{question:r.url||r.webQuery||r.q,search:r.search,hasLink:!!r.url,calculate:Potential.wantsCode(r),privateContext:false}:null});
     }
     if(answer?.reply){attempted.push({provider,status:200,latencyMs:Date.now()-started});if(r.purpose==="chat")Runtime.observe(provider,true,Date.now()-started);break;}
     const failed=answer?.attempts?.find(a=>a.provider===provider);
@@ -489,6 +493,8 @@ async function handler(event){
   const output={reply:answer.reply,provider:answer.provider,model:answer.model,routing:{order,attempts:attempted,contextMode:r.safeContextFallback&&answer.provider!=="gemini"?"reduced_private":"full",elapsedMs:Date.now()-routeStarted,skipped:configured.filter(id=>!order.includes(id)).map(id=>({provider:id,reason:"cooldown",status:Runtime.get(id).status||0}))},acceptedCoreSkills:r.coreSkills,sources,toolsUsed:[...new Set(used)],researchStatus:research.status,researchCacheHit:research.cacheHit===true,researchGapRetry:research.gapRetry===true,reasoningRequested:r.effort,...(answer.reasoningParameterSent!==undefined?{reasoningParameterSent:answer.reasoningParameterSent}:{}),reviewApplied:cross?.checked===true,...(cross?.checked?{crossReview:{reviewer:cross.reviewer,flagged:!!cross.flag,scope:"internal_consistency_not_fact_verification"}}:{}),...(trace?{urlTrace:trace}:{})};
   if(r.url&&research.status!=="page-read"&&trace?.status!=="success")output.reply="Aku cuba membaca "+r.url+" tetapi kandungan belum berjaya disahkan ("+research.status+"). Aku tidak akan mereka hasil audit halaman.";
   else if(r.search&&!sources.length)output.reply="Carian belum memberikan sumber yang boleh disahkan. Maklumat semasa belum dapat dipastikan.";
+  if(Potential.functionRequest(r)&&!used.includes("native_function_calculator"))output.reply="Function calling belum berjaya disahkan. Aku tidak akan mendakwa fungsi dijalankan.";
+  else if(Potential.wantsCode(r)&&!used.some(x=>["code_execution","code_interpreter"].includes(x)))output.reply+="\n\n*Pelaksanaan kod belum dapat disahkan oleh metadata tool.*";
   if(r.safeContextFallback&&answer.provider!=="gemini")output.reply+="\n\n*Fallback automatik: nota memori dan konteks terlindung tidak dihantar kepada provider ini.*";
    if(cross?.flag)output.reply+="\n\n**Semakan kedua:** "+cross.flag+" (pandangan model kedua, bukan fakta disahkan).";
   return response(200,{...output,evidenceProfile:Evidence.summarize(output),citationAudit:ResearchV5.coverage(output.reply,ResearchV5.rank(r.publicQuery||r.q,research.sources)),responseAudit:Parity.audit(output.reply,r),evidenceGraph:!r.privateContext&&ctx.refs.length?Analysis.graph(output.reply,ctx.refs):null,nativeAnalysis:{prompt:Analysis.prompt(systemParts(r)).stats,documentCharacters:ctx.docProfile.characters,documentSections:ctx.docProfile.sections,decisionCount:ctx.decisionCount,episodicCharacters:r.episode.length,tableRows:ctx.table?.rows??null,tableColumns:ctx.table?.columns??null,literary:ctx.literary},nativeRevision:5});
