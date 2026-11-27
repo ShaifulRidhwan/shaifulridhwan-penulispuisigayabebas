@@ -16,11 +16,11 @@ function manifest({env=process.env,providers=[],model="",freeModels=[]}={}){
  const feature=(supported,configured,execution)=>({supported,configured:!!configured,execution,verified:false});
  return {revision:1,scope:"configuration_and_adapter_contract_not_live_verification",
   providers:[
-   row("gemini",{chat:feature(true,slots&&f.aiEnabled,"native"),reasoning:feature(true,slots&&f.aiEnabled,"high_chat"),urlContext:feature(true,slots&&f.toolExecutionEnabled&&yes(env,"ENABLE_URL_CONTEXT",true),"native"),googleSearch:feature(true,slots&&f.researchEnabled&&f.toolExecutionEnabled&&yes(env,"AKSARA_GOOGLE_SEARCH_GROUNDING"),"isolated_public_fallback"),codeExecution:feature(true,slots&&f.toolExecutionEnabled&&yes(env,"ENABLE_CODE_EXECUTION",true),"native_explicit"),structuredOutput:feature(true,slots,"native_json"),multimodal:feature(true,slots,"gemini_only_consent"),embeddings:feature(true,configured(env,"GEMINI_API_KEY")&&f.semanticEnabled&&yes(env,"AKSARA_NATIVE_EMBEDDINGS"),"native_semantic"),functionCalling:feature(true,false,"not_wired")}),
-   row("groq",{reasoning:feature(true,enabled("groq"),"high_chat"),browserSearch:feature(true,enabled("groq")&&f.toolExecutionEnabled&&yes(env,"AKSARA_GROQ_BROWSER_ENABLED",true),"public_only"),codeExecution:feature(true,enabled("groq")&&f.toolExecutionEnabled&&yes(env,"AKSARA_GROQ_CODE_ENABLED",true),"public_explicit"),structuredOutput:feature(true,enabled("groq"),"json_object"),functionCalling:feature(true,false,"not_wired")}),
-   row("workers_ai",{reasoning:feature(true,enabled("workers_ai"),"high_chat"),functionCalling:feature(true,false,"not_wired"),rerank:feature(true,false,"not_wired_native")}),
+   row("gemini",{chat:feature(true,slots&&f.aiEnabled,"native"),reasoning:feature(true,slots&&f.aiEnabled,"high_chat"),urlContext:feature(true,slots&&f.toolExecutionEnabled&&yes(env,"ENABLE_URL_CONTEXT",true),"native"),googleSearch:feature(true,slots&&f.researchEnabled&&f.toolExecutionEnabled&&yes(env,"AKSARA_GOOGLE_SEARCH_GROUNDING"),"isolated_public_fallback"),codeExecution:feature(true,slots&&f.toolExecutionEnabled&&yes(env,"ENABLE_CODE_EXECUTION",true),"native_explicit"),structuredOutput:feature(true,slots,"native_json"),multimodal:feature(true,slots,"gemini_only_consent"),embeddings:feature(true,configured(env,"GEMINI_API_KEY")&&f.semanticEnabled&&yes(env,"AKSARA_NATIVE_EMBEDDINGS"),"native_semantic"),functionCalling:feature(true,slots&&f.toolExecutionEnabled&&yes(env,"AKSARA_GEMINI_FUNCTIONS_ENABLED",true),"bounded_calculator")}),
+   row("groq",{reasoning:feature(true,enabled("groq"),"high_chat"),browserSearch:feature(true,enabled("groq")&&f.toolExecutionEnabled&&yes(env,"AKSARA_GROQ_BROWSER_ENABLED",true),"public_only"),codeExecution:feature(true,enabled("groq")&&f.toolExecutionEnabled&&yes(env,"AKSARA_GROQ_CODE_ENABLED",true),"public_explicit"),structuredOutput:feature(true,enabled("groq"),"json_object"),functionCalling:feature(true,enabled("groq")&&f.toolExecutionEnabled,"bounded_calculator")}),
+   row("workers_ai",{reasoning:feature(true,enabled("workers_ai"),"high_chat"),functionCalling:feature(true,enabled("workers_ai")&&f.toolExecutionEnabled,"bounded_calculator"),rerank:feature(true,enabled("workers_ai")&&f.toolExecutionEnabled&&yes(env,"AKSARA_WORKERS_RERANK_ENABLED"),"public_only")}),
    row("nvidia",{reasoning:feature(true,enabled("nvidia"),"high_chat"),functionCalling:feature(true,false,"not_wired"),embeddings:feature(true,false,"not_wired_native")}),
-   row("openrouter",{reasoning:feature(true,enabled("openrouter"),"free_model_dependent"),webFetch:feature(true,enabled("openrouter")&&f.toolExecutionEnabled&&yes(env,"AKSARA_OPENROUTER_FETCH_ENABLED",true),"model_dependent"),paidSearch:feature(true,enabled("openrouter")&&f.toolExecutionEnabled&&yes(env,"AKSARA_OPENROUTER_PAID_SEARCH_ENABLED"),"explicit_owner_opt_in"),structuredOutput:feature(true,enabled("openrouter"),"json_object_model_dependent"),functionCalling:feature(true,false,"not_wired")})
+   row("openrouter",{reasoning:feature(true,enabled("openrouter"),"free_model_dependent"),webFetch:feature(true,enabled("openrouter")&&f.toolExecutionEnabled&&yes(env,"AKSARA_OPENROUTER_FETCH_ENABLED",true),"model_dependent"),paidSearch:feature(true,enabled("openrouter")&&f.toolExecutionEnabled&&yes(env,"AKSARA_OPENROUTER_PAID_SEARCH_ENABLED"),"explicit_owner_opt_in"),structuredOutput:feature(true,enabled("openrouter"),"json_object_model_dependent"),functionCalling:feature(true,enabled("openrouter")&&f.toolExecutionEnabled,"bounded_calculator_model_dependent")})
   ],
   shared:{nativeRead:f.researchEnabled&&f.toolExecutionEnabled,nativeCrawl:f.researchEnabled&&f.toolExecutionEnabled,calculator:f.toolExecutionEnabled,tavily:f.researchEnabled&&yes(env,"AKSARA_TAVILY_ENABLED")&&configured(env,"TAVILY_API_KEY"),brave:f.researchEnabled&&yes(env,"AKSARA_WEB_SEARCH_ENABLED")&&configured(env,"BRAVE_SEARCH_API_KEY"),geminiSlots:slots,workersRest:Cloudflare.readiness(env).enabled,freeModelCount:freeModels.length,primaryModel:model}};
 }
@@ -31,6 +31,7 @@ function wantsCode(r){
 function geminiTools(r,research,flags,env=process.env){
  if(!flags.toolExecutionEnabled)return [];
  if(r.url&&research.status!=="page-read"&&yes(env,"ENABLE_URL_CONTEXT",true))return [{url_context:{}}];
+ if(functionRequest(r)&&yes(env,"AKSARA_GEMINI_FUNCTIONS_ENABLED",true))return [{functionDeclarations:[{...FUNCTION_SPEC,parameters:{type:"OBJECT",properties:{expression:{type:"STRING"}},required:["expression"]}}]}];
  if(wantsCode(r)&&yes(env,"ENABLE_CODE_EXECUTION",true))return [{code_execution:{}}];
  return [];
 }
@@ -41,7 +42,7 @@ function codeEvidence(candidate){
 // Public search fallback uses Google metadata plus the provider's grounded synthesis.
 // The synthesis is not presented as a quote from any one cited page.
 async function googleFallback(q,{env=process.env,signal,deadline=Date.now()+5000,search=Google.search}={}){
- if(!yes(env,"AKSARA_GOOGLE_SEARCH_GROUNDING")||env.AKSARA_DISABLE_TOOLS==="true"||env.AKSARA_DISABLE_RESEARCH==="true"||!safePublicQuery(q)||!configured(env,"GEMINI_API_KEY")||deadline-Date.now()<1000||signal?.aborted)return null;
+ if(!yes(env,"AKSARA_GOOGLE_SEARCH_GROUNDING")||env.AKSARA_DISABLE_TOOLS==="true"||env.AKSARA_DISABLE_RESEARCH==="true"||!safePublicQuery(q)||!Google.eligible({question:q,search:true},env)||!configured(env,"GEMINI_API_KEY")||deadline-Date.now()<1000||signal?.aborted)return null;
  const result=await search({question:q,apiKey:env.GEMINI_API_KEY,signal,deadline});
  if(result?.status!=="success"||!result.reply||!Array.isArray(result.sources))return null;
  const sources=result.sources.map(s=>({title:String(s.title||"Google Search").slice(0,140),url:Evidence.safeUrl(s.url),extract:"",kind:"google-grounding",verifiedLive:false})).filter(s=>s.url).slice(0,6);
@@ -66,5 +67,32 @@ function arithmetic(expression){
 function calculation(r,flags){if(!flags.toolExecutionEnabled||r.purpose!=="chat"||r.url||r.search||r.media?.length||r.files?.length||r.doc)return null;
  const m=String(r.q||"").trim().match(/^(?:kira|calculate|hitung|berapa)\s*:?\s*([0-9.+*/()% \t-]+)\??$/i);
  if(!m)return null;const value=arithmetic(m[1]);return value===null?null:{expression:m[1].trim(),value};}
-function validJson(value){try{const parsed=JSON.parse(value);return parsed!==null&&typeof parsed==="object";}catch(_){return false;}}
-module.exports={manifest,wantsCode,geminiTools,codeEvidence,googleFallback,safePublicQuery,arithmetic,calculation,validJson};
+function validJson(value){try{JSON.parse(value);return true;}catch(_){return false;}}
+const FUNCTION_SPEC={name:"aksara_calculate",description:"Calculate the exact arithmetic expression explicitly requested by the user.",parameters:{type:"object",properties:{expression:{type:"string"}},required:["expression"],additionalProperties:false}};
+const functionTool=()=>({type:"function",function:FUNCTION_SPEC});
+function functionRequest(r){
+ if(r?.purpose!=="chat"||r.format==="json"||r.url||r.search||r.media?.length||r.files?.length||r.doc)return null;
+ const m=String(r.q||"").trim().match(/^(?:guna|use)\s+function calling\s*[:,-]?\s*(?:kira|calculate)\s*:?\s*([0-9.+*/()% \t-]+)\??$/i);
+ if(!m||arithmetic(m[1])===null)return null;
+ return {expression:m[1].trim()};
+}
+function executeFunction(name,args,expected){
+ if(name!==FUNCTION_SPEC.name||!expected)return null;
+ if(typeof args==="string"){if(args.length>500)return null;try{args=JSON.parse(args);}catch(_){return null;}}
+ if(!args||Object.keys(args).length!==1||typeof args.expression!=="string"||args.expression.replace(/\s/g,"")!==expected.expression.replace(/\s/g,""))return null;
+ const value=arithmetic(args.expression);
+ return value===null?null:{expression:expected.expression,value};
+}
+async function rerankPublic(q,sources,{ai,env=process.env,signal}={}){
+ if(!yes(env,"AKSARA_WORKERS_RERANK_ENABLED")||env.AKSARA_DISABLE_TOOLS==="true"||!safePublicQuery(q)||!ai||typeof ai.rerankPublic!=="function"||signal?.aborted)return sources;
+ const list=sources.slice(0,6);
+ if(list.length<2||list.some(x=>!["search-snippet","tavily-search"].includes(x.kind)||!x.extract))return sources;
+ try{
+  const rows=await ai.rerankPublic(q,list.map(x=>x.extract),{signal});
+  if(!Array.isArray(rows)||rows.length!==list.length)return sources;
+  const scores=new Map();
+  for(const x of rows){const i=Number(x.id??x.index);if(!Number.isInteger(i)||i<0||i>=list.length||scores.has(i)||!Number.isFinite(x.score))return sources;scores.set(i,x.score);}
+  return list.map((x,i)=>({...x,rerankScore:scores.get(i)})).sort((a,b)=>b.rerankScore-a.rerankScore);
+ }catch(_){return sources;}
+}
+module.exports={functionTool,functionRequest,executeFunction,rerankPublic,manifest,wantsCode,geminiTools,codeEvidence,googleFallback,safePublicQuery,arithmetic,calculation,validJson};
