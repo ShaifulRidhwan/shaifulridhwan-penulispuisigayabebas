@@ -67,6 +67,8 @@ internal object LiveExecutionIntent {
                     "code_interpreter"->"Groq Code Interpreter"
                     "native_calculator"->"Native Calculator"
                     "native_function_calculator"->"Native Function Calling"
+                    "gateway_function_calculator"->"Gateway Function Calling"
+                    "consented_image_fallback"->"Vision · fallback dengan izin"
                     "workers_ai_rerank"->"Workers AI · reranking"
                     "deep_research"->"Deep Research"
                     "research.synthesis"->"Sintesis kajian"
