@@ -10,6 +10,7 @@ const Router=require("./aksara-native-provider-router");
 const Cloudflare=require("./aksara-cloudflare-rest");
 const Cap=require("./aksara-capabilities");
 const Potential=require("./aksara-native-provider-potential");
+const Environment=require("./aksara-environment-catalogue");
 const Evidence=require("./aksara-evidence-audit");
 const Research=require("./aksara-research-workflow");
 const WebReader=require("./aksara-native-web-reader");
@@ -343,7 +344,7 @@ function statusSnapshot(ai,freeModels=null,probes=[]){
   cooldown:Math.max(0,Math.ceil((Runtime.get(id,now).until-now)/1000),routerHealth.find(p=>p.provider===id)?.retryAfterSeconds||0),
   pool,probe:probes.find(p=>p.id===id),now,model:id==="gemini"?modelFor("low"):recent.get(id)?.model
  }));
- return {ok:true,providers,checkedAt:Date.now(),capabilities:Cap.manifest(),providerPotential:Potential.manifest({providers:Router.configured(ai),model:modelFor("high"),freeModels:freeModels?.models||[]}),nativeCore:true,nativeRevision:5,nativePatch:"gemini-primary-recovery-v1",skillRegistryRevision:9,coreSkillCount:CoreSkills.rows.length,externalSkillCount:CoreSkills.external.length,identityRevision:IDENTITY_REVISION,providerHealthRevision:3,nativeParityRevision:3,freeModels:freeModels||{status:"unavailable",models:[],total:0},runtime:Runtime.diagnostics()};
+ return {ok:true,providers,checkedAt:Date.now(),capabilities:Cap.manifest(),environmentCatalogue:Environment.snapshot(),providerPotential:Potential.manifest({providers:Router.configured(ai),model:modelFor("high"),freeModels:freeModels?.models||[]}),nativeCore:true,nativeRevision:5,nativePatch:"gemini-primary-recovery-v1",skillRegistryRevision:9,coreSkillCount:CoreSkills.rows.length,externalSkillCount:CoreSkills.external.length,identityRevision:IDENTITY_REVISION,providerHealthRevision:3,nativeParityRevision:3,freeModels:freeModels||{status:"unavailable",models:[],total:0},runtime:Runtime.diagnostics()};
 }
 const healthProbes={at:0,rows:[],pending:null};
 const manualProbeAllowed=env=>env.AKSARA_NATIVE_ALLOW_SYNTHETIC_PROBE!=="false";
