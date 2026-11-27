@@ -38,13 +38,31 @@ internal object AdaptiveOrbitMotion {
         ProviderConnectionStatus.expected.filter { statuses[it].equals("online", ignoreCase=true) }
 
     fun select(online: List<String>, random: Random): List<String> =
-        online.shuffled(random).take(random.nextInt(2,5).coerceAtMost(online.size))
+        online.shuffled(random).take(random.nextInt(3,7).coerceAtMost(online.size))
 
     fun excursion(progress: Float, index: Int): Float {
-        if(index !in 0..3) return 0f
-        val local = ((progress-index*.06f)/.76f).coerceIn(0f,1f)
+        if(index !in 0..5) return 0f
+        val local = ((progress-index*.04f)/.76f).coerceIn(0f,1f)
         if(local<=0f || local>=1f) return 0f
         return sin(local*Math.PI).toFloat().pow(2)
+    }
+
+    // Stable assignment: four nodes on ring zero, three on each remaining ring.
+    fun ring(index: Int): Int = index % 3
+    fun tilt(index: Int): Float = ring(index)*60f-60f
+    fun nodeAngle(index: Int, phase: Float): Double {
+        val ring = ring(index)
+        val count = if(ring==0) 4 else 3
+        val direction = if(ring==1) -1 else 1
+        return ((index/3).toDouble()/count + ring*.13 + direction*phase)*2*Math.PI
+    }
+
+    fun ellipsePoint(rx: Float, ry: Float, tilt: Float, angle: Double): Offset {
+        val rotation = tilt*Math.PI/180.0
+        val x = rx*cos(angle)
+        val y = ry*sin(angle)
+        return Offset((x*cos(rotation)-y*sin(rotation)).toFloat(),
+            (x*sin(rotation)+y*cos(rotation)).toFloat())
     }
 
     // Maximum radius along a ray with a reserved glow margin.
@@ -112,41 +130,42 @@ internal fun AdaptiveNeuralOverview(state: ChatState, statuses: Map<String,Strin
                 val edge = min(size.width/2f,u*.5f+8.dp.toPx())
                 val travel = (size.width-2f*edge).coerceIn(0f,40.dp.toPx())
                 val origin = Offset(edge+travel*((1.0-cos(drift.value*2*Math.PI))/2.0).toFloat(),size.height/2f)
-                val radius = u*.38f
+                val rx = u*.40f
+                val ry = u*.18f
                 val resultPulse = pulse.value
                 val ids = ProviderConnectionStatus.expected
-                // Three tilted gold rings share the same origin; the ten outer nodes retain real provider status.
-                val angle = orbit.value * 360f
-                for(tilt in listOf(0f, 60f, 120f)) {
-                    rotate(tilt + angle, pivot = origin) {
-                        drawOval(gold.copy(alpha=if(active) .42f else .31f),
-                            topLeft=Offset(origin.x-u*.38f,origin.y-u*.18f),
-                            size=Size(u*.76f,u*.36f),style=Stroke(width=u*.012f))
+                // Fixed tracks, moving particles: same geometry as the Adaptive AI header.
+                for(tilt in listOf(-60f, 0f, 60f)) {
+                    rotate(tilt, pivot = origin) {
+                        drawOval(gold.copy(alpha=if(active) .65f else .48f),
+                            topLeft=Offset(origin.x-rx,origin.y-ry),
+                            size=Size(rx*2,ry*2),style=Stroke(width=u*.015f))
                     }
                 }
-                drawCircle(gold.copy(alpha=.23f),radius,origin,style=Stroke(width=u*.012f))
                 for(i in ids.indices) {
-                    val a = i*2*Math.PI/ids.size-Math.PI/2+orbit.value*2*Math.PI
+                    val tilt = AdaptiveOrbitMotion.tilt(i)
+                    val a = AdaptiveOrbitMotion.nodeAngle(i,orbit.value)
+                    val anchor = origin+AdaptiveOrbitMotion.ellipsePoint(rx,ry,tilt,a)
                     val groupIndex = if(motionAllowed && ids[i] in onlineIds) excursionGroup.indexOf(ids[i]) else -1
                     val amount = AdaptiveOrbitMotion.excursion(excursionProgress.value,groupIndex)
-                    // Angular bend produces a curved excursion and smooth recovery.
-                    val nodeAngle = a + .24f*amount*(if(i%2==0) 1 else -1)
-                    val dx = cos(nodeAngle).toFloat()
-                    val dy = sin(nodeAngle).toFloat()
+                    val bent = AdaptiveOrbitMotion.ellipsePoint(rx,ry,tilt,
+                        a+.24f*amount*(if(i%2==0) 1 else -1))
+                    val radius = bent.getDistance()
+                    val dx = bent.x/radius
+                    val dy = bent.y/radius
                     val maxRadius = AdaptiveOrbitMotion.safeRadius(origin.x,origin.y,size.width,size.height,dx,dy,u*.086f)
                     val desiredExtra = (8+((i*7+groupIndex.coerceAtLeast(0)*3)%11)).dp.toPx()
                     val extra = min(desiredExtra,(maxRadius-radius).coerceAtLeast(0f))*amount
-                    val anchor = Offset(origin.x+radius*dx,origin.y+radius*dy)
-                    val node = Offset(origin.x+(radius+extra)*dx,origin.y+(radius+extra)*dy)
+                    val node = origin+Offset((radius+extra)*dx,(radius+extra)*dy)
                     if(extra>.5f) {
                         drawLine(colors[i].copy(alpha=.28f*amount),anchor,node,strokeWidth=u*.025f)
                         drawCircle(colors[i].copy(alpha=.20f*amount),u*.080f,node)
                     }
                     val selected = confirmed==ids[i]
-                    val sweep = if(state.providerRefreshing) (flow.value+i.toFloat()/ids.size)%1f else 0f
                     if(state.providerRefreshing) {
+                        val sweep = (flow.value+i.toFloat()/ids.size)%1f
                         val scanAngle = a - (1f-sweep)*Math.PI/5
-                        val dot = Offset(origin.x+radius*cos(scanAngle).toFloat(),origin.y+radius*sin(scanAngle).toFloat())
+                        val dot = origin+AdaptiveOrbitMotion.ellipsePoint(rx,ry,tilt,scanAngle)
                         drawCircle(gold.copy(alpha=.80f),u*.028f,dot)
                     }
                     if(selected) drawCircle(gold.copy(alpha=.2f+.32f*resultPulse),u*.084f,node)

@@ -512,7 +512,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
                                         Row(Modifier.align(Alignment.Center),
                                             horizontalArrangement=Arrangement.spacedBy(5.dp),
                                             verticalAlignment=Alignment.CenterVertically) {
-                                            ReactiveAdaptiveIcon(active=state.providerRefreshing || state.busy,motionVisible=overlay==null,modifier=Modifier.size(15.dp))
+                                            ReactiveAdaptiveIcon(active=state.providerRefreshing || state.busy,motionVisible=overlay==null,modifier=Modifier.size(if(compact) 19.dp else 21.dp))
                                             AksaraText("Adaptive AI",size=9.5f,line=12f,weight=600)
                                             AksaraText(compactStatus,size=if(compactStatus.length>10)8.5f else 9.5f,line=12f,weight=600,
                                                 color=ProviderStatusPalette.color(connectionStatus))
