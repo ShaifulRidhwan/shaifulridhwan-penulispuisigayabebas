@@ -316,7 +316,7 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
     private suspend fun registry(r:NativeToolRouter.Request)=withContext(Dispatchers.IO){
         val installed=AksaraLinuxRuntime.installed(context)
         val state=NativeRuntimeBus.state.value
-        answer(r,"**Native System Bridge V6.6**\n\nLinux: "+(if(installed) my.aksara.nativeapp.core.linux.LinuxRuntimeIdentity.detect(AksaraLinuxRuntime.rootfs(context))?.label ?: "identiti belum disahkan" else "belum disahkan")+"\n\nLokasi: "+(if(hasTodayLocationPermission(context))"diizinkan" else "belum diizinkan")+"\n\nWorkspace: "+(if(File(context.filesDir,"linux-workspace").isDirectory)"tersedia" else "belum tersedia")+"\n\n"+NativeToolRouter.Tool.entries.joinToString("\n"){tool->"- **"+tool.id+"**"+": "+(state.latest[tool.id]?.status?:"belum diuji dalam proses ini")})
+        answer(r,"**Native System Bridge V6.6**\n\nLinux: "+(if(installed) my.aksara.nativeapp.core.linux.LinuxRuntimeIdentity.detect(AksaraLinuxRuntime.rootfs(context))?.label ?: "identiti belum disahkan" else "belum disahkan")+"\n\nLokasi: "+(if(hasTodayLocationPermission(context))"diizinkan" else "belum diizinkan")+"\n\nWorkspace: "+(if(File(context.filesDir,"linux-workspace").isDirectory)"tersedia" else "belum tersedia")+"\n\n"+(if(installed)agentObservation() else "Agentic AI: OpenCode dan Hermes Agent; Kali belum disahkan.")+"\n\n"+NativeToolRouter.Tool.entries.joinToString("\n"){tool->"- **"+tool.id+"**"+": "+(state.latest[tool.id]?.status?:"belum diuji dalam proses ini")})
     }
     private suspend fun studio(r:NativeToolRouter.Request):ChatEvent.Done{
         val rows=my.aksara.nativeapp.feature.studio.StudioHistoryStore(context).list()
