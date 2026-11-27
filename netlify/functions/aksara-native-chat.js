@@ -66,7 +66,7 @@ function validate(p){
  const contextFallback=p.contextFallback===true&&n.contextFallback===true&&purpose==="chat"&&p.nativeSynthesis!==true&&!PRIVATE.test(q)&&!episode&&!doc&&!media.length&&!files.length;
  const safeContextFallback=p.contextFallback===true&&n.safeContextFallback===true&&purpose==="chat"&&p.nativeSynthesis!==true&&privateContext&&!contextFallback&&!PRIVATE.test(q)&&!episode&&!doc&&!media.length&&!files.length;
  const imageFallback=Potential.imageConsent({question:q,purpose,media,files,doc,episode,synthesis:p.nativeSynthesis===true,sensitive:PRIVATE.test(q),format:n.format});
- const providers=imageFallback?["gemini",...requested.filter(id=>id==="openrouter"||id==="nvidia"&&Potential.nvidiaExtended())].filter((id,i,a)=>a.indexOf(id)===i):privateContext&&!contextFallback&&!safeContextFallback?["gemini"]:requested;
+ const providers=imageFallback?["gemini",...requested.filter(id=>Potential.imageProvider(id))].filter((id,i,a)=>a.indexOf(id)===i):privateContext&&!contextFallback&&!safeContextFallback?["gemini"]:requested;
  if(!providers.length)throw fail(400,"Tiada provider native dipilih.");
  const deny=/\b(jangan cari|tanpa carian|jangan guna web|tak perlu cari|jangan buka|no search|do not browse)\b/i.test(q);
  const publicMatch=q.match(/^cari sumber awam:\s*(.+)$/i);
