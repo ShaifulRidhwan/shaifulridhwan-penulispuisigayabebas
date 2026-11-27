@@ -466,3 +466,87 @@ jobs:
           echo "### Direct installable APK from merged Android branch" >> "$GITHUB_STEP_SUMMARY"
           echo "https://github.com/$REPO/releases/download/$tag/$file" >> "$GITHUB_STEP_SUMMARY"
           cat merged-apk/SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+
+  latest-apk-pr367:
+    # One-time owner-requested APK release cleanup, including old ARA 3D APKs.
+    # Never remove old assets until the replacement APK is published and verified.
+    needs: [build, backend-smoke, game-logic, web-audit]
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.number == 367 &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.ref == 'feature/aksara-native-v5' &&
+      needs.build.result == 'success' &&
+      needs.backend-smoke.result == 'success' &&
+      needs.game-logic.result == 'success' &&
+      needs.web-audit.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: aksara-native-installable-apk
+          path: latest-apk
+      - name: Publish verified APK before pruning previous APK releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_SHA: ${{ needs.build.outputs.apk_sha256 }}
+        run: |
+          set -euo pipefail
+          test -s latest-apk/app-debug.apk
+          printf '%s  %s\n' "$EXPECTED_SHA" latest-apk/app-debug.apk | sha256sum -c -
+          short="${HEAD_SHA:0:12}"
+          tag="aksara-android-latest-$short"
+          file="Aksara-AI-Beta-Kali-Linux-$short.apk"
+          cp latest-apk/app-debug.apk "latest-apk/$file"
+          (cd latest-apk && sha256sum "$file" > SHA256SUMS)
+          if gh release view "$tag" -R "$REPO" >/dev/null 2>&1; then
+            gh release upload "$tag" "latest-apk/$file" latest-apk/SHA256SUMS -R "$REPO" --clobber
+          else
+            gh release create "$tag" "latest-apk/$file" latest-apk/SHA256SUMS -R "$REPO" --target "$HEAD_SHA" --latest --title "Aksara AI Beta Kali Linux · $short" --notes "Verified APK from PR #367. Device QA remains user-side."
+          fi
+          mkdir -p verified-latest
+          gh release download "$tag" -R "$REPO" --pattern "$file" --dir verified-latest
+          cmp "latest-apk/$file" "verified-latest/$file"
+          gh release edit "$tag" -R "$REPO" --latest
+          echo "Latest APK: https://github.com/$REPO/releases/download/$tag/$file" >> "$GITHUB_STEP_SUMMARY"
+          export KEEP_TAG="$tag"
+          # Paginate, including prereleases and drafts visible to the token.
+          gh api --paginate "repos/$REPO/releases?per_page=100" --slurp > releases.json
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          repo, keep = os.environ["REPO"], os.environ["KEEP_TAG"]
+          releases = [r for page in json.load(open("releases.json")) for r in page]
+          def apk_asset(a):
+              n = a["name"].lower()
+              return n.endswith((".apk", ".apks", ".xapk")) or bool(re.search(r"\.apk\.(?:zip|gz|7z)$", n)) or ("apk" in n and n.endswith((".zip", ".7z")))
+          def checksum(a):
+              return bool(re.search(r"sha256|sha512|checksum|\.sig$|\.asc$", a["name"], re.I))
+          for r in releases:
+              if r["tag_name"] == keep:
+                  continue
+              assets = r.get("assets", [])
+              targets = [a for a in assets if apk_asset(a)]
+              if not targets:
+                  continue
+              # Delete APK-only releases; preserve tags and unrelated assets.
+              if all(apk_asset(a) or checksum(a) for a in assets):
+                  subprocess.run(["gh", "api", "--method", "DELETE", f"repos/{repo}/releases/{r['id']}"], check=True)
+                  print("Removed old APK release:", r["tag_name"], flush=True)
+              else:
+                  for a in targets:
+                      subprocess.run(["gh", "api", "--method", "DELETE", f"repos/{repo}/releases/assets/{a['id']}"], check=True)
+                      print("Removed old APK asset:", a["name"], flush=True)
+          remaining = json.loads(subprocess.check_output(["gh", "api", "--paginate", f"repos/{repo}/releases?per_page=100", "--slurp"]))
+          old = [(r["tag_name"], a["name"]) for page in remaining for r in page if r["tag_name"] != keep for a in r.get("assets", []) if apk_asset(a)]
+          if old:
+              raise SystemExit(f"Old APK assets remain: {old}")
+          print("Verified: no older APK assets remain.")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+              out.write("\nOld APK release cleanup verified; unrelated assets and Git tags preserved.\n")
+          PY
