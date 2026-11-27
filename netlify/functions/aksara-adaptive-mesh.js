@@ -33,7 +33,8 @@ function prior(id,level,task){
 }
 // A :free suffix alone is not evidence of a zero price. Fail closed on unknown
 // metadata, nonzero token ratios, fixed-price models or inaccessible pricing.
-let priceCache={at:0,allowed:false};
+const CROW_TOOL_MODEL="caw/glm-5.3-flash:free";
+const priceCache=new Map();
 function crowZeroPrice(payload,model){
  const list=Array.isArray(payload)?payload:Array.isArray(payload?.data)?payload.data:Array.isArray(payload?.data?.models)?payload.data.models:[];
  const row=list.find(r=>(r.model_name||r.model||r.id)===model);
@@ -44,13 +45,13 @@ function crowZeroPrice(payload,model){
  return numericZero(row.model_ratio);
 }
 async function crowFree(model,{fetchFn=fetch,signal,now=Date.now()}={}){
- if(model!==NEW_PROVIDERS.find(p=>p.id==="crowllm").model)return false;
- if(priceCache.at&&now-priceCache.at<60000)return priceCache.allowed;
+ if(![NEW_PROVIDERS.find(p=>p.id==="crowllm").model,CROW_TOOL_MODEL].includes(model))return false;
+ const old=priceCache.get(model);if(old&&now-old.at<60000)return old.allowed;
  let allowed=false;
  try{
   const response=await fetchFn("https://crowllm.com/api/pricing",{signal:signal?AbortSignal.any([signal,AbortSignal.timeout(2500)]):AbortSignal.timeout(2500),redirect:"error"});
   if(response.ok)allowed=crowZeroPrice(await response.json(),model);
  }catch(_){}
- priceCache={at:now,allowed};return allowed;
+ priceCache.set(model,{at:now,allowed});return allowed;
 }
-module.exports={SEA_REASONING,SEA_INSTRUCT,seaModel,CHAT_PROVIDERS,NEW_PROVIDERS,effort,budget,applyBody,prior,crowZeroPrice,crowFree};
+module.exports={CROW_TOOL_MODEL,SEA_REASONING,SEA_INSTRUCT,seaModel,CHAT_PROVIDERS,NEW_PROVIDERS,effort,budget,applyBody,prior,crowZeroPrice,crowFree};
