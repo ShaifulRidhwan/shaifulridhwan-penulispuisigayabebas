@@ -150,9 +150,9 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
  const available=configured(cloudflareAI);
  // Prefer the provider that recently completed a real answer. Preserve default order otherwise.
  const ordered=rankProviders(available,task,prefer,reasoningLevel==="high").filter(p=>
-  (!images.length||p.id==="openrouter"||p.id==="nvidia"&&Potential.nvidiaExtended())&&
+  (!images.length||Potential.imageProvider(p.id))&&
   (!Array.isArray(only)||only.includes(p.id)));
- // Explicit image consent is OpenRouter-only; never pass images to provider.
+ // Only explicitly consented images reach allowlisted vision providers.
  for(const provider of ordered){
   if(skip.includes(provider.id)||Date.now()<(cooldown.get(provider.id)||0)||!CircuitV7.canAttempt(provider.id))continue;
   if(signal?.aborted)throw new DOMException("Dihentikan","AbortError");
@@ -189,7 +189,8 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
     providerMessages=[{...providerMessages[0],content:providerMessages[0].content+freeQuality(task,reasoningLevel)},...providerMessages.slice(1)];
    }
    const extendedNvidia=provider.id==="nvidia"&&Potential.nvidiaExtended()&&(!!functionTask||images.length>0);
-   const model=extendedNvidia?Potential.NVIDIA_EXTENDED_MODEL:provider.model;
+   const groqVision=provider.id==="groq"&&images.length>0;
+   const model=groqVision?"qwen/qwen3.8-27b":extendedNvidia?Potential.NVIDIA_EXTENDED_MODEL:provider.model;
    const localFunction=!!functionTask&&(["groq","workers_ai","openrouter","typhoon","zai"].includes(provider.id)||extendedNvidia||provider.id==="sealion"&&model===Mesh.SEA_INSTRUCT)&&format!=="json";
    const sharedFunction=!!functionTask&&!localFunction?Potential.executeFunction("aksara_calculate",functionTask,functionTask):null;
    if(sharedFunction)providerMessages=[...providerMessages,{role:"user",content:"Gateway telah menjalankan fungsi kalkulator yang diminta. Gunakan hasil ini, bukan rekaan: "+JSON.stringify(sharedFunction)}];
@@ -213,7 +214,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
    if(format==="json"&&!builtTools.length){delete body.stream;if(["groq","openrouter","workers_ai","zai"].includes(provider.id))body.response_format={type:"json_object"};}
    if(provider.id==="openrouter")openRouterBody(body,["low","medium","high"].includes(reasoningLevel)?reasoningLevel:"low");
    // Groq GPT-OSS 120B supports bounded effort. Never return hidden reasoning to visitors.
-   if(provider.id==="groq"){
+   if(provider.id==="groq"&&!groqVision){
      body.reasoning_effort=simple?"low":["low","medium","high"].includes(reasoningLevel)?reasoningLevel:"medium";
      body.include_reasoning=false;
    }
@@ -303,7 +304,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
    }
    const finishReason=String(data?.choices?.[0]?.finish_reason||"");
    return {reply:text.trim().slice(0,40000),provider:provider.id,model:data.model||body.model,usage:data.usage||null,partial:finishReason==="length"||text.length>40000,task,attempts,elapsedMs:Date.now()-attemptStarted,
-     reasoningRequested:reasoningLevel,reasoningParameterSent:provider.id==="groq"||provider.id==="workers_ai"||!!body.reasoning||!!body.thinking||!!body.chat_template_kwargs||Number.isFinite(body.reasoning_budget)||body.reasoning_effort==="high",toolsOffered:builtTools.map(t=>t.type),sources:provider.id==="groq"&&Capabilities.executed(provider.id,data).includes("browser_search")?Potential.groqSources(data):[],toolsUsed:[...Capabilities.executed(provider.id,data),...(functionExecuted?["native_function_calculator"]:[]),...(sharedFunction?["gateway_function_calculator"]:[]),...(images.length?["consented_image_fallback"]:[])]};
+     reasoningRequested:reasoningLevel,reasoningParameterSent:provider.id==="groq"&&!groqVision||provider.id==="workers_ai"||!!body.reasoning||!!body.thinking||!!body.chat_template_kwargs||Number.isFinite(body.reasoning_budget)||body.reasoning_effort==="high",toolsOffered:builtTools.map(t=>t.type),sources:provider.id==="groq"&&Capabilities.executed(provider.id,data).includes("browser_search")?Potential.groqSources(data):[],toolsUsed:[...Capabilities.executed(provider.id,data),...(functionExecuted?["native_function_calculator"]:[]),...(sharedFunction?["gateway_function_calculator"]:[]),...(images.length?["consented_image_fallback"]:[])]};
   }catch(err){
    if(signal?.aborted)throw err;
    if(emitted){
