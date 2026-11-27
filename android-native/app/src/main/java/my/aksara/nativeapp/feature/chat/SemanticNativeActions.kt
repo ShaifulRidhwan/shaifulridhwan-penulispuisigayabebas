@@ -26,9 +26,11 @@ internal object SemanticNativeActions {
         if(tool in setOf(NativeToolRouter.Tool.STUDIO_GENERATE,NativeToolRouter.Tool.RESEARCH)&&(argument.isBlank()||argument.length>850||argument.any{it.isISOControl()}))return null
         return NativeRuntimePlanner.Plan(listOf(NativeToolRouter.Request(tool,argument)))
     }
-    suspend fun resolve(api:ChatApi,question:String):NativeActionDirective?=try{
+    suspend fun resolve(api:ChatApi,question:String,priorImagePrompt:String="",allowContextFallback:Boolean=false):NativeActionDirective?=try{
         withTimeoutOrNull(13_000L){
-            val result=api.post(BackendRoutes.CHAT,JSONObject().put("question",question).put("nativeIntentOnly",true))
+            val payload=JSONObject().put("question",question).put("nativeIntentOnly",true).put("contextFallback",allowContextFallback)
+            if(priorImagePrompt.isNotBlank())payload.put("nativeIntentImageContext",priorImagePrompt.take(850))
+            val result=api.post(BackendRoutes.CHAT,payload)
             if(result.optString("intentStatus")=="resolved")NativeActionDirective.parse(result.optJSONObject("nativeAction"))else null
         }
     }catch(e:CancellationException){throw e}catch(_:Exception){null}
