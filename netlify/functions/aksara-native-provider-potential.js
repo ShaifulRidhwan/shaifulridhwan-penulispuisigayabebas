@@ -26,7 +26,7 @@ function manifest({env=process.env,providers=[],model="",freeModels=[]}={}){
    row("openrouter",{reasoning:feature(true,enabled("openrouter"),"free_model_dependent"),multimodal:feature(true,enabled("openrouter"),"explicit_image_consent_free_model"),webFetch:feature(true,enabled("openrouter")&&f.toolExecutionEnabled&&yes(env,"AKSARA_OPENROUTER_FETCH_ENABLED",true),"model_dependent"),paidSearch:feature(true,enabled("openrouter")&&f.toolExecutionEnabled&&yes(env,"AKSARA_OPENROUTER_PAID_SEARCH_ENABLED"),"explicit_owner_opt_in"),structuredOutput:feature(true,enabled("openrouter"),"json_object_model_dependent"),functionCalling:feature(true,enabled("openrouter")&&f.toolExecutionEnabled,"bounded_calculator_model_dependent")})
    ,row("zai",{reasoning:feature(true,enabled("zai"),"adaptive"),functionCalling:feature(true,enabled("zai")&&f.toolExecutionEnabled,"bounded_calculator"),structuredOutput:feature(true,enabled("zai"),"json_object")})
    ,row("typhoon",{functionCalling:feature(true,enabled("typhoon")&&f.toolExecutionEnabled,"bounded_calculator")})
-   ,row("sealion",{reasoning:feature(true,enabled("sealion")&&Mesh.seaModel(env)===Mesh.SEA_REASONING,"adaptive"),functionCalling:feature(true,enabled("sealion")&&f.toolExecutionEnabled&&Mesh.seaModel(env)===Mesh.SEA_INSTRUCT,"bounded_calculator")})
+   ,row("sealion",{reasoning:feature(true,enabled("sealion")&&Mesh.seaModel(env)===Mesh.SEA_REASONING,"adaptive"),functionCalling:feature(true,enabled("sealion")&&f.toolExecutionEnabled&&Mesh.seaModel(env)===Mesh.SEA_INSTRUCT,"bounded_calculator"),embeddings:feature(true,enabled("sealion")&&f.toolExecutionEnabled&&yes(env,"AKSARA_SEALION_EMBEDDINGS_ENABLED"),"public_query_only")})
    ,row("crowllm",{})
    ,{id:"ai_horde",configured:require("./lib/aksara-horde-queue").configured(env),features:{chat:feature(false,false,"queue_only"),imageGeneration:feature(true,require("./lib/aksara-horde-queue").configured(env)&&env.STUDIO_DISABLED!=="true","studio_queue_explicit_selection")}}
   ],
@@ -136,7 +136,7 @@ async function discoverModels({env=process.env,providers=[],signal,fetchFn=fetch
   }catch(_){return old?{...old,status:"metadata_stale"}:{id:spec.id,status:"metadata_unavailable",models:[]};}
  }));
 }
-async function embedPublic(q,sources,{env=process.env,signal,fetchFn=fetch}={}){
+async function embedNvidiaPublic(q,sources,{env=process.env,signal,fetchFn=fetch}={}){
  if(!yes(env,"AKSARA_NVIDIA_EMBEDDINGS_ENABLED")||!yes(env,"NVIDIA_FREE_CONFIRMED")||env.AKSARA_DISABLE_TOOLS==="true"||!configured(env,"NVIDIA_API_KEY")||!safePublicQuery(q)||signal?.aborted)return sources;
  const list=sources.slice(0,6);
  if(list.length<2||list.some(x=>!["search-snippet","tavily-search"].includes(x.kind)||!x.extract))return sources;
@@ -157,6 +157,29 @@ async function embedPublic(q,sources,{env=process.env,signal,fetchFn=fetch}={}){
   observe("nvidia","embeddings");
   return ranked.sort((a,b)=>b.rerankScore-a.rerankScore);
  }catch(_){return sources;}
+}
+async function embedPublic(q,sources,options={}){
+ const ranked=await embedNvidiaPublic(q,sources,options);
+ if(ranked.some(s=>Number.isFinite(s.rerankScore)))return ranked;
+ const {env=process.env,signal,fetchFn=fetch}=options;
+ if(!yes(env,"AKSARA_SEALION_EMBEDDINGS_ENABLED")||!yes(env,"AKSARA_FREE_FALLBACKS")||env.AKSARA_DISABLE_TOOLS==="true"||!configured(env,"SEALION_API_KEY")||!safePublicQuery(q)||signal?.aborted)return ranked;
+ const list=ranked.slice(0,6);
+ if(list.length<2||list.some(x=>!["search-snippet","tavily-search"].includes(x.kind)||!x.extract))return ranked;
+ try{
+  const input=[q,...list.map(x=>String(x.extract).slice(0,1200))];
+  const timeout=signal?AbortSignal.any([signal,AbortSignal.timeout(2200)]):AbortSignal.timeout(2200);
+  const res=await fetchFn("https://api.sea-lion.ai/v1/embeddings",{method:"POST",headers:{Authorization:"Bearer "+env.SEALION_API_KEY.trim(),"Content-Type":"application/json"},body:JSON.stringify({model:"aisingapore/SEA-LION-ModernBERT-Embedding-600M",input}),signal:timeout,redirect:"error"});
+  if(!res.ok)return ranked;
+  const data=await res.json();
+  if(!Array.isArray(data.data)||data.data.length!==input.length)return ranked;
+  const rows=[...data.data].sort((a,b)=>a.index-b.index);
+  if(rows.some((row,i)=>row.index!==i||!Array.isArray(row.embedding)||row.embedding.length!==1024||row.embedding.some(n=>!Number.isFinite(n))))return ranked;
+  const a=rows[0].embedding,normA=Math.hypot(...a);
+  if(!normA||!Number.isFinite(normA))return ranked;
+  const result=list.map((x,i)=>{const b=rows[i+1].embedding,normB=Math.hypot(...b);if(!normB||!Number.isFinite(normB))throw Error("invalid_vector");const score=a.reduce((sum,v,j)=>sum+(v/normA)*(b[j]/normB),0);return {...x,rerankScore:score,rerankProvider:"sealion"};});
+  observe("sealion","embeddings");
+  return [...result.sort((a,b)=>b.rerankScore-a.rerankScore),...ranked.slice(6)];
+ }catch(_){return ranked;}
 }
 function groqSources(data){
  const message=data?.choices?.[0]?.message,rows=[];
