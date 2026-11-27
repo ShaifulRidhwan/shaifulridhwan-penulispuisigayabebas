@@ -1,5 +1,7 @@
 package my.aksara.nativeapp.feature.chat
 
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -23,6 +25,7 @@ import java.util.Date
     val agentNames=listOf("OpenCode","Hermes Agent")
     var installedAgents by remember(context){mutableStateOf(emptySet<String>())}
     var hermesEvidence by remember(context){mutableStateOf("Unverified")}
+    var hermesPhase by remember(context){mutableStateOf("")}
     LaunchedEffect(context){
         while(true){
             installedAgents=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
@@ -37,13 +40,17 @@ import java.util.Date
             hermesEvidence=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
                 val root=AksaraLinuxRuntime.rootfs(context)
                 when{
+                    File(root,"root/.local/state/aksara-agents/install-pending-hermes").isFile->"Install pending"
                     File(root,"root/.local/state/aksara-agents/setup-pending-hermes").isFile->"Setup required"
                     File(root,"root/.local/state/aksara-agents/ready-hermes").isFile->"Test passed"
                     !File(root,"root/.hermes/config.yaml").isFile->"Setup required"
                     else->"Installed"
                 }
             }
-            kotlinx.coroutines.delay(3000)
+            hermesPhase=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
+                runCatching{ val file=File(AksaraLinuxRuntime.rootfs(context),"root/.local/state/aksara-agents/hermes-phase"); if(file.isFile&&file.length() in 1L..256L)file.readText().trim().take(100) else "" }.getOrDefault("")
+            }
+            kotlinx.coroutines.delay(2000)
         }
     }
     val liveSessions by my.aksara.nativeapp.core.linux.LinuxMonitorSnapshot.sessions.collectAsState()
@@ -107,17 +114,23 @@ import java.util.Date
                 val active=liveSessions.any{it.name==name && it.running && !it.ended}
                 val features=if(id=="opencode")listOf("Code generation","Debugging","Repository analysis","Terminal execution") else listOf("Persistent memory","Skill learning","Adaptive reasoning","Tool execution")
                 val accent=AksaraColors.gold
+                val pending=id=="hermes"&&hermesEvidence in setOf("Install pending","Setup required")
+                val pulse=if(active){
+                    val transition=rememberInfiniteTransition(label="agent-pulse")
+                    val opacity by transition.animateFloat(initialValue=.35f,targetValue=1f,animationSpec=infiniteRepeatable(tween(1000),RepeatMode.Reverse),label="agent-icon")
+                    opacity
+                }else 1f
                 AksaraGlassSurface(Modifier.fillMaxWidth(),radius=16.dp,blur=8.dp){
-                    Column(Modifier.fillMaxWidth().background(accent.copy(alpha=.055f)).padding(11.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                    Column(Modifier.fillMaxWidth().background(accent.copy(alpha=.055f)).padding(9.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
                         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
-                            Box(Modifier.size(38.dp).background(accent.copy(alpha=.12f),androidx.compose.foundation.shape.RoundedCornerShape(11.dp)),contentAlignment=Alignment.Center){
-                                AksaraIcon(if(id=="opencode")"code" else "brain",Modifier.size(24.dp),accent)
+                            Box(Modifier.size(36.dp).background(accent.copy(alpha=.12f),androidx.compose.foundation.shape.RoundedCornerShape(11.dp)).border(1.dp,accent.copy(alpha=.55f*pulse),androidx.compose.foundation.shape.RoundedCornerShape(11.dp)),contentAlignment=Alignment.Center){
+                                AksaraIcon(if(id=="opencode")"code" else "brain",Modifier.size(24.dp),accent.copy(alpha=pulse))
                             }
                             Column(Modifier.weight(1f)){
                                 AksaraText(name,size=15f,line=19f,weight=700,color=accent)
                                 AksaraText(if(id=="opencode")"Agentic Software Engineering" else "Adaptive Agentic Intelligence",size=10f,line=13f,color=AksaraColors.muted)
                             }
-                            AksaraText(if(active)"Session active" else if(installed && id=="hermes")hermesEvidence else if(installed)"Installed" else "Not installed",size=9f,color=if(active||(installed&&id=="hermes"&&hermesEvidence=="Test passed"))ProviderStatusPalette.online else accent)
+                            AksaraText(if(pending)hermesEvidence else if(active)"Session active" else if(installed && id=="hermes")hermesEvidence else if(installed)"Installed" else "Not installed",size=9f,color=if(!pending&&(active||(installed&&id=="hermes"&&hermesEvidence=="Test passed")))ProviderStatusPalette.online else accent)
                         }
                         features.chunked(2).forEach{pair->
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
@@ -129,7 +142,8 @@ import java.util.Date
                                 }
                             }
                         }
-                        AksaraButton(if(active)"Open "+name else if(installed && !(id=="hermes"&&hermesEvidence=="Setup required"))"Launch "+name else "First Setup · "+name,{
+                        if(id=="hermes"&&hermesEvidence=="Install pending"&&hermesPhase.isNotBlank()) AksaraText(hermesPhase,size=9f,line=12f,color=accent)
+                        AksaraButton(if(active)"Open "+name else if(id=="hermes"&&hermesEvidence=="Install pending")"Resume Setup" else if(installed && !pending)"Launch "+name else "First Setup · "+name,{
                             AksaraLinuxRuntime.requestAgent(id)
                             onOpenLinux()
                         },Modifier.fillMaxWidth(),height=34.dp,radius=10.dp,size=11f)
