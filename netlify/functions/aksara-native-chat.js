@@ -117,7 +117,7 @@ function systemParts(r){
 }
 function systemFor(r){return Analysis.prompt(systemParts(r)).text;}
 function contextFor(r,research){
- const refs=ResearchV5.rank(r.publicQuery||r.q,research?.sources).map(x=>({title:boundedText(x.title,140),url:Evidence.safeUrl(x.url),extract:boundedText(x.extract,1200)})).filter(x=>x.url);
+ const refs=ResearchV5.rank(r.publicQuery||r.q,research?.sources).map(x=>({title:boundedText(x.title,140),url:Evidence.safeUrl(x.url),extract:boundedText(x.extract,x.kind==="native-page"?3600:1200)})).filter(x=>x.url);
  const decisions=Analysis.decisionLedger(r.history);
  const docProfile=Analysis.document(r.q,r.doc);
  const literary=r.domain==="literature"?(r.doc?Analysis.literary(r.doc):null):null;
