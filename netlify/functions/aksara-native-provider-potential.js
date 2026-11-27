@@ -1,0 +1,70 @@
+"use strict";
+// Native capability contract. Configuration is not proof of execution.
+// All outbound research gets only the bounded public query, never session context.
+const Google=require("./aksara-google-grounding");
+const Security=require("./aksara-security-shield");
+const Tavily=require("./aksara-tavily");
+const Evidence=require("./aksara-evidence-audit");
+const Cloudflare=require("./aksara-cloudflare-rest");
+const yes=(env,key,defaultOn=false)=>defaultOn?env[key]!=="false":env[key]==="true";
+const configured=(env,key)=>typeof env[key]==="string"&&!!env[key].trim();
+const safePublicQuery=q=>typeof q==="string"&&q.length>=4&&q.length<=180&&!/https?:|@|\d{6,}|(?:api.?key|token|password|kata laluan|rahsia|peribadi|private|alamat rumah|credential|passport|pasport|otp)/i.test(q);
+function manifest({env=process.env,providers=[],model="",freeModels=[]}={}){
+ const f=Security.flags(env),enabled=id=>providers.some(p=>p.id===id);
+ const slots=["GEMINI_API_KEY","GEMINI_API_KEY_2","GEMINI_API_KEY_3","GEMINI_API_KEY_4"].filter(k=>configured(env,k)).length;
+ const row=(id,features)=>({id,configured:id==="gemini"?slots>0:enabled(id),features});
+ const feature=(supported,configured,execution)=>({supported,configured:!!configured,execution,verified:false});
+ return {revision:1,scope:"configuration_and_adapter_contract_not_live_verification",
+  providers:[
+   row("gemini",{chat:feature(true,slots&&f.aiEnabled,"native"),reasoning:feature(true,slots&&f.aiEnabled,"high_chat"),urlContext:feature(true,slots&&f.toolExecutionEnabled&&yes(env,"ENABLE_URL_CONTEXT",true),"native"),googleSearch:feature(true,slots&&f.researchEnabled&&f.toolExecutionEnabled&&yes(env,"AKSARA_GOOGLE_SEARCH_GROUNDING"),"isolated_public_fallback"),codeExecution:feature(true,slots&&f.toolExecutionEnabled&&yes(env,"ENABLE_CODE_EXECUTION",true),"native_explicit"),structuredOutput:feature(true,slots,"native_json"),multimodal:feature(true,slots,"gemini_only_consent"),embeddings:feature(true,configured(env,"GEMINI_API_KEY")&&f.semanticEnabled&&yes(env,"AKSARA_NATIVE_EMBEDDINGS"),"native_semantic"),functionCalling:feature(true,false,"not_wired")}),
+   row("groq",{reasoning:feature(true,enabled("groq"),"high_chat"),browserSearch:feature(true,enabled("groq")&&f.toolExecutionEnabled&&yes(env,"AKSARA_GROQ_BROWSER_ENABLED",true),"public_only"),codeExecution:feature(true,enabled("groq")&&f.toolExecutionEnabled&&yes(env,"AKSARA_GROQ_CODE_ENABLED",true),"public_explicit"),structuredOutput:feature(true,enabled("groq"),"json_object"),functionCalling:feature(true,false,"not_wired")}),
+   row("workers_ai",{reasoning:feature(true,enabled("workers_ai"),"high_chat"),functionCalling:feature(true,false,"not_wired"),rerank:feature(true,false,"not_wired_native")}),
+   row("nvidia",{reasoning:feature(true,enabled("nvidia"),"high_chat"),functionCalling:feature(true,false,"not_wired"),embeddings:feature(true,false,"not_wired_native")}),
+   row("openrouter",{reasoning:feature(true,enabled("openrouter"),"free_model_dependent"),webFetch:feature(true,enabled("openrouter")&&f.toolExecutionEnabled&&yes(env,"AKSARA_OPENROUTER_FETCH_ENABLED",true),"model_dependent"),paidSearch:feature(true,enabled("openrouter")&&f.toolExecutionEnabled&&yes(env,"AKSARA_OPENROUTER_PAID_SEARCH_ENABLED"),"explicit_owner_opt_in"),structuredOutput:feature(true,enabled("openrouter"),"json_object_model_dependent"),functionCalling:feature(true,false,"not_wired")})
+  ],
+  shared:{nativeRead:f.researchEnabled&&f.toolExecutionEnabled,nativeCrawl:f.researchEnabled&&f.toolExecutionEnabled,calculator:f.toolExecutionEnabled,tavily:f.researchEnabled&&yes(env,"AKSARA_TAVILY_ENABLED")&&configured(env,"TAVILY_API_KEY"),brave:f.researchEnabled&&yes(env,"AKSARA_WEB_SEARCH_ENABLED")&&configured(env,"BRAVE_SEARCH_API_KEY"),geminiSlots:slots,workersRest:Cloudflare.readiness(env).enabled,freeModelCount:freeModels.length,primaryModel:model}};
+}
+function wantsCode(r){
+ return r?.purpose==="chat"&&!r.url&&!r.search&&r.format!=="json"&&!r.media?.length&&!r.files?.length&&!r.doc&&
+ /\b(?:jalankan|run|execute|laksanakan|uji|test)\b.{0,45}\b(?:python|kod|code|script|skrip|program)\b|\b(?:python|kod|code|script|skrip)\b.{0,45}\b(?:jalankan|execute|run|uji)\b/i.test(r.q||"");
+}
+function geminiTools(r,research,flags,env=process.env){
+ if(!flags.toolExecutionEnabled)return [];
+ if(r.url&&research.status!=="page-read"&&yes(env,"ENABLE_URL_CONTEXT",true))return [{url_context:{}}];
+ if(wantsCode(r)&&yes(env,"ENABLE_CODE_EXECUTION",true))return [{code_execution:{}}];
+ return [];
+}
+function codeEvidence(candidate){
+ const parts=candidate?.content?.parts||[];
+ return parts.some(p=>p?.codeExecutionResult?.outcome==="OUTCOME_OK");
+}
+// Public search fallback uses Google metadata plus the provider's grounded synthesis.
+// The synthesis is not presented as a quote from any one cited page.
+async function googleFallback(q,{env=process.env,signal,deadline=Date.now()+5000,search=Google.search}={}){
+ if(!yes(env,"AKSARA_GOOGLE_SEARCH_GROUNDING")||env.AKSARA_DISABLE_TOOLS==="true"||env.AKSARA_DISABLE_RESEARCH==="true"||!safePublicQuery(q)||!configured(env,"GEMINI_API_KEY")||deadline-Date.now()<1000||signal?.aborted)return null;
+ const result=await search({question:q,apiKey:env.GEMINI_API_KEY,signal,deadline});
+ if(result?.status!=="success"||!result.reply||!Array.isArray(result.sources))return null;
+ const sources=result.sources.map(s=>({title:String(s.title||"Google Search").slice(0,140),url:Evidence.safeUrl(s.url),extract:"",kind:"google-grounding",verifiedLive:false})).filter(s=>s.url).slice(0,6);
+ return sources.length?{status:"grounded-search",sources,groundedSummary:String(result.reply).slice(0,4000),tool:"google_search"}:null;
+}
+// A deterministic parser, not eval or shell. Only explicit, bounded arithmetic.
+// No identifiers, functions, strings, files, network or executable code.
+function arithmetic(expression){
+ if(typeof expression!=="string"||expression.length>100||!/^[0-9.+*/()% \t-]+$/.test(expression))return null;
+ const tokens=expression.match(/\d+(?:\.\d+)?|\.\d+|[()+*/%\-]/g)||[];
+ if(tokens.join("")!==expression.replace(/\s/g,"")||tokens.length>64)return null;
+ let i=0,depth=0;
+ function primary(){if(++depth>16)throw Error("depth");let v,t=tokens[i++];
+  if(t==="("){v=sum();if(tokens[i++]!==")")throw Error("paren");}
+  else if(t==="+"||t==="-")v=(t==="-"?-1:1)*primary();
+  else if(t&&/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(t))v=Number(t);
+  else throw Error("token");depth--;return v;}
+ function product(){let v=primary();while(["*","/","%"].includes(tokens[i])){const op=tokens[i++],b=primary();v=op==="*"?v*b:op==="/"?v/b:v%b;}return v;}
+ function sum(){let v=product();while(["+","-"].includes(tokens[i])){const op=tokens[i++],b=product();v=op==="+"?v+b:v-b;}return v;}
+ try{const v=sum();return i===tokens.length&&Number.isFinite(v)&&Math.abs(v)<=1e15?v:null;}catch(_){return null;}
+}
+function calculation(r,flags){if(!flags.toolExecutionEnabled||r.purpose!=="chat"||r.url||r.search||r.media?.length||r.files?.length||r.doc)return null;
+ const m=String(r.q||"").trim().match(/^(?:kira|calculate|hitung|berapa)\s*:?\s*([0-9.+*/()% \t-]+)\??$/i);
+ if(!m)return null;const value=arithmetic(m[1]);return value===null?null:{expression:m[1].trim(),value};}
+function validJson(value){try{const parsed=JSON.parse(value);return parsed!==null&&typeof parsed==="object";}catch(_){return false;}}
+module.exports={manifest,wantsCode,geminiTools,codeEvidence,googleFallback,safePublicQuery,arithmetic,calculation,validJson};
