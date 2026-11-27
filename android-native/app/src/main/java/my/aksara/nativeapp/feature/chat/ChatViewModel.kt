@@ -345,6 +345,33 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 val automaticAgent=if(!publicOnly&&BuildConfig.NATIVE_CORE_ENABLED&&effective==null&&documentText.isBlank())LiveExecutionIntent.agentObjective(question)else null
                 val nativeAgent=explicitAgent || automaticAgent!=null
                 val nativeEligible=!publicOnly&&BuildConfig.NATIVE_CORE_ENABLED&&effective==null&&documentText.isBlank()
+                if(!publicOnly && (AutonomousCore.isRequest(question)||AutonomousCore.isLegacy(question))){
+                    val ctx=getApplication<Application>()
+                    val progress:(String,String)->Unit={step,status->
+                        if(activeRequestId==requestId)mutable.update{it.copy(executionTools=it.executionTools+(step to status))}
+                    }
+                    mutable.update{it.copy(responsePhase="native_tool",executionTools=mapOf("autonomous.plan" to "queued"))}
+                    val result=try{
+                        if(AutonomousCore.isLegacy(question)){
+                            "Gunakan /agent di awal arahan. Tiada tugasan dijalankan." to false
+                        }else if(!nativeEligible){
+                            "Agent memerlukan Native Core aktif dan arahan teks tanpa lampiran. Tiada tugasan dijalankan." to false
+                        }else if(AutonomousCore.isStatus(question)){
+                            "**Aksara Autonomous · checkpoint**\n\n"+withContext(Dispatchers.IO){AutonomousJournal.status(ctx)} to true
+                        }else{
+                            val task=AutonomousCore.parse(question)
+                            val file=AutonomousCore.execute(ctx,api,assistant.id,task,progress)
+                            "**Aksara Autonomous · hasil tersedia**\n\n"+file.name+" · "+file.length()+" bytes\n"+(if(file.extension=="py")"Kod sumber sahaja, tidak dijalankan.\n" else "")+"Gunakan Play (video), Save atau Share." to true
+                        }
+                    }catch(e:CancellationException){throw e}catch(e:Exception){
+                        progress("autonomous.task","unavailable")
+                        "**Aksara Autonomous · gagal**\n\n"+(e.message?.take(200)?:"Runtime tidak tersedia.")+"\nID: "+assistant.id to false
+                    }
+                    ensureActive()
+                    if(activeRequestId!=requestId)return@launch
+                    mutable.update{v->v.copy(messages=v.messages.map{if(it.id==assistant.id)it.copy(text=result.first,incomplete=false,provider="aksara_local",model="autonomous-core-v5",researchStatus=if(result.second)"native_observation" else "native_unavailable",toolsUsed=listOf("autonomous.artifact"))else it},lastProvider="aksara_local",lastModel="autonomous-core-v5",completedRequests=v.completedRequests+1,responsePhase="finalizing")}
+                    return@launch
+                }
                 val localCandidate=if(nativeEligible)
                     (if(nativeAgent)NativeRuntimePlanner.agentPlan(automaticAgent?.let{"/agent native: "+it}?:question) else NativeRuntimePlanner.plan(LiveExecutionIntent.nativeQuestion(question),previous)) else null
                 val localImage=localCandidate?.requests?.singleOrNull()?.takeIf{it.tool==NativeToolRouter.Tool.STUDIO_GENERATE}
