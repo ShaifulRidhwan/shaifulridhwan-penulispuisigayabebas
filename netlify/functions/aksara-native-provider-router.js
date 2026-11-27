@@ -9,6 +9,7 @@ const {boundedHistory,boundedText,requestControl,readSSE}=require("./lib/aksara-
 const Registry=require("./aksara-native-model-registry-v5");
 const CircuitV7=require("./aksara-circuit-breaker-v7").create();
 const Capabilities=require("./aksara-capabilities");
+const Potential=require("./aksara-native-provider-potential");
 const cooldown=new Map();
 const freeQuotaFailures=new Map(); // 402: real upstream free-quota exhaustion, not a 15-second outage.
 const FREE_QUOTA_RECHECK_MS=15*60*1000;
@@ -75,7 +76,7 @@ async function runWorkersAI(ai,model,body,signal){
   // Cloudflare GLM model schema: enable_thinking, not reasoning_effort,
   // is the authoritative switch. Avoid hidden reasoning on lightweight turns.
   chat_template_kwargs:{enable_thinking:effort==="high",clear_thinking:true},
-  store:false},{signal});}
+  store:false,...(body.tools?{tools:body.tools,tool_choice:body.tool_choice,parallel_tool_calls:false}:{}),...(body.response_format?{response_format:body.response_format}:{})},{signal});}
  catch(err){
   // Only a bounded classification, never provider raw errors, prompts or API keys.
   const message=String(err?.message||"").toLowerCase();
@@ -128,10 +129,11 @@ function blockedClassifierPrefix(text){
 function errorToCooldown(status){
  return status===429?60000:status>=500||status===408?20000:status===401||status===403||status===404?300000:15000;
 }
-async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,bufferedTimeoutMs=timeoutMs,deadline=Date.now()+15000,signal,onDelta,skip=[],only=null,reasoningLevel="medium",task="general",prefer="",reaction=false,firstResponseDeadline=deadline,systemPrefix="",mediaImages=[],cloudflareAI=null,webIntent=null,nativeTransport=true,synthetic=false}){
+async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,bufferedTimeoutMs=timeoutMs,deadline=Date.now()+15000,signal,onDelta,skip=[],only=null,reasoningLevel="medium",task="general",prefer="",reaction=false,firstResponseDeadline=deadline,systemPrefix="",mediaImages=[],cloudflareAI=null,webIntent=null,nativeTransport=true,synthetic=false,format="default",functionTask=null}){
  const images=Array.isArray(mediaImages)?mediaImages.slice(0,3).filter(x=>
    x&&["image/jpeg","image/png","image/webp"].includes(x.mimeType)&&
    typeof x.data==="string"&&x.data.length<=4800000&&/^[A-Za-z0-9+/]+={0,2}$/.test(x.data)):[];
+ if(Array.isArray(mediaImages)&&mediaImages.length!==images.length)return {error:"unsupported_media",attempts:[]};
  const imageContent=images.length?[
   {type:"text",text:boundedText(question,30000)},
   ...images.map(x=>({type:"image_url",image_url:{url:"data:"+x.mimeType+";base64,"+x.data}}))
@@ -145,7 +147,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
  const available=configured(cloudflareAI);
  // Prefer the provider that recently completed a real answer. Preserve default order otherwise.
  const ordered=rankProviders(available,task,prefer,reasoningLevel==="high").filter(p=>
-  (!images.length||p.id==="openrouter")&&
+  (!images.length||p.id==="openrouter"||p.id==="nvidia"&&Potential.nvidiaExtended())&&
   (!Array.isArray(only)||only.includes(p.id)));
  // Explicit image consent is OpenRouter-only; never pass images to provider.
  for(const provider of ordered){
@@ -169,7 +171,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
    if(provider.id==="openrouter"){headers["HTTP-Referer"]="https://shaifulridhwan-penulispuisigayabebas.netlify.app";headers["X-Title"]="Aksara A.I.";}
    // Preserve medium reasoning for concept and follow-up questions. Only genuine
    // low-effort turns should be reduced to the fastest GPT-OSS setting.
-   const simple=!!reaction||(["conversation","general","explain"].includes(task)&&reasoningLevel==="low");
+   const simple=reasoningLevel!=="high"&&(!!reaction||(["conversation","general","explain"].includes(task)&&reasoningLevel==="low"));
    const outputLimit=nativeTransport?Math.max(400,Math.min(4400,maxTokens)):Math.min(reaction?500:simple?1500:6000,Math.max(400,maxTokens,reasoningLevel==="high"&&["technical","critique","hypothetical"].includes(task)?2200:0));
    // Keep the complete intentional personality in an identical first message.
    // Per-turn guidance has its own system message, allowing whole-message
@@ -183,7 +185,13 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
    if(!nativeTransport&&(provider.id==="openrouter"||provider.id==="workers_ai")){
     providerMessages=[{...providerMessages[0],content:providerMessages[0].content+freeQuality(task,reasoningLevel)},...providerMessages.slice(1)];
    }
-   const builtTools=Capabilities.offered(provider.id,webIntent||{});
+   const extendedNvidia=provider.id==="nvidia"&&Potential.nvidiaExtended()&&(!!functionTask||images.length>0);
+   const model=extendedNvidia?Potential.NVIDIA_EXTENDED_MODEL:provider.model;
+   const localFunction=!!functionTask&&(["groq","workers_ai","openrouter"].includes(provider.id)||extendedNvidia)&&format!=="json";
+   const sharedFunction=!!functionTask&&provider.id==="nvidia"&&!extendedNvidia?Potential.executeFunction("aksara_calculate",functionTask,functionTask):null;
+   if(sharedFunction)providerMessages=[...providerMessages,{role:"user",content:"Gateway telah menjalankan fungsi kalkulator yang diminta. Gunakan hasil ini, bukan rekaan: "+JSON.stringify(sharedFunction)}];
+   let functionExecuted=false;
+   const builtTools=localFunction?[Potential.functionTool()]:format==="json"?[]:Capabilities.offered(provider.id,webIntent||{});
    if(builtTools.length){
      // Older fallback prompt claimed web tools were absent. Correct it for this request.
      providerMessages=providerMessages.map((m,i)=>m.role==="system"
@@ -191,21 +199,24 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
          .replace("Tiada alat carian, URL atau pelaksanaan kod aktif.", "Alat yang dibekalkan oleh pelayan tersedia.")}
        :m);
    }
-   const body={model:provider.model,messages:providerMessages,temperature:0.35,max_tokens:outputLimit,...(onDelta?{stream:true}:{} )};
+   const body={model,messages:providerMessages,temperature:0.35,max_tokens:outputLimit,...(onDelta?{stream:true}:{} )};
    if(builtTools.length){
      body.tools=builtTools;
      // Buffered result carries executed_tools metadata; SSE deltas do not.
      delete body.stream;
    }
+   if(localFunction)body.tool_choice="required";
    if(provider.id==="groq"&&builtTools.some(t=>t.type==="browser_search"||t.type==="code_interpreter"))body.tool_choice="required";
+   if(format==="json"&&!builtTools.length){delete body.stream;if(["groq","openrouter","workers_ai"].includes(provider.id))body.response_format={type:"json_object"};}
    if(provider.id==="openrouter")openRouterBody(body,["low","medium","high"].includes(reasoningLevel)?reasoningLevel:"low");
    // Groq GPT-OSS 120B supports bounded effort. Never return hidden reasoning to visitors.
    if(provider.id==="groq"){
      body.reasoning_effort=simple?"low":["low","medium","high"].includes(reasoningLevel)?reasoningLevel:"medium";
      body.include_reasoning=false;
    }
-   if(provider.id==="nvidia"&&reasoningLevel==="high"&&!synthetic)body.chat_template_kwargs={enable_thinking:true};
-   const res=provider.id==="workers_ai"?await runWorkersAI(cloudflareAI,provider.model,{...body,reasoning_effort:simple?"low":reasoningLevel},control.signal):await fetch(provider.url,{method:"POST",headers,body:JSON.stringify(body),signal:control.signal});
+   if(provider.id==="nvidia"&&reasoningLevel==="high"&&!synthetic){if(extendedNvidia)body.reasoning_effort="high";else body.reasoning_budget=Math.max(512,outputLimit-1000);}
+   const send=()=>provider.id==="workers_ai"?runWorkersAI(cloudflareAI,provider.model,{...body,reasoning_effort:simple?"low":reasoningLevel},control.signal):fetch(provider.url,{method:"POST",headers,body:JSON.stringify(body),signal:control.signal});
+   const res=await send();
    if(!res.ok){
     const e=new Error("Provider HTTP "+res.status);e.status=res.status;
     const details=await res.json().catch(()=>({}));
@@ -226,8 +237,8 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
     throw e;
    }
    let data;
-   if(onDelta&&res.body&&/text\/event-stream/i.test(res.headers?.get("content-type")||"")){
-    let full="",finish="",model=provider.model,usage=null,started=false,sent=0;
+   if(body.stream&&onDelta&&res.body&&/text\/event-stream/i.test(res.headers?.get("content-type")||"")){
+    let full="",finish="",model=body.model,usage=null,started=false,sent=0;
     await readSSE(res.body,chunk=>{
      if(chunk.model)model=chunk.model;
      if(classifierModel(model))throw Object.assign(new Error("Classifier is not a chat model"),{status:502});
@@ -253,28 +264,41 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
     control.extend(Math.min(bufferedTimeoutMs,firstResponseDeadline-Date.now()));
     data=await res.json();
    }
+   if(localFunction&&!data?.error){
+    const message=data?.choices?.[0]?.message;
+    const calls=message?.tool_calls;
+    const call=Array.isArray(calls)&&calls.length===1?calls[0]:null;
+    const result=call?.type==="function"&&typeof call.id==="string"&&call.id.length<=200?Potential.executeFunction(call.function?.name,call.function?.arguments,functionTask):null;
+    if(!result||control.signal.aborted||deadline-Date.now()<1000)throw Object.assign(new Error("Invalid function call"),{status:502,reason:"invalid_function_call"});
+    if(provider.id==="openrouter"){const chosen=String(data.model||"");if(!/^[a-z0-9._/-]+:free$/i.test(chosen))throw Object.assign(new Error("Free tool model could not be pinned"),{status:502,reason:"free_model_unverified"});body.model=chosen;}
+    body.messages=[...body.messages,{role:"assistant",content:message.content||null,tool_calls:calls,...(message.reasoning_details?{reasoning_details:message.reasoning_details}:{})},{role:"tool",tool_call_id:call.id,content:JSON.stringify(result)}];
+    body.tool_choice="none";
+    const second=await send();if(!second.ok)throw Object.assign(new Error("Function response failed"),{status:second.status,reason:"function_response_failed"});
+    data=await second.json();functionExecuted=true;
+   }
    if(data?.error)throw Object.assign(new Error("Provider gateway error"),{status:Number(data.error.code)||502,reason:"gateway_error"});
    const reply=data?.choices?.[0]?.message?.content;
    const text=typeof reply==="string"?reply:Array.isArray(reply)?reply.filter(p=>p.type==="text").map(p=>p.text).join(""):"";
    if(!text.trim())throw Object.assign(new Error("Empty response"),{reason:"empty_output",finishReason:data?.choices?.[0]?.finish_reason||"",outputTokens:data?.usage?.completion_tokens});
-   validateChatReply(text,data.model||provider.model);
+   validateChatReply(text,data.model||body.model);
+   if(format==="json"){try{JSON.parse(text);}catch(_){throw Object.assign(new Error("Invalid JSON output"),{status:502,reason:"invalid_json"});}}
    if(onDelta&&!emitted){emitted=true;onDelta(text);}
    if(!synthetic){
    cooldown.delete(provider.id);CircuitV7.success(provider.id);
    freeQuotaFailures.delete(provider.id);
    preferredProvider=provider.id;
    Registry.observe(provider.id,{ok:true,latencyMs:Date.now()-attemptStarted});
-   if(provider.id==="openrouter")recentOpenRouter={model:data.model||provider.model,at:Date.now()};
-   if(provider.id==="workers_ai")recentWorkersAI={model:data.model||provider.model,at:Date.now()};
+   if(provider.id==="openrouter")recentOpenRouter={model:data.model||body.model,at:Date.now()};
+   if(provider.id==="workers_ai")recentWorkersAI={model:data.model||body.model,at:Date.now()};
    // A real answer is stronger evidence than a cached synthetic health probe.
    if(healthCache.value){
-    healthCache.value=healthCache.value.map(x=>x.id===provider.id?{...x,status:"online",model:data.model||provider.model,latencyMs:Date.now()-attemptStarted,retryAfterSeconds:0}:x);
+    healthCache.value=healthCache.value.map(x=>x.id===provider.id?{...x,status:"online",model:data.model||body.model,latencyMs:Date.now()-attemptStarted,retryAfterSeconds:0}:x);
     healthCache.time=Date.now();
    }
    }
    const finishReason=String(data?.choices?.[0]?.finish_reason||"");
-   return {reply:text.trim().slice(0,40000),provider:provider.id,model:data.model||provider.model,usage:data.usage||null,partial:finishReason==="length"||text.length>40000,task,attempts,elapsedMs:Date.now()-attemptStarted,
-     toolsOffered:builtTools.map(t=>t.type),toolsUsed:Capabilities.executed(provider.id,data)};
+   return {reply:text.trim().slice(0,40000),provider:provider.id,model:data.model||body.model,usage:data.usage||null,partial:finishReason==="length"||text.length>40000,task,attempts,elapsedMs:Date.now()-attemptStarted,
+     reasoningRequested:reasoningLevel,reasoningParameterSent:provider.id==="groq"||provider.id==="workers_ai"||!!body.reasoning||!!body.chat_template_kwargs||Number.isFinite(body.reasoning_budget)||body.reasoning_effort==="high",toolsOffered:builtTools.map(t=>t.type),sources:provider.id==="groq"&&Capabilities.executed(provider.id,data).includes("browser_search")?Potential.groqSources(data):[],toolsUsed:[...Capabilities.executed(provider.id,data),...(functionExecuted?["native_function_calculator"]:[]),...(sharedFunction?["gateway_function_calculator"]:[]),...(images.length?["consented_image_fallback"]:[])]};
   }catch(err){
    if(signal?.aborted)throw err;
    if(emitted){
@@ -351,7 +375,7 @@ async function freeCatalog(){
     return !Array.isArray(outputs)||outputs.includes("text");
    }).map(model=>({
     id:model.id.slice(0,140),
-    name:String(model.name||model.id).slice(0,140)
+    name:String(model.name||model.id).slice(0,140),contextLength:Number(model.context_length)||null,modalities:Array.isArray(model.architecture?.input_modalities)?model.architecture.input_modalities.filter(x=>["text","image","audio","video","file"].includes(x)):[],supportedParameters:Array.isArray(model.supported_parameters)?model.supported_parameters.filter(x=>["tools","tool_choice","reasoning","include_reasoning","response_format","structured_outputs","max_tokens"].includes(x)):[]
    })).sort((a,b)=>a.name.localeCompare(b.name,"ms"));
    const result={status:"ready",models:models.slice(0,150),total:models.length,checkedAt:Date.now()};
    freeCatalogCache.time=Date.now();freeCatalogCache.value=result;

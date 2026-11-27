@@ -53,15 +53,22 @@ function create({env=process.env,fetchFn=globalThis.fetch}={}){
  const config=settings(env);
  if(!config||typeof fetchFn!=="function")return null;
  return {
+  async rerankPublic(query,extracts,{signal}={}){
+   if(env.AKSARA_WORKERS_RERANK_ENABLED!=="true"||typeof query!=="string"||query.length>180||!Array.isArray(extracts)||extracts.length<2||extracts.length>6)return [];
+   const timeout=signal?AbortSignal.any([signal,AbortSignal.timeout(1800)]):AbortSignal.timeout(1800);
+   const response=await fetchFn(BASE+config.account+"/ai/run/@cf/baai/bge-reranker-base",{method:"POST",headers:{Authorization:"Bearer "+config.token,"Content-Type":"application/json"},body:JSON.stringify({query,contexts:extracts.map(text=>({text:String(text).slice(0,1200)})),top_k:extracts.length}),signal:timeout,redirect:"error",cache:"no-store"});
+   if(!response.ok)return [];
+   const data=await response.json();return Array.isArray(data?.result?.response)?data.result.response:[];
+  },
   async run(model,input,{signal,timeoutMs}={}){
    // Explicit allowlist avoids letting a prompt or caller make arbitrary API requests.
    if(model!==MODEL)throw Object.assign(new Error("Workers AI model not allowed"),{status:400});
    const payload={messages:Array.isArray(input?.messages)?input.messages:[],
      temperature:Number.isFinite(input?.temperature)?input.temperature:0.35,
-     max_completion_tokens:Math.min(1700,Math.max(128,Number(input?.max_completion_tokens)||650)),
+     max_completion_tokens:Math.min(input?.chat_template_kwargs?.enable_thinking===true?4400:1700,Math.max(128,Number(input?.max_completion_tokens)||650)),
      stream:input?.stream===true,
      chat_template_kwargs:input?.chat_template_kwargs||{enable_thinking:false,clear_thinking:true},
-     store:false};
+     store:false,...(Array.isArray(input?.tools)&&input.tools.length===1&&input.tools[0]?.function?.name==="aksara_calculate"?{tools:input.tools,tool_choice:input.tool_choice==="none"?"none":"required",parallel_tool_calls:false}:{}),...(input?.response_format?.type==="json_object"?{response_format:{type:"json_object"}}:{})};
    if(!payload.messages.length)throw Object.assign(new Error("Workers AI messages required"),{status:400});
    // Keep the REST fallback inside Netlify's response budget. Streaming
    // previously waited 40s while Netlify's NDJSON route expired at 26s.

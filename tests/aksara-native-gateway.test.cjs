@@ -413,3 +413,74 @@ test("MAX web: same origin bounded crawl and private address rejection",async()=
  assert.equal(result.sources.length,4);assert.equal(seen.length,4);assert.ok(seen.every(u=>u.startsWith(url)));
  assert.equal(require("../netlify/functions/aksara-evidence-audit").summarize({sources:result.sources,toolsUsed:["native_web_crawl"]}).level,"page_text");
 });
+
+const Potential=require("../netlify/functions/aksara-native-provider-potential");
+test("provider potential manifest reports configuration without credentials or false live verification",()=>{
+ const env={GEMINI_API_KEY:"secret-test-only",AKSARA_GOOGLE_SEARCH_GROUNDING:"true",TAVILY_API_KEY:"secret-tavily",AKSARA_TAVILY_ENABLED:"true"};
+ const m=Potential.manifest({env,providers:[{id:"groq"}]});
+ assert.equal(m.providers.length,5);assert.equal(m.shared.geminiSlots,1);assert.equal(m.shared.tavily,true);
+ assert.equal(m.providers[0].features.googleSearch.configured,true);
+ assert.equal(m.providers[0].features.googleSearch.verified,false);
+ assert.doesNotMatch(JSON.stringify(m),/secret-test-only|secret-tavily/);
+});
+test("native deterministic arithmetic and allowlisted function reject arbitrary expressions",()=>{
+ for(const [expression,result] of [["(37+3)*24",960],["2+3*4",14],["-(3+2)",-5],["1/0",null],["2**3",null],["process.env",null],["2 3",null]])assert.equal(Potential.arithmetic(expression),result);
+ const r=G.validate(req({question:"guna function calling: kira 37*24"}));
+ const expected=Potential.functionRequest(r);assert.equal(expected.expression,"37*24");
+ assert.deepEqual(Potential.executeFunction("aksara_calculate",'{"expression":"37*24"}',expected),{expression:"37*24",value:888});
+ assert.equal(Potential.executeFunction("shell",{expression:"37*24"},expected),null);
+ assert.equal(Potential.executeFunction("aksara_calculate",{expression:"7*24"},expected),null);
+ assert.equal(Potential.executeFunction("aksara_calculate",{expression:"37*24",file:"/etc/passwd"},expected),null);
+});
+test("explicit code tools and function calling are separately gated",()=>{
+ const r=G.validate(req({question:"jalankan Python untuk kira 37*24"}));
+ assert.deepEqual(Potential.geminiTools(r,{}, {toolExecutionEnabled:true},{}),[{code_execution:{}}]);
+ assert.deepEqual(Potential.geminiTools(r,{}, {toolExecutionEnabled:false},{}),[]);
+ assert.deepEqual(Potential.geminiTools(r,{}, {toolExecutionEnabled:true},{ENABLE_CODE_EXECUTION:"false"}),[]);
+ assert.equal(Potential.codeEvidence({content:{parts:[{executableCode:{code:"print(1)"}}]}}),false);
+ assert.equal(Potential.codeEvidence({content:{parts:[{codeExecutionResult:{outcome:"OUTCOME_OK"}}]}}),true);
+ assert.equal(Potential.validJson('{"ok":true}'),true);assert.equal(Potential.validJson("not JSON"),false);
+});
+test("Google grounding only uses explicitly enabled public query and verified metadata",async()=>{
+ const env={GEMINI_API_KEY:"test-only",AKSARA_GOOGLE_SEARCH_GROUNDING:"true"};
+ let calls=0;
+ const search=async args=>{calls++;assert.equal(args.question,"berita teknologi terkini");return {status:"success",reply:"Grounded answer",sources:[{title:"Test",url:"https://example.org/article"}]};};
+ const options={env,search,deadline:Date.now()+10000};
+ assert.equal(await Potential.googleFallback("kata laluan saya",options),null);
+ assert.equal(await Potential.googleFallback("berita teknologi terkini",{...options,env:{...env,AKSARA_GOOGLE_SEARCH_GROUNDING:"false"}}),null);
+ const result=await Potential.googleFallback("berita teknologi terkini",options);
+ assert.equal(calls,1);assert.equal(result.tool,"google_search");assert.equal(result.sources[0].extract,"");
+ assert.equal(result.groundedSummary,"Grounded answer");
+});
+test("public reranker rejects private input and malformed scores",async()=>{
+ const sources=[{kind:"search-snippet",extract:"A"},{kind:"search-snippet",extract:"B"}];
+ const ai={rerankPublic:async()=>[{id:0,score:0.1},{id:1,score:0.9}]};
+ const options={env:{AKSARA_WORKERS_RERANK_ENABLED:"true"},ai};
+ assert.equal(await Potential.rerankPublic("kata laluan",sources,options),sources);
+ assert.equal((await Potential.rerankPublic("berita teknologi",sources,options))[0].extract,"B");
+ assert.equal(await Potential.rerankPublic("berita teknologi",sources,{...options,ai:{rerankPublic:async()=>[{id:0,score:1},{id:0,score:2}]}}),sources);
+});
+test("Workers REST high reasoning budget survives the adapter",async()=>{
+ const Rest=require("../netlify/functions/aksara-cloudflare-rest");
+ const env={AKSARA_FREE_FALLBACKS:"true",CLOUDFLARE_ACCOUNT_ID:"a".repeat(32),CLOUDFLARE_API_TOKEN:"test-only-token"};
+ let payload;
+ const ai=Rest.create({env,fetchFn:async(_url,options)=>{payload=JSON.parse(options.body);return Response.json({success:true,result:{response:"OK"}});}});
+ await ai.run(Rest.MODEL,{messages:[{role:"user",content:"OK"}],max_completion_tokens:4400,chat_template_kwargs:{enable_thinking:true}});
+ assert.equal(payload.max_completion_tokens,4400);
+});
+test("Groq function call round trip sends only allowlisted result and records execution",async()=>{
+ const Router=require("../netlify/functions/aksara-native-provider-router");
+ const names=["AKSARA_FREE_FALLBACKS","GROQ_API_KEY","GROQ_FREE_CONFIRMED"],saved=names.map(k=>process.env[k]),original=global.fetch;let count=0;
+ try{
+  process.env.AKSARA_FREE_FALLBACKS="true";process.env.GROQ_API_KEY="test-only";process.env.GROQ_FREE_CONFIRMED="true";
+  global.fetch=async(_url,options)=>{
+   const b=JSON.parse(options.body);count++;
+   assert.equal(b.reasoning_effort,"high");assert.equal(b.stream,undefined);
+   if(count===1){assert.equal(b.tool_choice,"required");return Response.json({choices:[{message:{role:"assistant",content:null,tool_calls:[{id:"c1",type:"function",function:{name:"aksara_calculate",arguments:'{"expression":"37*24"}'}}]},finish_reason:"tool_calls"}]});}
+   assert.equal(b.tool_choice,"none");assert.deepEqual(JSON.parse(b.messages.at(-1).content),{expression:"37*24",value:888});
+   return Response.json({choices:[{message:{content:"888"},finish_reason:"stop"}]});
+  };
+  const out=await Router.complete({system:"BM",history:[],question:"guna function calling: kira 37*24",only:["groq"],reasoningLevel:"high",functionTask:{expression:"37*24"},deadline:Date.now()+12000,timeoutMs:10000});
+  assert.equal(count,2);assert.equal(out.reply,"888");assert.ok(out.toolsUsed.includes("native_function_calculator"));
+ }finally{global.fetch=original;names.forEach((k,i)=>saved[i]===undefined?delete process.env[k]:process.env[k]=saved[i]);}
+});
