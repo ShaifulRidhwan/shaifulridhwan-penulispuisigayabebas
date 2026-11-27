@@ -78,11 +78,6 @@ import java.util.Date
             }
             if(snapshot?.probeStatus=="restricted_or_rate_limited") AksaraText("Ujian langsung dihadkan oleh gateway.",size=9f,line=12f,color=AksaraColors.muted)
         }else if(expandedId=="opencode"){
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                AksaraButton("‹",{onExpandedChange("")},Modifier.width(36.dp),height=32.dp,size=17f)
-                AksaraIcon("terminal",Modifier.size(19.dp))
-                AksaraText("Agentic AI",Modifier.weight(1f),size=13f,weight=650)
-            }
             AksaraGlassSurface(Modifier.fillMaxWidth(),radius=12.dp){
                 Column(Modifier.fillMaxWidth().padding(10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -111,9 +106,7 @@ import java.util.Date
                     }
                 }
             }
-            AksaraText("Auto-start · satu sesi tmux, tiga agent. Status pemasangan disemak setiap 3 saat; bukan bukti agent sedang berjalan.",size=9.5f,line=13f,color=AksaraColors.muted)
-            AksaraText("Dalam Kali: aksara-agents status / aksara-agents attach. Agent bukan fallback chat.",size=9.5f,line=13f,color=AksaraColors.muted)
-            AksaraButton("Buka Kali Linux",onOpenLinux,Modifier.fillMaxWidth(),height=36.dp,size=11f)
+            AksaraButton("Open Kali Linux Distro",onOpenLinux,Modifier.fillMaxWidth(),height=36.dp,size=11f)
         }else{
             val detail=snapshot?.providers?.firstOrNull{it.id==expandedId}
             val normalized=state.providers.firstOrNull{it.first==expandedId}?.second?:"Unverified"
@@ -145,7 +138,7 @@ import java.util.Date
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
+        if(expandedId.isNotBlank()&&expandedId!="opencode") Spacer(Modifier.weight(1f))
         if(expandedId!="opencode") AksaraButton(if(state.providerRefreshing)"Refreshing…" else "Refresh",onRefresh,Modifier.fillMaxWidth(),height=36.dp,radius=12.dp,enabled=!state.providerRefreshing)
     }
 }
