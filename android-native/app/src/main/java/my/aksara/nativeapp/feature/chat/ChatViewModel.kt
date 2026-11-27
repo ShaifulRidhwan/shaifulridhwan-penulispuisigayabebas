@@ -345,14 +345,18 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 val automaticAgent=if(!publicOnly&&BuildConfig.NATIVE_CORE_ENABLED&&effective==null&&documentText.isBlank())LiveExecutionIntent.agentObjective(question)else null
                 val nativeAgent=explicitAgent || automaticAgent!=null
                 val nativeEligible=!publicOnly&&BuildConfig.NATIVE_CORE_ENABLED&&effective==null&&documentText.isBlank()
-                if(nativeEligible && AutonomousCore.isRequest(question)){
+                if(!publicOnly && (AutonomousCore.isRequest(question)||AutonomousCore.isLegacy(question))){
                     val ctx=getApplication<Application>()
                     val progress:(String,String)->Unit={step,status->
                         if(activeRequestId==requestId)mutable.update{it.copy(executionTools=it.executionTools+(step to status))}
                     }
                     mutable.update{it.copy(responsePhase="native_tool",executionTools=mapOf("autonomous.plan" to "queued"))}
                     val result=try{
-                        if(AutonomousCore.isStatus(question)){
+                        if(AutonomousCore.isLegacy(question)){
+                            "Gunakan /agent di awal arahan. Tiada tugasan dijalankan." to false
+                        }else if(!nativeEligible){
+                            "Agent memerlukan Native Core aktif dan arahan teks tanpa lampiran. Tiada tugasan dijalankan." to false
+                        }else if(AutonomousCore.isStatus(question)){
                             "**Aksara Autonomous · checkpoint**\n\n"+withContext(Dispatchers.IO){AutonomousJournal.status(ctx)} to true
                         }else{
                             val task=AutonomousCore.parse(question)

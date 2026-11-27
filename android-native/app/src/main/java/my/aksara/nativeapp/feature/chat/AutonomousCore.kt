@@ -27,7 +27,7 @@ internal object AutonomousCore {
     }
     enum class Agent { GATEWAY,HERMES,OPENCODE,AUTO,LOCAL }
     data class Task(val kind:Kind?,val agent:Agent,val objective:String)
-    private val command=Regex("""^/autonomous\s+(?:(run)\s+)?(auto|pdf|docx|report|code|text|video|hermes|opencode|resume)\s*:\s*(.+)$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
+    private val command=Regex("""^/agent\s+(?:(run)\s+)?(auto|pdf|docx|report|code|text|video|hermes|opencode|resume)\s*:\s*(.+)$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
     // Natural requests are explicit creation/execution intents, not every mention of a file or agent.
     private val prefix="""(?:(?:aksara|tolong|please|aku\s+nak|aku\s+mahu|boleh\s+kau|boleh\s+tak|cuba)\s*[,:\s]+\s*)*"""
     private val verb="""(?:buat(?:kan)?|jana(?:kan)?|hasilkan|sediakan|create|generate|tulis(?:kan)?)"""
@@ -49,20 +49,25 @@ internal object AutonomousCore {
             else->Kind.TEXT
         }
     }
-    fun isStatus(text:String)=text.trim().equals("/autonomous status",true)||status.matches(text.trim())
+    private val entry=Regex("""^/agent(?:\s+|$)""",RegexOption.IGNORE_CASE)
+    private val legacy=Regex("""^/autonomous(?:\s+|$)""",RegexOption.IGNORE_CASE)
     fun isRequest(text:String):Boolean{
         val q=text.trim()
-        if(q.isEmpty()||q.length>4000)return false
-        if(command.matches(q)||isStatus(q))return true
-        if(noRun.containsMatchIn(q))return false
-        return AutonomousVideo.matches(q)||natural.matches(q)||naturalAgent.matches(q)||
-            trailingAgent.matchEntire(q)?.groupValues?.get(1)?.let{typed(it)!=null||AutonomousVideo.matches(it)}==true||
-            auto.matches(q)||resume.matches(q)
+        return entry.containsMatchIn(q)&&!q.startsWith("/agent native:",true)
     }
-    fun parse(text:String):Task{
+    fun isLegacy(text:String)=legacy.containsMatchIn(text.trim())
+    private fun objective(text:String):String{
         val q=text.trim()
-        require(q.length in 1..4000&&!q.contains('\u0000')){"Arahan tidak sah atau terlalu panjang."}
-        val m=command.matchEntire(q)
+        require(isRequest(q)){"Gunakan /agent di awal arahan."}
+        require(q.length<=4000&&!q.contains('\u0000')){"Arahan tidak sah atau terlalu panjang."}
+        return q.replaceFirst(entry,"").trim()
+    }
+    fun isStatus(text:String)=isRequest(text)&&objective(text).let{it.equals("status",true)||status.matches(it)}
+    fun parse(text:String):Task{
+        val q=objective(text)
+        require(q.isNotBlank()){"Contoh: /agent buat PDF tentang Aksara AI · /agent guna Hermes untuk analisis · /agent status"}
+        require(!noRun.containsMatchIn(q)){"Tiada pelaksanaan apabila pengguna meminta jangan jalankan."}
+        val m=command.matchEntire("/agent "+q)
         if(m!=null){
             val mode=m.groupValues[2].lowercase()
             val objective=m.groupValues[3].trim()
@@ -70,7 +75,7 @@ internal object AutonomousCore {
             val confirmed=m.groupValues[1].isNotEmpty()
             return when(mode){
                 "hermes","opencode"->{
-                    require(confirmed){"Agent menggunakan konfigurasi dan provider sendiri serta mungkin mengakses Kali. Untuk membenarkan, tulis: Jalankan "+mode+" untuk diikuti tugasan."}
+                    require(confirmed){"Agent menggunakan konfigurasi dan provider sendiri serta mungkin mengakses Kali. Untuk membenarkan, tulis: /agent jalankan "+mode+" untuk diikuti tugasan."}
                     Task(Kind.TEXT,agent(mode),objective)
                 }
                 "resume"->Task(Kind.VIDEO,Agent.LOCAL,"resume:"+objective)
@@ -95,7 +100,7 @@ internal object AutonomousCore {
         if(AutonomousVideo.matches(q))return Task(Kind.VIDEO,Agent.LOCAL,q)
         natural.matchEntire(q)?.let{return Task(requireNotNull(typed(q)),Agent.GATEWAY,it.groupValues[2])}
         auto.matchEntire(q)?.let{return Task(null,Agent.AUTO,it.groupValues[1])}
-        error("Nyatakan tugasan seperti buat PDF, buat video promosi Aksara AI atau jalankan Hermes untuk sesuatu tugasan.")
+        error("Contoh: /agent buat PDF tentang Aksara AI atau /agent jalankan Hermes untuk sesuatu tugasan.")
     }
     fun parsePlan(raw:String,objective:String):Task{
         val clean=raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()

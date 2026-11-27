@@ -5,35 +5,40 @@ import org.junit.Test
 
 class AutonomousCoreTest{
     @Test fun explicitAgentConsent(){
-        assertTrue(runCatching{AutonomousCore.parse("/autonomous hermes: buat laporan")}.isFailure)
-        assertEquals(AutonomousCore.Agent.HERMES,AutonomousCore.parse("/autonomous run hermes: buat laporan").agent)
-        assertEquals(AutonomousCore.Agent.OPENCODE,AutonomousCore.parse("/autonomous run opencode: tulis pelan").agent)
-        assertFalse(AutonomousCore.isRequest("Cara buat PDF"))
+        assertTrue(runCatching{AutonomousCore.parse("/agent hermes: buat laporan")}.isFailure)
+        assertEquals(AutonomousCore.Agent.HERMES,AutonomousCore.parse("/agent run hermes: buat laporan").agent)
+        assertEquals(AutonomousCore.Agent.OPENCODE,AutonomousCore.parse("/agent run opencode: tulis pelan").agent)
     }
     @Test fun typedModelPlan(){
         assertEquals(AutonomousCore.Kind.PDF,AutonomousCore.parsePlan("{\"kind\":\"PDF\"}","topic").kind)
         assertTrue(runCatching{AutonomousCore.parsePlan("{\"kind\":\"PDF\",\"agent\":\"HERMES\"}","topic")}.isFailure)
         assertTrue(runCatching{AutonomousCore.parsePlan("{\"kind\":\"SHELL\"}","topic")}.isFailure)
-        assertEquals(AutonomousCore.Agent.GATEWAY,AutonomousCore.parse("Buat PDF tentang Aksara").agent)
+        assertEquals(AutonomousCore.Agent.GATEWAY,AutonomousCore.parse("/agent Buat PDF tentang Aksara").agent)
     }
-    @Test fun ordinaryMalayRequests(){
-        assertEquals(AutonomousCore.Kind.VIDEO,AutonomousCore.parse("Aksara, buat video pasal Aksara AI 20 saat").kind)
-        assertEquals(AutonomousCore.Kind.DOCX,AutonomousCore.parse("Aku nak buat dokumen Word tentang Aksara").kind)
-        assertEquals(AutonomousCore.Kind.PDF,AutonomousCore.parse("Boleh kau buatkan PDF tentang Aksara").kind)
-        assertEquals(AutonomousCore.Agent.AUTO,AutonomousCore.parse("Buatkan fail mengenai seni bina Aksara").agent)
-        assertEquals(AutonomousCore.Agent.HERMES,AutonomousCore.parse("Guna Hermes untuk terangkan AI").agent)
-        assertEquals(AutonomousCore.Agent.OPENCODE,AutonomousCore.parse("Jalankan OpenCode untuk rancang kalkulator").agent)
-        val report=AutonomousCore.parse("Buat PDF tentang Aksara guna Hermes")
+    @Test fun prefixedMalayRequests(){
+        assertEquals(AutonomousCore.Kind.VIDEO,AutonomousCore.parse("/agent Aksara, buat video pasal Aksara AI 20 saat").kind)
+        assertEquals(AutonomousCore.Kind.DOCX,AutonomousCore.parse("/agent Aku nak buat dokumen Word tentang Aksara").kind)
+        assertEquals(AutonomousCore.Kind.PDF,AutonomousCore.parse("/agent Boleh kau buatkan PDF tentang Aksara").kind)
+        assertEquals(AutonomousCore.Agent.AUTO,AutonomousCore.parse("/agent Buatkan fail mengenai seni bina Aksara").agent)
+        assertEquals(AutonomousCore.Agent.HERMES,AutonomousCore.parse("/agent Guna Hermes untuk terangkan AI").agent)
+        assertEquals(AutonomousCore.Agent.OPENCODE,AutonomousCore.parse("/AGENT Jalankan OpenCode untuk rancang kalkulator").agent)
+        val report=AutonomousCore.parse("/agent Buat PDF tentang Aksara guna Hermes")
         assertEquals(AutonomousCore.Agent.HERMES,report.agent)
         assertEquals(AutonomousCore.Kind.PDF,report.kind)
-        assertTrue(AutonomousCore.isStatus("Semak status Autonomous"))
-        assertTrue(AutonomousCore.isRequest("Sambung tugasan autonomous 12345678-1234-1234-1234-123456789abc"))
+        assertTrue(AutonomousCore.isStatus("/agent status"))
+        assertTrue(AutonomousCore.isStatus("/agent Semak status Autonomous"))
+        assertEquals(AutonomousCore.Kind.VIDEO,AutonomousCore.parse("/agent Sambung tugasan autonomous 12345678-1234-1234-1234-123456789abc").kind)
     }
     @Test fun noImplicitExecution(){
-        assertFalse(AutonomousCore.isRequest("Apa itu Hermes?"))
-        assertFalse(AutonomousCore.isRequest("Macam mana nak buat PDF?"))
-        assertFalse(AutonomousCore.isRequest("Jangan jalankan Hermes untuk tugas ini"))
-        assertFalse(AutonomousCore.isRequest("Buat PDF tentang Aksara tanpa guna Hermes"))
-        assertTrue(runCatching{AutonomousCore.parse("Buat video Aksara AI guna Hermes")}.isFailure)
+        listOf("Buat PDF tentang Aksara","Guna Hermes untuk terangkan AI","Buat video Aksara AI 20 saat","Apa itu Hermes?","/agentx buat PDF","Tolong /agent buat PDF","/autonomous run hermes: buat laporan","/agent native: status linux").forEach{
+            assertFalse(it,AutonomousCore.isRequest(it))
+            assertTrue(it,runCatching{AutonomousCore.parse(it)}.isFailure)
+        }
+        listOf("/agent","/agent Apa itu Hermes?","/agent Jangan jalankan Hermes untuk tugas ini","/agent Buat PDF tentang Aksara tanpa guna Hermes","/agent Buat video Aksara AI guna Hermes").forEach{
+            assertTrue(it,AutonomousCore.isRequest(it))
+            assertTrue(it,runCatching{AutonomousCore.parse(it)}.isFailure)
+        }
+        assertTrue(AutonomousCore.isLegacy("/autonomous status"))
+        assertFalse(AutonomousCore.isStatus("status autonomous"))
     }
 }
