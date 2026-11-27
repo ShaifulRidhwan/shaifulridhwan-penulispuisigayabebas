@@ -72,7 +72,8 @@ class AksaraLinuxViewModel(app: Application) : AndroidViewModel(app),
         private set
     var installed by mutableStateOf(AksaraLinuxRuntime.installed(app))
         private set
-    val bundled: Boolean = AksaraLinuxRuntime.bundled(app)
+    val bundleProblem: String? = AksaraLinuxRuntime.bundleProblem(app)
+    val bundled: Boolean = bundleProblem == null
     var installing by mutableStateOf(false)
         private set
     var installStatus by mutableStateOf<String?>(null)
@@ -164,10 +165,11 @@ class AksaraLinuxViewModel(app: Application) : AndroidViewModel(app),
             bundled -> AksaraLinuxBootstrap.createSession(app, this)
             else -> TerminalSession(
                 "/system/bin/sh", workspace.absolutePath,
-                arrayOf("/system/bin/sh"),
+                arrayOf("/system/bin/sh", "-c",
+                    "printf '%s\\n' \"[ERROR] \$AKSARA_KALI_ERROR\" 'Ini Android Shell, bukan Kali Linux.' 'Pasang APK ARM64 Kali yang disahkan; SETUJU belum tersedia.'; exec /system/bin/sh"),
                 arrayOf("HOME=" + workspace.absolutePath,
                     "PATH=/system/bin:/system/xbin", "TERM=xterm-256color",
-                    "LANG=en_US.UTF-8"), 2000, this
+                    "LANG=en_US.UTF-8", "AKSARA_KALI_ERROR=" + (bundleProblem ?: "Bundle tidak tersedia")), 2000, this
             )
         }
         return Slot(name, session)
@@ -181,7 +183,7 @@ class AksaraLinuxViewModel(app: Application) : AndroidViewModel(app),
             selected = slots.lastIndex
             clearModifiers()
             terminalView?.attachSession(slot.terminal)
-            problem = null
+            problem = if (!installed && !bundled) bundleProblem else null
         } catch (failure: Exception) {
             problem = failure.message ?: "Sesi PTY tidak dapat dimulakan."
         }

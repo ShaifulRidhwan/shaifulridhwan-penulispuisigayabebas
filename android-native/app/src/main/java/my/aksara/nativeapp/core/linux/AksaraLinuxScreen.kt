@@ -123,7 +123,7 @@ fun AksaraLinuxScreen(
                                 AksaraText(
                                     if (vm.installed) AksaraLinuxRuntime.distroLabel(context) + " · ARM64"
                                     else if (vm.bundled) "ARM64 · INITIAL SETUP"
-                                    else "ANDROID · NATIVE PTY",
+                                    else "ANDROID · KALI UNAVAILABLE",
                                     size = 8.8f, color = AksaraColors.muted
                                 )
                             }
@@ -253,7 +253,11 @@ fun AksaraLinuxScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         AksaraText("●", size = 7f, color = LinuxDeckMint)
-                        AksaraText(if (vm.installed) "aksara · kali · /workspace" else "aksara · first-time setup",
+                        AksaraText(when {
+                            vm.installed -> "aksara · kali · /workspace"
+                            vm.bundled -> "aksara · first-time setup"
+                            else -> "aksara · android fallback · bundle missing"
+                        },
                             Modifier.weight(1f), size = 10f, color = AksaraColors.muted)
 
                     }

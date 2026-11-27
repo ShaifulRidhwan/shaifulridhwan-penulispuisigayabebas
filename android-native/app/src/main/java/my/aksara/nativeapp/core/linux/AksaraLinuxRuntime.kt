@@ -60,11 +60,22 @@ internal object AksaraLinuxRuntime {
     fun loader(context: Context): File =
         File(context.applicationInfo.nativeLibraryDir, "libaksara_proot_loader.so")
 
-    fun bundled(context: Context): Boolean {
-        return Build.SUPPORTED_ABIS.contains("arm64-v8a") &&
-            proot(context).isFile && loader(context).isFile &&
-            runCatching { payload(context) }.isSuccess
+    internal fun bundleProblem(arm64: Boolean, prootPresent: Boolean, loaderPresent: Boolean, manifestValid: Boolean): String? {
+        val missing = mutableListOf<String>()
+        if (!arm64) missing.add("ARM64 ABI")
+        if (!prootPresent) missing.add("libaksara_proot.so")
+        if (!loaderPresent) missing.add("libaksara_proot_loader.so")
+        if (!manifestValid) missing.add("manifest Kali (hilang atau tidak sah)")
+        return if (missing.isEmpty()) null else "Kali tidak tersedia: " + missing.joinToString(", ")
     }
+
+    fun bundleProblem(context: Context): String? = bundleProblem(
+        Build.SUPPORTED_ABIS.contains("arm64-v8a"),
+        proot(context).isFile, loader(context).isFile,
+        runCatching { payload(context) }.isSuccess
+    )
+
+    fun bundled(context: Context): Boolean = bundleProblem(context) == null
 
     fun installed(context: Context): Boolean {
         val root = rootfs(context)
@@ -89,9 +100,8 @@ internal object AksaraLinuxRuntime {
         context: Context,
         onProgress: (LinuxInstallProgress) -> Unit = {}
     ) {
-        require(bundled(context)) {
-            "Manifest Kali ARM64 atau PRoot belum tersedia dalam APK ini."
-        }
+        val bundleError = bundleProblem(context)
+        require(bundleError == null) { bundleError ?: "Bundle Kali tidak tersedia." }
         if (installed(context)) return
         checkGuestExecutionPolicy(context)
         // A revision mismatch is NOT permission to erase the owner's Linux files.

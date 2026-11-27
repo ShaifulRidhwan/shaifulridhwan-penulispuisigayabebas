@@ -9,6 +9,15 @@ import java.io.File
 class KaliMigrationFoundationTest {
     @get:Rule val temp = TemporaryFolder()
 
+    @Test fun bundleReadinessIdentifiesMissingParts() {
+        assertNull(AksaraLinuxRuntime.bundleProblem(true, true, true, true))
+        val missing = AksaraLinuxRuntime.bundleProblem(true, false, false, false)!!
+        assertTrue(missing.contains("libaksara_proot.so"))
+        assertTrue(missing.contains("libaksara_proot_loader.so"))
+        assertTrue(missing.contains("manifest Kali"))
+        assertTrue(AksaraLinuxRuntime.bundleProblem(false, true, true, true)!!.contains("ARM64 ABI"))
+    }
+
     @Test fun detectsKaliFromGuestNotHost() {
         val root = temp.newFolder()
         File(root, "usr/lib").mkdirs()
