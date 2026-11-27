@@ -78,7 +78,7 @@ test("Status sumber ialah ringkasan, bukan pengesahan halaman penuh",()=>{
 });
 test("Penerangan Melayu, empat penyedia dan lima runtime kekal tanpa perubahan routing",()=>{
  const html=read("bilik-antara.html"),code=read("bilik-antara-code-status.js");
- assert.match(html,/Empat penyedia AI teks termasuk empat sambungan Gemini/);
+ assert.match(html,/empat provider teks pada web, termasuk empat sambungan Gemini/);
  assert.doesNotMatch(html,/Four text providers/);
  assert.match(code,/Lima runtime untuk menjalankan kod termasuk C\+\+20/);
  assert.doesNotMatch(code,/Five executable runtimes including C\+\+20/);
