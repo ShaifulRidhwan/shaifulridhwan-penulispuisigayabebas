@@ -72,8 +72,10 @@ test("ordinary history can use native fallback only with explicit consent; tools
  const plan={purpose:"chat",task:"general",effort:"low",providers:["gemini","groq"],contextFallback:true,private:true,search:true,verify:true};
  const allowed=G.validate(req({question:"Pendekkan kepada tiga ayat",history,nativePlan:plan,contextFallback:true}));
  assert.deepEqual(allowed.providers,["gemini","groq"]);assert.equal(allowed.privateContext,true);assert.equal(allowed.search,false);assert.equal(allowed.verify,false);
- for(const extra of [{contextFallback:false},{memoryNotes:"owner note"},{summary:"session summary"},{history:[{role:"user",content:"kata laluan"}]}]){
-  assert.deepEqual(G.validate(req({history,nativePlan:plan,contextFallback:true,...extra})).providers,["gemini"]);
+ assert.deepEqual(G.validate(req({history,nativePlan:plan,contextFallback:false})).providers,["gemini"]);
+ for(const extra of [{memoryNotes:"owner note"},{summary:"session summary"},{thoughtLedger:[{idea:"owner idea"}]},{history:[{role:"user",content:"kata laluan"}]}]){
+  const full=G.validate(req({history,nativePlan:plan,contextFallback:true,...extra}));
+  assert.deepEqual(full.providers,["gemini","groq"]);assert.equal(full.safeContextFallback,false);assert.equal(full.search,false);assert.equal(full.verify,false);
  }
 });
 
@@ -81,9 +83,9 @@ test("native reserve and quota cooldown are bounded",()=>{
  assert.equal(G.providerWindow(24000,true),16000);assert.equal(G.providerWindow(24000,false),18000);assert.equal(G.providerWindow(800,false),800);
  const R=require("../netlify/functions/aksara-native-runtime-v5").createRuntime();R.observe("gemini",false,5,429,1000,300);assert.equal(R.get("gemini",1001).until,301000);assert.deepEqual(R.order(["gemini","groq"],"low",1001),["groq"]);assert.deepEqual(R.order(["gemini"],"low",301001),["gemini"]);
 });
-test("native fallback never forwards detected identifiers from old turns",()=>{
+test("explicit full text fallback preserves old turns without enabling public tools",()=>{
  const plan={purpose:"chat",task:"general",effort:"low",providers:["gemini","groq"],contextFallback:true,private:true};
- for(const content of ["OTP 123456","private key","kad pengenalan","hello 123456789"]){const r=G.validate(req({history:[{role:"assistant",content}],nativePlan:plan,contextFallback:true}));assert.deepEqual(r.providers,["gemini"]);}
+ for(const content of ["OTP 123456","private key","kad pengenalan","hello 123456789"]){const history=[{role:"assistant",content}];const r=G.validate(req({history,nativePlan:plan,contextFallback:true}));assert.deepEqual(r.providers,["gemini","groq"]);assert.deepEqual(r.history,history);assert.equal(r.search,false);assert.equal(r.verify,false);}
 });
 
 test("native plan only accepts bounded domain, format and eligible continuity preference",()=>{
@@ -372,3 +374,12 @@ test("safe context fallback retains ordinary history but never sends protected m
   assert.equal(blocked.safeContextFallback,false);assert.deepEqual(blocked.providers,["gemini"]);
  }
 });
+
+ test("updated client sends memory, summary and thought context intact on consented text fallback",()=>{
+ const plan={purpose:"chat",task:"general",effort:"low",providers:["gemini","groq","workers_ai","nvidia","openrouter"],private:true,contextFallback:true,safeContextFallback:false};
+ const history=[{role:"user",content:"projek Kotlin"},{role:"assistant",content:"Coroutines"}];
+ const r=G.validate(req({question:"sambung tadi",nativePlan:plan,contextFallback:true,history,memoryNotes:"OWNER_NOTE",summary:"OWNER_SUMMARY",thoughtLedger:[{idea:"OWNER_IDEA"}]}));
+ assert.equal(r.providers.length,5);assert.equal(r.safeContextFallback,false);assert.deepEqual(r.history,history);
+ const rendered=G.contextFor(r,{sources:[]}).question;for(const marker of ["OWNER_NOTE","OWNER_SUMMARY","OWNER_IDEA"])assert.ok(rendered.includes(marker));
+ assert.equal(r.search,false);assert.equal(r.verify,false);
+ });
