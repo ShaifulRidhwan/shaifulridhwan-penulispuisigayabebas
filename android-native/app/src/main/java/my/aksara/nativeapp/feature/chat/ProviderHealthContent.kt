@@ -212,7 +212,7 @@ import java.util.Date
     }
 }
 internal fun capabilityLabel(id:String):String=when(id){
-    "imageGeneration"->"Image Generation";"chat"->"Chat";"reasoning"->"Reasoning";"urlContext"->"URL Context";"googleSearch"->"Google Search";"codeExecution"->"Code Execution";"structuredOutput"->"Structured Output";"multimodal"->"Vision / Media";"embeddings"->"Embeddings";"functionCalling"->"Function Calling";"browserSearch"->"Browser Search";"rerank"->"Reranking";"webFetch"->"Web Fetch";"paidSearch"->"Paid Search";"nativeRead"->"Native Web Read";"nativeCrawl"->"Native Crawl";"calculator"->"Calculator";"tavily"->"Tavily";"brave"->"Brave";"workersRest"->"Workers REST";else->id
+    "speechToText"->"Speech-to-Text";"imageGeneration"->"Image Generation";"chat"->"Chat";"reasoning"->"Reasoning";"urlContext"->"URL Context";"googleSearch"->"Google Search";"codeExecution"->"Code Execution";"structuredOutput"->"Structured Output";"multimodal"->"Vision / Media";"embeddings"->"Embeddings";"functionCalling"->"Function Calling";"browserSearch"->"Browser Search";"rerank"->"Reranking";"webFetch"->"Web Fetch";"paidSearch"->"Paid Search";"nativeRead"->"Native Web Read";"nativeCrawl"->"Native Crawl";"calculator"->"Calculator";"tavily"->"Tavily";"brave"->"Brave";"workersRest"->"Workers REST";else->id
 }
 private fun healthLabel(value:String):String=when(value.lowercase()){
     "online","connected"->"Online"
