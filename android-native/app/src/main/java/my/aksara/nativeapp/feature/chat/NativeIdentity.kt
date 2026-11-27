@@ -19,7 +19,7 @@ internal object NativeIdentity {
                 "Aku Aksara A.I., pembantu Android Native dalam ekosistem Aksara Moden yang dibangunkan oleh Shaiful Ridhwan. Aku mengurus konteks dan strategi pada Android, dengan inferens model awan melalui Native Gateway. Identiti aku kekal sama walaupun provider bertukar. Agentic AI menyediakan OpenCode dan Hermes Agent sebagai runtime Kali yang berasingan. ⚙️📚"
             "siapa pembangun kau","siapa yang membangunkan kau","siapa pembangun aksara ai","siapa pencipta aksara ai" ->
                 "Aksara A.I. dibangunkan oleh Shaiful Ridhwan, dikenali sebagai The Coder Poet dan penulis puisi gaya bebas. Beliau membangunkan aplikasi Aksara, bukan mencipta genre puisi gaya bebas atau melatih sendiri semua model awan. 📚💻"
-            "shaiful ada web tak","shaiful ada website tak","website puisi dia","website puisi shaiful","website puisi shaiful ridhwan","laman web shaiful ridhwan","laman rasmi aksara","web rasmi aksara","apa website shaiful","apa laman web shaiful" ->
+            "shaiful ada web tak","shaiful ada website tak","website puisi shaiful","website puisi shaiful ridhwan","laman web shaiful ridhwan","laman rasmi aksara","web rasmi aksara","apa website shaiful","apa laman web shaiful" ->
                 "Laman web rasmi puisi Shaiful Ridhwan ialah https://shaifulridhwan-penulispuisigayabebas.netlify.app/ . Ini pautan rasmi ekosistem Aksara, bukan dakwaan halaman telah dibaca secara langsung. 📚🌐"
             else -> null
         }
