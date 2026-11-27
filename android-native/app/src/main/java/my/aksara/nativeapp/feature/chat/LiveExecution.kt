@@ -70,6 +70,7 @@ internal object LiveExecutionIntent {
                     "gateway_function_calculator"->"Gateway Function Calling"
                     "consented_image_fallback"->"Vision · fallback dengan izin"
                     "workers_ai_rerank"->"Workers AI · reranking"
+                    "nvidia_public_embeddings"->"NVIDIA · public embeddings"
                     "deep_research"->"Deep Research"
                     "research.synthesis"->"Sintesis kajian"
                     "system.monitor"->"System Monitor"
