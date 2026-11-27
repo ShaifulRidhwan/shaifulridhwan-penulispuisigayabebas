@@ -10,7 +10,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.dp
 import my.aksara.nativeapp.core.design.*
 import kotlin.math.*
@@ -23,7 +25,7 @@ internal object AdaptiveMotionEvidence {
     fun activity(state: ChatState): String = when {
         state.providerRefreshing -> "Checking providers"
         state.busy -> ChatResponseLifecycle.label(state.responsePhase).ifBlank{"Processing request"}
-        else -> "Adaptive routing · Auto"
+        else -> "Routing Mode · Auto"
     }
 }
 
@@ -33,6 +35,7 @@ internal fun AdaptiveNeuralOverview(state: ChatState, statuses: Map<String,Strin
     val confirmed = AdaptiveMotionEvidence.confirmedProvider(state)
     val active = state.busy || state.providerRefreshing
     val phase = iconPhase(true, 1200)
+    val orbit = iconPhase(true, if(active) 800 else 2400)
     val flow = iconPhase(state.providerRefreshing, 600)
     val pulse = remember { Animatable(0f) }
     var previousCompleted by remember { mutableIntStateOf(state.completedRequests) }
@@ -55,15 +58,24 @@ internal fun AdaptiveNeuralOverview(state: ChatState, statuses: Map<String,Strin
                 val radius = u*.38f
                 val resultPulse = pulse.value
                 val ids = ProviderConnectionStatus.expected
+                // Three tilted gold rings share the same center; the ten outer nodes retain real provider status.
+                val angle = orbit.value * 360f
+                for(tilt in listOf(0f, 60f, 120f)) {
+                    rotate(tilt + angle, pivot = center) {
+                        drawOval(gold.copy(alpha=if(active) .42f else .31f),
+                            topLeft=Offset(center.x-u*.38f,center.y-u*.18f),
+                            size=Size(u*.76f,u*.36f),style=Stroke(width=u*.012f))
+                    }
+                }
+                drawCircle(gold.copy(alpha=.23f),radius,center,style=Stroke(width=u*.012f))
                 for(i in ids.indices) {
-                    val a = i*2*Math.PI/ids.size-Math.PI/2
+                    val a = i*2*Math.PI/ids.size-Math.PI/2+orbit.value*2*Math.PI
                     val node = Offset(center.x+radius*cos(a).toFloat(),center.y+radius*sin(a).toFloat())
                     val selected = confirmed==ids[i]
                     val sweep = if(state.providerRefreshing) (flow.value+i.toFloat()/ids.size)%1f else 0f
-                    drawLine(gold.copy(alpha=if(selected) .85f else .34f),center,node,
-                        strokeWidth=u*(if(selected) .023f else .015f))
                     if(state.providerRefreshing) {
-                        val dot = center+(node-center)*sweep
+                        val scanAngle = a - (1f-sweep)*Math.PI/5
+                        val dot = Offset(center.x+radius*cos(scanAngle).toFloat(),center.y+radius*sin(scanAngle).toFloat())
                         drawCircle(gold.copy(alpha=.80f),u*.028f,dot)
                     }
                     if(selected) drawCircle(gold.copy(alpha=.2f+.32f*resultPulse),u*.084f,node)

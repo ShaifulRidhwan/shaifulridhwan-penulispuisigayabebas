@@ -13,6 +13,6 @@ class AdaptiveMotionEvidenceTest {
     @Test fun refreshAndProcessingReflectActualState() {
         assertEquals("Checking providers",AdaptiveMotionEvidence.activity(ChatState(providerRefreshing=true)))
         assertEquals("Menjana respons",AdaptiveMotionEvidence.activity(ChatState(busy=true,responsePhase="streaming")))
-        assertEquals("Adaptive routing · Auto",AdaptiveMotionEvidence.activity(ChatState()))
+        assertEquals("Routing Mode · Auto",AdaptiveMotionEvidence.activity(ChatState()))
     }
 }
