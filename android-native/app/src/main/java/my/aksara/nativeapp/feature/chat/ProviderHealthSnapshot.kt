@@ -16,10 +16,13 @@ data class ProviderHealthDetail(
     val connectionProbe: ProviderCheckEvidence? = null
 )
 data class ObservedProviderRuntime(val id:String,val successes:Int,val failures:Int,val averageMs:Long?,val cooldownSeconds:Long?)
+data class ProviderCapabilityDetail(val id:String,val supported:Boolean,val configured:Boolean,val execution:String,val verified:Boolean)
+data class ProviderCapabilityGroup(val id:String,val features:List<ProviderCapabilityDetail>,val catalogCount:Int?=null)
 data class ProviderHealthSnapshot(
     val checkedAt: Long?, val providers: List<ProviderHealthDetail>,
     val catalogModels: List<String>, val catalogTotal: Int,
-    val catalogStatus: String, val runtime:List<ObservedProviderRuntime> = emptyList(), val probeStatus:String = ""
+    val catalogStatus: String, val runtime:List<ObservedProviderRuntime> = emptyList(), val probeStatus:String = "",
+    val potential:List<ProviderCapabilityGroup> = emptyList(), val sharedTools:Map<String,Boolean> = emptyMap()
 ) {
     val connectedCount get() = providers.count { it.status == "online" }
     val readyCount get() = providers.count { it.status == "ready" }
@@ -76,9 +79,30 @@ internal object ProviderHealthParser {
             val until=row.number("until",4_102_444_800_000)
             ObservedProviderRuntime(id,row.optInt("ok").coerceAtLeast(0),row.optInt("fail").coerceAtLeast(0),row.number("ms",180000)?.takeIf{it>0},if(checked!=null&&until!=null)((until-checked).coerceAtLeast(0)+999)/1000 else null)
         }.distinctBy{it.id}
+        val capabilityRoot=response.optJSONObject("providerPotential")
+        val potentialRows=capabilityRoot?.optJSONArray("providers")
+        val catalogRows=response.optJSONArray("providerCatalog")
+        val potential=(0 until (potentialRows?.length()?:0).coerceAtMost(5)).mapNotNull group@{ i ->
+            val row=potentialRows?.optJSONObject(i)?:return@group null
+            val id=row.string("id",35)
+            if(id !in names)return@group null
+            val features=row.optJSONObject("features")?:return@group null
+            val items=features.keys().asSequence().take(24).mapNotNull { key ->
+                val item=features.optJSONObject(key)?:return@mapNotNull null
+                ProviderCapabilityDetail(key.take(50),item.optBoolean("supported"),item.optBoolean("configured"),item.string("execution",80),item.optBoolean("verified"))
+            }.toList()
+            val catalogCount=(0 until (catalogRows?.length()?:0).coerceAtMost(5)).mapNotNull { j ->
+                catalogRows?.optJSONObject(j)?.takeIf{it.string("id",35)==id&&it.string("status",35) in setOf("metadata_ready","metadata_stale")}?.optJSONArray("models")?.length()
+            }.firstOrNull()
+            ProviderCapabilityGroup(id,items,if(id=="openrouter"&&catalogue?.optString("status") in setOf("ready","stale"))catalogue?.optInt("total") else catalogCount)
+        }.distinctBy{it.id}
+        val shared=capabilityRoot?.optJSONObject("shared")
+        val sharedTools=listOf("nativeRead","nativeCrawl","calculator","tavily","brave","workersRest").mapNotNull { key ->
+            if(shared?.has(key)==true)key to shared.optBoolean(key) else null
+        }.toMap()
         return ProviderHealthSnapshot(
             response.number("checkedAt",4_102_444_800_000),rows,models,
             (catalogue?.optInt("total",models.size)?:models.size).coerceAtLeast(models.size),
-            catalogue.string("status",35),observed,response.string("probeStatus",64))
+            catalogue.string("status",35),observed,response.string("probeStatus",64),potential,sharedTools)
     }
 }
