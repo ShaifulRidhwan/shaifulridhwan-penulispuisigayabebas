@@ -6,7 +6,7 @@ const words=s=>new Set(String(s||"").toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)||
 function rank(question,sources){
  const q=words(question),seen=new Set();
  return (Array.isArray(sources)?sources:[]).slice(0,24).map(s=>{
-  const url=Evidence.safeUrl(s?.url),title=Security.allowed(s?.title,140),extract=Security.allowed(s?.extract,1200);
+  const url=Evidence.safeUrl(s?.url),title=Security.allowed(s?.title,140),extract=Security.allowed(s?.extract,s?.kind==="native-page"?3600:1200);
   if(!url||!title||seen.has(url))return null;seen.add(url);
   const overlap=[...words(title+" "+extract)].filter(x=>q.has(x)).length;
   return {...s,url,title,extract,relevance:overlap,host:new URL(url).hostname.toLowerCase().replace(/^www\./,"")};
