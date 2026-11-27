@@ -87,7 +87,7 @@ internal object LiveExecutionIntent {
                     "today.prayer"->"Waktu solat"
                     "today.github"->"GitHub · commit"
                     "studio.generate"->"Studio · penjanaan imej"
-                    "provider.health"->"Multi A.I. · kesihatan provider"
+                    "provider.health"->"Adaptive AI · kesihatan provider"
                     "explorer.list"->"Explorer · inventori"
                     "system.registry"->"Registry sistem"
                     else->if(id.startsWith("research.angle."))"Sudut kajian "+id.substringAfterLast('.') else id
