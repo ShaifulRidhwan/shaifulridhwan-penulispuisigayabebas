@@ -151,4 +151,17 @@ async function embedPublic(q,sources,{env=process.env,signal,fetchFn=fetch}={}){
   return ranked.sort((a,b)=>b.rerankScore-a.rerankScore);
  }catch(_){return sources;}
 }
-module.exports={observe,embedPublic,NVIDIA_EXTENDED_MODEL,nvidiaExtended,imageConsent,discoverModels,functionTool,functionRequest,executeFunction,rerankPublic,manifest,wantsCode,geminiTools,codeEvidence,googleFallback,safePublicQuery,arithmetic,calculation,validJson};
+function groqSources(data){
+ const message=data?.choices?.[0]?.message,rows=[];
+ for(const t of Array.isArray(message?.executed_tools)?message.executed_tools:[]){
+  if(!/browser|search/i.test(String(t?.type||t?.name||"")))continue;
+  const results=t?.search_results?.results;
+  if(Array.isArray(results))for(const x of results.slice(0,12))rows.push({url:x?.url,title:x?.title});
+ }
+ for(const a of Array.isArray(message?.annotations)?message.annotations:[]){
+  if(a?.type==="url_citation"){const x=a.url_citation||a;rows.push({url:x.url,title:x.title});}
+ }
+ const seen=new Set();
+ return rows.flatMap(x=>{const url=Evidence.safeUrl(x.url);if(!url||seen.has(url))return [];seen.add(url);return [{url,title:String(x.title||new URL(url).hostname).slice(0,140)}];}).slice(0,6);
+}
+module.exports={groqSources,observe,embedPublic,NVIDIA_EXTENDED_MODEL,nvidiaExtended,imageConsent,discoverModels,functionTool,functionRequest,executeFunction,rerankPublic,manifest,wantsCode,geminiTools,codeEvidence,googleFallback,safePublicQuery,arithmetic,calculation,validJson};
