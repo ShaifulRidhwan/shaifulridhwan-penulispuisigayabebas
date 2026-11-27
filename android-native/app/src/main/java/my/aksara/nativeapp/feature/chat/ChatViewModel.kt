@@ -352,7 +352,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     mutable.update{it.copy(responsePhase="native_tool",executionTools=mapOf("autonomous.plan" to "queued"))}
                     val result=try{
-                        if(question.trim().equals("/autonomous status",true)){
+                        if(AutonomousCore.isStatus(question)){
                             "**Aksara Autonomous · checkpoint**\n\n"+withContext(Dispatchers.IO){AutonomousJournal.status(ctx)} to true
                         }else{
                             val task=AutonomousCore.parse(question)

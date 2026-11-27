@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicReference
 /** Explicit, local-only video job. Never turn model/user text into executable shell. */
 internal object AutonomousVideo {
     data class Spec(val seconds:Int,val width:Int,val height:Int)
-    private val request=Regex("""^(?:tolong\s+|please\s+)?(?:buat(?:kan)?|jana(?:kan)?|hasilkan|create|generate|render)\s+(?:satu\s+)?video\s+(?:promosi|promo)\s+(?:tentang\s+|pasal\s+|untuk\s+)?aksara\s+a\.?i\.?(?:\s|[,.!]|$)""",RegexOption.IGNORE_CASE)
+    private val request=Regex("""^(?:(?:aksara|tolong|please|aku\s+nak|aku\s+mahu|boleh\s+kau|boleh\s+tak|cuba)\s*[,:\s]+\s*)*(?:buat(?:kan)?|jana(?:kan)?|hasilkan|create|generate|render)\s+(?:aku\s+)?(?:satu\s+)?video\s+(?:(?:promosi|promo)\s+)?(?:tentang\s+|pasal\s+|mengenai\s+|untuk\s+)?aksara\s+a\.?i\.?(?:\s|[,.!]|$)""",RegexOption.IGNORE_CASE)
     fun matches(text:String):Boolean=text.length<=600&&!text.contains('\n')&&request.containsMatchIn(text.trim())
     fun spec(text:String):Spec {
         require(matches(text))

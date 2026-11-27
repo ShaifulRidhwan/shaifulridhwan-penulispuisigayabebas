@@ -28,21 +28,50 @@ internal object AutonomousCore {
     enum class Agent { GATEWAY,HERMES,OPENCODE,AUTO,LOCAL }
     data class Task(val kind:Kind?,val agent:Agent,val objective:String)
     private val command=Regex("""^/autonomous\s+(?:(run)\s+)?(auto|pdf|docx|report|code|text|video|hermes|opencode|resume)\s*:\s*(.+)$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
-    private val natural=Regex("""^(?:tolong\s+|please\s+)?(?:buat(?:kan)?|jana(?:kan)?|hasilkan|create|generate|tulis(?:kan)?)\s+(?:satu\s+|sebuah\s+)?(?:fail\s+)?(pdf|docx|laporan\s+markdown|skrip\s+python|fail\s+teks|text\s+file)\s+(?:tentang\s+|pasal\s+|mengenai\s+|for\s+)?(.+)$""",RegexOption.IGNORE_CASE)
-    fun isRequest(text:String)=AutonomousVideo.matches(text)||command.matches(text.trim())||natural.matches(text.trim())||text.trim().equals("/autonomous status",true)
+    // Natural requests are explicit creation/execution intents, not every mention of a file or agent.
+    private val prefix="""(?:(?:aksara|tolong|please|aku\s+nak|aku\s+mahu|boleh\s+kau|boleh\s+tak|cuba)\s*[,:\s]+\s*)*"""
+    private val verb="""(?:buat(?:kan)?|jana(?:kan)?|hasilkan|sediakan|create|generate|tulis(?:kan)?)"""
+    private val formats="""(?:pdf|docx|dokumen\s+word|word\s+document|laporan\s+markdown|laporan\s+dalam\s+fail|skrip\s+python|fail\s+python|fail\s+teks|text\s+file|fail\s+markdown)"""
+    private val natural=Regex("^"+prefix+verb+"""\s+(?:aku\s+)?(?:satu\s+|sebuah\s+)?(?:fail\s+)?("""+formats+""")\s*(?:[:,-]\s*|\s+)(?:tentang\s+|pasal\s+|mengenai\s+|for\s+)?(.+)$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
+    private val naturalAgent=Regex("^"+prefix+"""(?:guna(?:kan)?|jalankan|run|gunakan\s+khidmat)\s+(hermes(?:\s+agent)?|opencode)(?:\s+di\s+linux|\s+di\s+kali)?\s*(?:untuk\s+|bagi\s+|supaya\s+|:\s*|,\s*)(.+)$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
+    private val trailingAgent=Regex("""^(.+?)\s+(?:guna(?:kan)?|menggunakan|dengan\s+bantuan)\s+(hermes(?:\s+agent)?|opencode)\s*[.!]?$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
+    private val auto=Regex("^"+prefix+verb+"""\s+(?:aku\s+)?(?:satu\s+|sebuah\s+)?(?:fail|artifak|artifact)\s*(?:[:,-]\s*|\s+)(.+)$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
+    private val resume=Regex("^"+prefix+"""(?:sambung(?:kan)?|pulihkan|resume|ulang)\s+(?:semula\s+)?(?:tugasan|task|checkpoint)\s+(?:autonomous\s+)?(?:id\s+)?([a-f0-9-]{36})[.!]?$""",RegexOption.IGNORE_CASE)
+    private val status=Regex("^"+prefix+"""(?:(?:semak|cek|check|tunjuk(?:kan)?|lihat|senaraikan)\s+)?(?:status\s+(?:tugasan\s+)?autonomous(?:\s+core)?|checkpoint\s+autonomous|tugasan\s+autonomous|autonomous\s+status)[?.!]*$""",RegexOption.IGNORE_CASE)
+    private val noRun=Regex("""(?:^|\s)(?:jangan|don't|do not|tanpa)\s+(?:guna(?:kan)?|jalankan|run|buat|jana|hermes|opencode)\b""",RegexOption.IGNORE_CASE)
+    private fun agent(name:String)=if(name.startsWith("hermes",true))Agent.HERMES else Agent.OPENCODE
+    private fun typed(text:String):Kind?=natural.matchEntire(text)?.groupValues?.get(1)?.lowercase()?.let{
+        when(it){
+            "pdf"->Kind.PDF
+            "docx","dokumen word","word document"->Kind.DOCX
+            "laporan markdown","laporan dalam fail","fail markdown"->Kind.REPORT
+            "skrip python","fail python"->Kind.CODE
+            else->Kind.TEXT
+        }
+    }
+    fun isStatus(text:String)=text.trim().equals("/autonomous status",true)||status.matches(text.trim())
+    fun isRequest(text:String):Boolean{
+        val q=text.trim()
+        if(q.isEmpty()||q.length>4000)return false
+        if(command.matches(q)||isStatus(q))return true
+        if(noRun.containsMatchIn(q))return false
+        return AutonomousVideo.matches(q)||natural.matches(q)||naturalAgent.matches(q)||
+            trailingAgent.matchEntire(q)?.groupValues?.get(1)?.let{typed(it)!=null||AutonomousVideo.matches(it)}==true||
+            auto.matches(q)||resume.matches(q)
+    }
     fun parse(text:String):Task{
-        require(text.length in 1..4000){"Arahan terlalu panjang."}
-        if(AutonomousVideo.matches(text))return Task(Kind.VIDEO,Agent.LOCAL,text)
-        val m=command.matchEntire(text.trim())
+        val q=text.trim()
+        require(q.length in 1..4000&&!q.contains('\u0000')){"Arahan tidak sah atau terlalu panjang."}
+        val m=command.matchEntire(q)
         if(m!=null){
             val mode=m.groupValues[2].lowercase()
             val objective=m.groupValues[3].trim()
-            require(objective.isNotBlank()&&!objective.contains('\u0000'))
+            require(objective.isNotBlank())
             val confirmed=m.groupValues[1].isNotEmpty()
             return when(mode){
                 "hermes","opencode"->{
-                    require(confirmed){"Agent menggunakan konfigurasi dan provider sendiri serta mungkin mengakses Kali. Untuk membenarkan tugas ini, taip /autonomous run "+mode+": diikuti arahan."}
-                    Task(Kind.TEXT,if(mode=="hermes")Agent.HERMES else Agent.OPENCODE,objective)
+                    require(confirmed){"Agent menggunakan konfigurasi dan provider sendiri serta mungkin mengakses Kali. Untuk membenarkan, tulis: Jalankan "+mode+" untuk diikuti tugasan."}
+                    Task(Kind.TEXT,agent(mode),objective)
                 }
                 "resume"->Task(Kind.VIDEO,Agent.LOCAL,"resume:"+objective)
                 "auto"->Task(null,Agent.AUTO,objective)
@@ -50,11 +79,23 @@ internal object AutonomousCore {
                 else->Task(Kind.valueOf(mode.uppercase()),Agent.GATEWAY,objective)
             }
         }
-        val n=natural.matchEntire(text.trim())?:error("Gunakan /autonomous auto: arahan")
-        val kind=when(n.groupValues[1].lowercase()){
-            "pdf"->Kind.PDF;"docx"->Kind.DOCX;"laporan markdown"->Kind.REPORT;"skrip python"->Kind.CODE;else->Kind.TEXT
+        require(!noRun.containsMatchIn(q)){"Tiada pelaksanaan apabila pengguna meminta jangan jalankan."}
+        resume.matchEntire(q)?.let{return Task(Kind.VIDEO,Agent.LOCAL,"resume:"+it.groupValues[1].lowercase())}
+        naturalAgent.matchEntire(q)?.let{
+            val objective=it.groupValues[2].trim()
+            val kind=typed(objective)?:Kind.TEXT
+            require(!AutonomousVideo.matches(objective)){"Agent headless kini mengembalikan teks sahaja. Untuk video promosi, minta Aksara buat video tanpa agent."}
+            return Task(kind,agent(it.groupValues[1]),objective)
         }
-        return Task(kind,Agent.GATEWAY,n.groupValues[2])
+        trailingAgent.matchEntire(q)?.let{
+            val objective=it.groupValues[1].trim()
+            if(AutonomousVideo.matches(objective))error("Agent headless kini mengembalikan teks sahaja. Untuk video promosi, minta Aksara buat video tanpa agent.")
+            typed(objective)?.let{kind->return Task(kind,agent(it.groupValues[2]),objective)}
+        }
+        if(AutonomousVideo.matches(q))return Task(Kind.VIDEO,Agent.LOCAL,q)
+        natural.matchEntire(q)?.let{return Task(requireNotNull(typed(q)),Agent.GATEWAY,it.groupValues[2])}
+        auto.matchEntire(q)?.let{return Task(null,Agent.AUTO,it.groupValues[1])}
+        error("Nyatakan tugasan seperti buat PDF, buat video promosi Aksara AI atau jalankan Hermes untuk sesuatu tugasan.")
     }
     fun parsePlan(raw:String,objective:String):Task{
         val clean=raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()

@@ -23,3 +23,15 @@ One job at a time, foreground service, bounded timeout and output. Native app se
 3. PDF opens, DOCX opens, Markdown and Python saved as appropriate types.
 4. Hermes/OpenCode with configured providers: explicit permission notice, one-shot run, timeout, no raw stderr displayed, no agent execution on model plan.
 5. Process death during video and staged export, then status/resume. No repeated remote requests. Verify existing chat and library unaffected.
+
+## Natural language entrypoints (slash commands remain optional)
+- Aksara, buat video pasal Aksara AI 20 saat
+- Boleh kau buat PDF tentang Aksara
+- Buat dokumen Word tentang Aksara
+- Guna Hermes untuk terangkan AI agentic
+- Jalankan OpenCode untuk rancang kalkulator
+- Buat PDF tentang Aksara guna Hermes
+- Buatkan fail mengenai seni bina Aksara (typed model classification)
+- Semak status Autonomous
+- Sambung tugasan autonomous <UUID>
+Named direct execution requests are explicit user authorization, not model authorization. Agent output remains text, never a generated video or arbitrary imported file. Questions, negations and requests to only explain do not execute agents.
