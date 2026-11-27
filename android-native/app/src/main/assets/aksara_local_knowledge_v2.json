@@ -33,7 +33,7 @@
       "facts": [
         "Shaiful Ridhwan ialah penulis puisi gaya bebas dan pembangun Aksara A.I.",
         "Identiti kreatifnya The Coder Poet dan Aksara Moden.",
-        "Beliau pernah membangunkan Twister Kernel untuk Redmi 4X.",
+        "Beliau pernah membangunkan Kernel Android dan melakukan tuning prestasi.",
         "Dulu aku debug code. Sekarang aku debug diri sendiri."
       ]
     },
@@ -251,13 +251,18 @@
       "id": "agents",
       "title": "Agentic AI",
       "aliases": [
+        "agentic ai",
         "opencode",
-        "openclaw",
-        "hermes agent"
+        "hermes agent",
+        "hermes",
+        "aksara agent bootstrap",
+        "python-deps"
       ],
       "facts": [
-        "Aksara menyediakan akses OpenCode, OpenClaw dan Hermes Agent melalui persekitaran Kali; status pemasangan dan konfigurasi mesti disemak.",
-        "Tetingkap agen yang bermula tidak membuktikan agen telah bersedia atau mempunyai API yang sah."
+        "Agentic AI menyediakan dua ejen sahaja: OpenCode untuk coding, debugging dan analisis repository; Hermes Agent untuk tugasan berasaskan tools, memori peribadi dan skill yang boleh digunakan semula.",
+        "Kedua-duanya berjalan dalam Kali Linux ARM64 PRoot melalui PTY khusus. Model, konfigurasi provider dan API key ejen berasingan daripada Native Gateway Aksara.",
+        "Hermes menggunakan installer berpandu dengan shallow fetch, checkpoint dan retry; python-deps ialah fasa pemasangan dependencies Python, bukan bukti kegagalan.",
+        "Native System Bridge boleh membaca launcher, checkpoint dan sesi PTY melalui status Agentic AI; status inferens tidak boleh dianggap aktif hanya kerana sesi terbuka. Memori Hermes tidak disalin automatik ke Aksara Memory."
       ]
     }
   ]
