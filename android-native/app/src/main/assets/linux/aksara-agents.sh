@@ -1,17 +1,20 @@
 #!/bin/bash
-# Three official interactive agent CLIs. No automatic prompt, credentials,
-# remote server, daemon install, or external channel configuration.
+# Aksara Agent Bootstrap V1: two explicitly launched agents.
 set -euo pipefail
 umask 077
 export PATH="/usr/local/bin:/root/.local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin"
+export HERMES_HOME=/root/.hermes
 state=/root/.local/state/aksara-agents
-mkdir -p "$state" /workspace/agents/{opencode,openclaw,hermes}
-socket=aksara-agents
-session=agents
-tm() { tmux -L "$socket" "$@" 8>&-; }
-node_home=/opt/aksara-agents/node
-claw_home=/opt/aksara-agents/openclaw
+mkdir -p "$state" /workspace/agents/{opencode,hermes}
 hermes_commit=8fc0374447313e276f6b9a2764bfc750190c966a
+step(){ printf '\n[AKSARA] %s\n' "$*"; }
+valid(){ case "$1" in opencode|hermes) return 0;; *) return 2;; esac; }
+consent(){
+  printf '%s [SETUJU/BATAL]: ' "$1"
+  local reply
+  IFS= read -r reply || return 1
+  [[ "$reply" =~ ^[Ss][Ee][Tt][Uu][Jj][Uu]$ ]]
+}
 install_opencode() (
   command -v opencode >/dev/null && exit 0
   tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
@@ -24,107 +27,148 @@ install_opencode() (
   install -m 755 "$tmp/opencode" /usr/local/bin/opencode
   timeout 45 opencode --version
 )
-install_node() (
-  if [ -x "$node_home/bin/node" ] && [ "$("$node_home/bin/node" --version)" = v24.22.1 ]; then exit 0; fi
-  tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-  release=v24.22.1
-  archive=node-$release-linux-arm64.tar.gz
-  curl -fL --retry 3 --connect-timeout 20 --max-time 600 "https://nodejs.org/dist/$release/$archive" -o "$tmp/$archive"
-  curl -fL --retry 3 --connect-timeout 20 --max-time 60 "https://nodejs.org/dist/$release/SHASUMS256.txt" -o "$tmp/sums"
-  (cd "$tmp"; awk -v name="$archive" '$2==name {print}' sums > check; test "$(wc -l < check)" -eq 1; sha256sum -c check)
-  mkdir -p /opt/aksara-agents "$tmp/node"
-  tar -xzf "$tmp/$archive" -C "$tmp/node" --strip-components=1
-  test "$("$tmp/node/bin/node" --version)" = "$release"
-  # Never replace a user's Node or an already existing private prefix.
-  if [ -e "$node_home" ]; then echo "Private Node prefix needs repair: $node_home"; exit 1; fi
-  mv "$tmp/node" "$node_home"
-)
-install_openclaw() (
-  if command -v openclaw >/dev/null; then exit 0; fi
-  install_node
-  export PATH="$node_home/bin:$PATH"
-  npm install --global --prefix "$claw_home" --no-audit --no-fund openclaw@2026.11.10
-  test -x "$claw_home/bin/openclaw"
-  timeout 60 "$claw_home/bin/openclaw" --version
-  if [ ! -e /usr/local/bin/openclaw ]; then
-    printf '%s\n' '#!/bin/sh' 'export PATH="/opt/aksara-agents/node/bin:$PATH"' 'exec /opt/aksara-agents/openclaw/bin/openclaw "$@"' > /usr/local/bin/openclaw
-    chmod 755 /usr/local/bin/openclaw
-  fi
-)
+
 install_hermes() (
-  command -v hermes >/dev/null && exit 0
-  tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-  git init -q "$tmp/source"
-  git -C "$tmp/source" fetch --depth 1 https://github.com/NousResearch/hermes-agent.git "$hermes_commit"
-  test "$(git -C "$tmp/source" rev-parse FETCH_HEAD)" = "$hermes_commit"
-  git -C "$tmp/source" show FETCH_HEAD:scripts/install.sh > "$tmp/install.sh"
-  # Use official installer, no onboarding, browser or computer-use driver.
-  HERMES_HOME=/root/.hermes bash "$tmp/install.sh" --commit "$hermes_commit" --non-interactive --skip-browser --skip-computer-use
-  export PATH="/root/.local/bin:$PATH"
+  if command -v hermes >/dev/null; then
+    step "Existing Hermes detected; preserving configuration, memory and skills."
+    timeout 90 hermes --version
+    exit
+  fi
+  step "Checking ARM64 prerequisites"
+  test "$(uname -m)" = aarch64
+  for cmd in git curl python3 timeout; do command -v "$cmd" >/dev/null; done
+  step "Checking GitHub connectivity"
+  curl -fsIL --retry 2 --connect-timeout 15 --max-time 45 https://github.com >/dev/null
+  cache="$state/cache"
+  mkdir -p "$cache"
+  installer="$cache/hermes-install-$hermes_commit.sh"
+  step "Downloading pinned official installer (no initial full repository clone)"
+  if [ ! -s "$installer" ]; then
+    curl -fL --retry 4 --retry-delay 3 --connect-timeout 20 --max-time 180 \
+      "https://raw.githubusercontent.com/NousResearch/hermes-agent/$hermes_commit/scripts/install.sh" -o "$installer.part"
+    bash -n "$installer.part"
+    mv "$installer.part" "$installer"
+  fi
+  step "Preparing source and dependencies; official installer output follows"
+  export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.version GIT_CONFIG_VALUE_0=HTTP/1.1
+  export GIT_TERMINAL_PROMPT=0
+  export UV_CACHE_DIR="$cache/uv" PIP_CACHE_DIR="$cache/pip"
+  bash "$installer" --commit "$hermes_commit" --non-interactive --skip-browser --skip-computer-use &
+  child=$!
+  trap 'kill "$child" 2>/dev/null || :; wait "$child" 2>/dev/null || :' EXIT
+  while kill -0 "$child" 2>/dev/null; do
+    sleep 15
+    if kill -0 "$child" 2>/dev/null; then step "Installer still active; Ctrl+C to cancel."; fi
+  done
+  wait "$child"
+  trap - EXIT
   command -v hermes >/dev/null
-  timeout 60 hermes --version
+  timeout 90 hermes --version
 )
-run_agent() {
-  local agent="$1"
-  case "$agent" in opencode|openclaw|hermes) ;; *) return 2;; esac
-  cd "/workspace/agents/$agent"
-  printf 'Installing/verifying %s (one installer at a time)...\n' "$agent"
-  # Serialize heavy dependency installs; release before interactive agent starts.
-  if ! flock -x -o "$state/install.lock" /usr/local/bin/aksara-agents install "$agent"; then
-    printf '%s\n' "Installation failed: $agent. Use aksara-agents restart $agent to retry."
+install_agent(){
+  valid "$1"
+  step "Installing/verifying $1"
+  if ! flock -x -o "$state/install.lock" /usr/local/bin/aksara-agents install "$1"; then
+    step "Installation failed. Retry with aksara-agents run $1; cache and existing profile retained."
     return 1
   fi
-  printf 'Starting %s. Complete its own provider setup if requested.\n' "$agent"
-  case "$agent" in
-    opencode) exec opencode ;;
-    openclaw) exec openclaw tui --local ;;
-    hermes) exec hermes ;;
-  esac
 }
-start() (
-  flock -x 8
-  if tm has-session -t "=$session" 2>/dev/null; then return 0; fi
-  # Control shell keeps session alive even if an agent exits.
-  tm new-session -d -s "$session" -n Control -c /workspace /bin/sh || {
-    tm has-session -t "=$session" 2>/dev/null && return 0
+configure_hermes(){
+  step "Recommended provider: NVIDIA NIM"
+  printf '%s\n' 'Base URL: https://integrate.api.nvidia.com/v1' \
+    'Recommended model: nvidia/nemotron-3.5-lightning-30b-a3b (subject to availability)' \
+    'Enter your own API key in the official Hermes model wizard. No key is stored by Aksara.'
+  hermes model || return 1
+  step "Diagnostic check (optional tool API keys may be reported)"
+  timeout 120 hermes doctor || step "Doctor returned warnings; inspect output."
+}
+test_hermes(){
+  step "Testing inference (one short request, timeout 120s)"
+  rm -f "$state/ready-hermes"
+  local result
+  if result=$(timeout 120 hermes -z "Reply only with AKSARA_OK. Do not use tools." </dev/null) &&
+      [[ "$(printf '%s' "$result" | tr -d '\r\n ')" = AKSARA_OK ]]; then
+    touch "$state/ready-hermes"
+    step "HERMES AGENT READY · inference verified"
+  else
+    step "Inference not verified. Check provider/API quota or run aksara-agents setup hermes."
     return 1
-  }
-  tm set-window-option -g remain-on-exit on
-  tm set-window-option -g automatic-rename off
-  tm set-window-option -g allow-rename off
-  for agent in opencode openclaw hermes; do
-    tm new-window -d -t "$session:" -n "$agent" -c "/workspace/agents/$agent" "/usr/local/bin/aksara-agents run $agent"
-  done
-  tm select-window -t "$session:opencode"
-) 8>"$state/start.lock"
+  fi
+}
+run_agent(){
+  local agent="$1" fresh=0
+  valid "$agent"
+  if ! command -v "$agent" >/dev/null; then
+    consent "Install $agent now?" || return 0
+    install_agent "$agent" || return 1
+    fresh=1
+  else
+    step "$agent already installed; no reinstall."
+  fi
+  cd "/workspace/agents/$agent"
+  if [ "$agent" = hermes ]; then
+    if [ "$fresh" = 1 ] || [ ! -f "$HERMES_HOME/config.yaml" ]; then
+      configure_hermes || return 1
+      if consent "Run one inference test now?"; then test_hermes || :; fi
+    fi
+    step "Starting Hermes. Initial startup can take time; Ctrl+C cancels."
+    exec hermes
+  else
+    step "Starting OpenCode. Configure its provider in the CLI if required."
+    exec opencode
+  fi
+}
 case "${1:-status}" in
-  auto)
-    [ ! -f "$state/stopped" ] || exit 0
-    start
-    printf '%s\n' 'Agentic AI: 3 windows started (installation/setup may still be pending). Use aksara-agents attach.'
-    ;;
-  start) rm -f "$state/stopped"; start ;;
-  attach) rm -f "$state/stopped"; start; exec tmux -L "$socket" attach-session -t "=$session" ;;
+  auto) : ;;
+  start|attach) printf '%s\n' 'Launch one agent: aksara-agents run opencode | hermes' ;;
   status)
-    for agent in opencode openclaw hermes; do
-      if command -v "$agent" >/dev/null; then printf '%s: installed\n' "$agent"; else printf '%s: setup pending\n' "$agent"; fi
+    for agent in opencode hermes; do
+      if command -v "$agent" >/dev/null; then printf '%s: installed (provider not implied)\n' "$agent"; else printf '%s: not installed\n' "$agent"; fi
     done
-    tm list-windows -t "$session" -F '#{window_name}: #{pane_current_command} (exited=#{pane_dead})' 2>/dev/null || :
+    [ ! -f "$state/ready-hermes" ] || printf '%s\n' 'Hermes: last explicit inference test passed'
     ;;
-  restart)
-    case "${2:-}" in opencode|openclaw|hermes) ;; *) exit 2;; esac
-    start
-    tm respawn-window -k -t "$session:$2" "/usr/local/bin/aksara-agents run $2"
+  run|restart) run_agent "${2:?agent required}" ;;
+  install)
+    agent="${2:?agent required}"; valid "$agent"
+    "install_$agent"
+    timeout 90 "$agent" --version
+    touch "$state/installed-$agent"
     ;;
-  stop) touch "$state/stopped"; tm kill-session -t "=$session" 2>/dev/null || : ;;
-  install) case "${2:-}" in
-    opencode|openclaw|hermes)
-      rm -f "$state/installed-$2"
-      "install_$2"
-      timeout 60 "$2" --version
-      touch "$state/installed-$2"
-      ;;
-    *) exit 2;; esac ;;
-  run) run_agent "${2:?agent required}" ;;
-  *) echo 'aksara-agents {start|attach|status|restart AGENT|stop}'; exit 2 ;;
+  setup)
+    [ "${2:-}" = hermes ] || exit 2
+    command -v hermes >/dev/null
+    rm -f "$state/ready-hermes"
+    configure_hermes
+    if consent "Run one inference test now?"; then test_hermes; fi
+    ;;
+  test) [ "${2:-}" = hermes ] || exit 2; test_hermes ;;
+  doctor) timeout 120 hermes doctor ;;
+  repair)
+    [ "${2:-}" = hermes ] || exit 2
+    if command -v hermes >/dev/null; then
+      step "Existing launcher retained; checking runtime without reinstall."
+      timeout 90 hermes --version && timeout 120 hermes doctor
+    else
+      consent "Retry Hermes installation without deleting your profile?" && install_agent hermes
+    fi
+    ;;
+  update)
+    [ "${2:-}" = hermes ] || exit 2
+    consent "Update Hermes using its official updater?" || exit 0
+    rm -f "$state/ready-hermes"
+    hermes update
+    ;;
+  backup)
+    [ "${2:-}" = hermes ] || exit 2
+    step "Close Hermes sessions before backup. Archive contains private API keys and memory."
+    consent "Create private profile backup?" || exit 0
+    mkdir -p "$state/backups"
+    out="$state/backups/hermes-$(date +%Y%m%d-%H%M%S).tar.gz"
+    tar -czf "$out.part" --exclude=./hermes-agent --exclude=./logs -C "$HERMES_HOME" .
+    mv "$out.part" "$out"
+    chmod 600 "$out"
+    step "Backup saved: $out"
+    ;;
+  stop) tmux -L aksara-agents kill-session -t '=agents' 2>/dev/null || : ;;
+  *) printf '%s\n' 'aksara-agents {run AGENT|status|setup hermes|test hermes|doctor|repair hermes|update hermes|backup hermes|stop}'; exit 2 ;;
 esac
