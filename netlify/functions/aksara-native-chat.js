@@ -567,6 +567,7 @@ async function handler(event){
   if(research.tool==="google_search"&&sources.length){used.push("google_search");Potential.observe("gemini","googleSearch");}
   if(research.sources.some(s=>s.rerankProvider==="workers_ai")){used.push("workers_ai_rerank");Potential.observe("workers_ai","rerank");}
   if(research.sources.some(s=>s.rerankProvider==="nvidia"))used.push("nvidia_public_embeddings");
+   if(research.sources.some(s=>s.rerankProvider==="sealion"))used.push("sealion_public_embeddings");
   if(research.status==="page-read"&&sources.length)used.push(research.sources.some(x=>x.kind==="native-page")?(r.crawl?"native_web_crawl":"native_web_read"):"tavily_extract");
   else if(research.status==="search-snippets"&&sources.length){
    if(research.sources.every(s=>s.kind==="tavily-search"))used.push("tavily_search");
