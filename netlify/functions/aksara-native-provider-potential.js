@@ -19,8 +19,8 @@ function manifest({env=process.env,providers=[],model="",freeModels=[]}={}){
    row("gemini",{chat:feature(true,slots&&f.aiEnabled,"native"),reasoning:feature(true,slots&&f.aiEnabled,"high_chat"),urlContext:feature(true,slots&&f.toolExecutionEnabled&&yes(env,"ENABLE_URL_CONTEXT",true),"native"),googleSearch:feature(true,slots&&f.researchEnabled&&f.toolExecutionEnabled&&yes(env,"AKSARA_GOOGLE_SEARCH_GROUNDING"),"isolated_public_fallback"),codeExecution:feature(true,slots&&f.toolExecutionEnabled&&yes(env,"ENABLE_CODE_EXECUTION",true),"native_explicit"),structuredOutput:feature(true,slots,"native_json"),multimodal:feature(true,slots,"gemini_only_consent"),embeddings:feature(true,configured(env,"GEMINI_API_KEY")&&f.semanticEnabled&&yes(env,"AKSARA_NATIVE_EMBEDDINGS"),"native_semantic"),functionCalling:feature(true,slots&&f.toolExecutionEnabled&&yes(env,"AKSARA_GEMINI_FUNCTIONS_ENABLED",true),"bounded_calculator")}),
    row("groq",{reasoning:feature(true,enabled("groq"),"high_chat"),browserSearch:feature(true,enabled("groq")&&f.toolExecutionEnabled&&yes(env,"AKSARA_GROQ_BROWSER_ENABLED",true),"public_only"),codeExecution:feature(true,enabled("groq")&&f.toolExecutionEnabled&&yes(env,"AKSARA_GROQ_CODE_ENABLED",true),"public_explicit"),structuredOutput:feature(true,enabled("groq"),"json_object"),functionCalling:feature(true,enabled("groq")&&f.toolExecutionEnabled,"bounded_calculator")}),
    row("workers_ai",{reasoning:feature(true,enabled("workers_ai"),"high_chat"),functionCalling:feature(true,enabled("workers_ai")&&f.toolExecutionEnabled,"bounded_calculator"),rerank:feature(true,enabled("workers_ai")&&f.toolExecutionEnabled&&yes(env,"AKSARA_WORKERS_RERANK_ENABLED"),"public_only")}),
-   row("nvidia",{reasoning:feature(true,enabled("nvidia"),"high_chat"),functionCalling:feature(true,false,"not_wired"),embeddings:feature(true,false,"not_wired_native")}),
-   row("openrouter",{reasoning:feature(true,enabled("openrouter"),"free_model_dependent"),webFetch:feature(true,enabled("openrouter")&&f.toolExecutionEnabled&&yes(env,"AKSARA_OPENROUTER_FETCH_ENABLED",true),"model_dependent"),paidSearch:feature(true,enabled("openrouter")&&f.toolExecutionEnabled&&yes(env,"AKSARA_OPENROUTER_PAID_SEARCH_ENABLED"),"explicit_owner_opt_in"),structuredOutput:feature(true,enabled("openrouter"),"json_object_model_dependent"),functionCalling:feature(true,enabled("openrouter")&&f.toolExecutionEnabled,"bounded_calculator_model_dependent")})
+   row("nvidia",{reasoning:feature(true,enabled("nvidia"),"high_chat"),functionCalling:feature(true,enabled("nvidia")&&f.toolExecutionEnabled,nvidiaExtended(env)?"bounded_calculator":"shared_gateway_function"),embeddings:feature(true,enabled("nvidia")&&yes(env,"AKSARA_NVIDIA_EMBEDDINGS_ENABLED"),"public_query_only"),multimodal:feature(true,enabled("nvidia")&&nvidiaExtended(env),"explicit_image_consent")}),
+   row("openrouter",{reasoning:feature(true,enabled("openrouter"),"free_model_dependent"),multimodal:feature(true,enabled("openrouter"),"explicit_image_consent_free_model"),webFetch:feature(true,enabled("openrouter")&&f.toolExecutionEnabled&&yes(env,"AKSARA_OPENROUTER_FETCH_ENABLED",true),"model_dependent"),paidSearch:feature(true,enabled("openrouter")&&f.toolExecutionEnabled&&yes(env,"AKSARA_OPENROUTER_PAID_SEARCH_ENABLED"),"explicit_owner_opt_in"),structuredOutput:feature(true,enabled("openrouter"),"json_object_model_dependent"),functionCalling:feature(true,enabled("openrouter")&&f.toolExecutionEnabled,"bounded_calculator_model_dependent")})
   ],
   shared:{nativeRead:f.researchEnabled&&f.toolExecutionEnabled,nativeCrawl:f.researchEnabled&&f.toolExecutionEnabled,calculator:f.toolExecutionEnabled,tavily:f.researchEnabled&&yes(env,"AKSARA_TAVILY_ENABLED")&&configured(env,"TAVILY_API_KEY"),brave:f.researchEnabled&&yes(env,"AKSARA_WEB_SEARCH_ENABLED")&&configured(env,"BRAVE_SEARCH_API_KEY"),geminiSlots:slots,workersRest:Cloudflare.readiness(env).enabled,freeModelCount:freeModels.length,primaryModel:model}};
 }
@@ -67,6 +67,14 @@ function arithmetic(expression){
 function calculation(r,flags){if(!flags.toolExecutionEnabled||r.purpose!=="chat"||r.url||r.search||r.media?.length||r.files?.length||r.doc)return null;
  const m=String(r.q||"").trim().match(/^(?:kira|calculate|hitung|berapa)\s*:?\s*([0-9.+*/()% \t-]+)\??$/i);
  if(!m)return null;const value=arithmetic(m[1]);return value===null?null:{expression:m[1].trim(),value};}
+const NVIDIA_EXTENDED_MODEL="nvidia/nemotron-3.5-super-vl-120b-a12b";
+function nvidiaExtended(env=process.env){return env.NVIDIA_FREE_CONFIRMED==="true"&&env.AKSARA_NVIDIA_EXTENDED_FREE_CONFIRMED==="true";}
+function imageConsent({question,purpose,media,files,doc,episode,synthesis,sensitive,format},env=process.env){
+ return purpose==="chat"&&!synthesis&&!sensitive&&!doc&&!episode&&!files?.length&&format!=="json"&&
+ /^izin fallback imej:\s*\S/i.test(question)&&Array.isArray(media)&&media.length>=1&&media.length<=3&&
+ media.every(m=>["image/jpeg","image/png","image/webp"].includes(m.mimeType)&&typeof m.data==="string"&&m.data.length<=4800000)&&
+ env.AKSARA_IMAGE_FALLBACK_ENABLED!=="false";
+}
 function validJson(value){try{JSON.parse(value);return true;}catch(_){return false;}}
 const FUNCTION_SPEC={name:"aksara_calculate",description:"Calculate the exact arithmetic expression explicitly requested by the user.",parameters:{type:"object",properties:{expression:{type:"string"}},required:["expression"],additionalProperties:false}};
 const functionTool=()=>({type:"function",function:FUNCTION_SPEC});
@@ -119,4 +127,4 @@ async function discoverModels({env=process.env,providers=[],signal,fetchFn=fetch
   }catch(_){return old?{...old,status:"metadata_stale"}:{id:spec.id,status:"metadata_unavailable",models:[]};}
  }));
 }
-module.exports={discoverModels,functionTool,functionRequest,executeFunction,rerankPublic,manifest,wantsCode,geminiTools,codeEvidence,googleFallback,safePublicQuery,arithmetic,calculation,validJson};
+module.exports={NVIDIA_EXTENDED_MODEL,nvidiaExtended,imageConsent,discoverModels,functionTool,functionRequest,executeFunction,rerankPublic,manifest,wantsCode,geminiTools,codeEvidence,googleFallback,safePublicQuery,arithmetic,calculation,validJson};
