@@ -359,9 +359,15 @@ function statusSnapshot(ai,freeModels=null,probes=[]){
 }
 const healthProbes={at:0,rows:[],pending:null};
 // Do not keep a transient Z.AI timeout for the normal successful-probe TTL.
+function healthProbeCacheTtl(rows){
+ return rows.some(p=>p.id==="zai"&&["timeout","unverified"].includes(p.status))?15000:90000;
+}
 function healthProbeCacheFresh(now=Date.now()){
- const transient=healthProbes.rows.some(p=>p.id==="zai"&&["timeout","unverified"].includes(p.status));
- return healthProbes.at>0&&now-healthProbes.at<(transient?15000:90000);
+ return healthProbes.at>0&&now-healthProbes.at<healthProbeCacheTtl(healthProbes.rows);
+}
+function healthProbeBudget(id){return id==="zai"?19000:id==="nvidia"||id==="openrouter"?15000:11000;}
+function shouldRetryZaiHealth(id,row,remaining,aborted){
+ return id==="zai"&&!row.http&&["timeout","unverified"].includes(row.status)&&!aborted&&remaining>=2000;
 }
 const manualProbeAllowed=env=>env.AKSARA_NATIVE_ALLOW_SYNTHETIC_PROBE!=="false";
 // A connection check is deliberately not generateContent: Refresh must not spend
@@ -389,7 +395,7 @@ async function probeProviders(ai){
    if(Runtime.get(id,start).until>start)return null;
    const routerWait=Router.availability(ai).find(p=>p.provider===id)?.retryAfterSeconds||0;
    if(routerWait>0)return null;
-   const budget=id==="zai"?19000:id==="nvidia"||id==="openrouter"?15000:11000;
+   const budget=healthProbeBudget(id);
    const control=requestControl(budget);
    try{
     if(id==="gemini")return await probeGeminiConnection({signal:control.signal});
@@ -405,7 +411,7 @@ async function probeProviders(ai){
     let row=await attempt(id==="zai"?12500:budget-1000);
     // Only retry transient failures; never retry explicit auth, quota or HTTP rejection.
     const remaining=start+budget-Date.now()-750;
-    if(id==="zai"&&!row.http&&["timeout","unverified"].includes(row.status)&&!control.signal.aborted&&remaining>=2000){
+    if(shouldRetryZaiHealth(id,row,remaining,control.signal.aborted)){
      row=await attempt(remaining);
     }
     return row;
@@ -617,5 +623,5 @@ async function handler(event){
  }catch(e){return response(event.signal?.aborted?499:emitted?502:503,{code:emitted?"STREAM_INTERRUPTED":"NATIVE_UNAVAILABLE",error:emitted?"Aliran native terputus. Teks separa dikekalkan.":"Native Gateway belum berjaya menjawab."});}
  finally{control.close();}
 }
-module.exports={handler,validate,resolveIntent,handoff,systemFor,contextFor,safeFallbackContext,cosine,semanticRank,providerWindow,providerFailure,gemini,manualProbeAllowed,probeGeminiConnection,throttle,geminiErrorDetails,resolveProviderHealth,healthProbeResult};
+module.exports={handler,validate,resolveIntent,handoff,systemFor,contextFor,safeFallbackContext,cosine,semanticRank,providerWindow,providerFailure,gemini,manualProbeAllowed,probeGeminiConnection,throttle,geminiErrorDetails,resolveProviderHealth,healthProbeResult,healthProbeCacheTtl,healthProbeBudget,shouldRetryZaiHealth};
 module.exports.config={path:"/.netlify/functions/aksara-native-chat",rateLimit:{windowLimit:30,windowSize:60,aggregateBy:["ip","domain"]}};
