@@ -12,6 +12,7 @@ class StudioIntentTest {
             "hasilkan foto: Wanita Bergaun Emas" to "Wanita Bergaun Emas",
             "Generate an image of a woman" to "a woman",
             "Can you draw a rose?" to "a rose",
+            "aku nak gambar bunga" to "bunga",
             "lukiskan seorang wanita" to "seorang wanita",
             "cuba visualisasikan gambar hutan" to "hutan",
             "boleh kau buat gambar kucing?" to "kucing",
@@ -33,6 +34,19 @@ class StudioIntentTest {
             assertNull(q,StudioIntent.prompt(q))
             assertNull(q,NativeRuntimePlanner.plan(q))
         }
+    }
+    @Test fun repeatUsesOnlyTheLatestCompletedStudioTurn() {
+        val user=my.aksara.nativeapp.core.storage.Message("u","user","jana image bunga")
+        val result=my.aksara.nativeapp.core.storage.Message("a","assistant","siap",toolsUsed=listOf("studio.generate"),studioImageId="image-id")
+        assertEquals("bunga",NativeRuntimePlanner.plan("jana semula imej",listOf(user,result))?.requests?.single()?.argument)
+        assertNull(NativeRuntimePlanner.plan("cuba lagi",listOf(user,result)))
+        assertNull(NativeRuntimePlanner.plan("jana semula imej",listOf(user,result.copy(studioImageId=null))))
+        assertNull(NativeRuntimePlanner.plan("jana semula imej",listOf(user,result,result.copy(id="later",toolsUsed=emptyList(),studioImageId=null))))
+    }
+    @Test fun outfitPromptPreservesSubjectAndExplicitFraming() {
+        assertTrue(StudioIntent.visualPrompt("wanita bergaun ayu").startsWith("wanita bergaun ayu."))
+        assertEquals("potret wanita bergaun ayu",StudioIntent.visualPrompt("potret wanita bergaun ayu"))
+        assertEquals("hutan",StudioIntent.visualPrompt("hutan"))
     }
     @Test fun readToolsRemainIndependent() {
         assertEquals(NativeToolRouter.Tool.LINUX,NativeRuntimePlanner.plan("status Kali Linux")?.requests?.single()?.tool)
