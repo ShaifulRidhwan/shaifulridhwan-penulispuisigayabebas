@@ -69,6 +69,11 @@ fun AksaraLinuxScreen(
         ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) vm.connectAdvancedFolder(uri)
     }
+    val agentRequest by AksaraLinuxRuntime.agentRequest.collectAsState()
+    LaunchedEffect(agentRequest,vm.installed,vm.installing,vm.slots.size){
+        val agent=agentRequest
+        if(agent!=null && vm.installed && !vm.installing && vm.launchAgent(agent)) AksaraLinuxRuntime.consumeAgent(agent)
+    }
     val current = vm.slots.getOrNull(vm.selected)
     val diagnosticProposal by my.aksara.nativeapp.feature.chat.NativeEcosystemBridge.pending.collectAsState()
     var deck by rememberSaveable { mutableStateOf("keys") }
