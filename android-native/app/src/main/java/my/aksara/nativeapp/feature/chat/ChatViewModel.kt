@@ -371,7 +371,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                                 append("\n")
                             }
                             snapshot?.potential?.forEach{group->
-                                append("\n**"+(snapshot.providers.firstOrNull{it.id==group.id}?.name?:group.id)+" capabilities**\n")
+                                append("\n**"+(snapshot?.providers?.firstOrNull{it.id==group.id}?.name?:group.id)+" capabilities**\n")
                                 group.features.forEach{feature->append("- "+capabilityLabel(feature.id)+": "+(if(feature.verified)"Verified" else if(feature.configured)"Configured" else if(feature.supported)"Not enabled" else "Unsupported")+" · "+feature.execution+"\n")}
                                 group.catalogCount?.let{append("Model metadata: $it\n")}
                             }
