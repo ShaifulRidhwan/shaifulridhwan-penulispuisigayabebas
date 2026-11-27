@@ -8,7 +8,7 @@ function input(event,maxBytes=7000){
  if(!good)throw Object.assign(Error('Buka Studio untuk buat permintaan ini.'),{status:403});
  if(!/^application\/json(?:\s*;|$)/i.test(h['content-type']||h['Content-Type']||''))throw Object.assign(Error('Format permintaan mesti JSON.'),{status:415});
  if(event.isBase64Encoded||typeof event.body!=='string'||Buffer.byteLength(event.body)>maxBytes)throw Object.assign(Error('Permintaan terlalu besar.'),{status:413});
- let data;try{data=JSON.parse(event.body);}catch(_){throw Object.assign(Error('Data tak sah.'),{status:400});}
+ let data;try{data=JSON.parse(event.body);}catch(_){const oversized=Buffer.byteLength(event.body)>7000;throw Object.assign(Error(oversized?'Permintaan terlalu besar.':'Data tak sah.'),{status:oversized?413:400});}
  if(!data||Array.isArray(data)||typeof data!=='object')throw Object.assign(Error('Data tak sah.'),{status:400});
  return data;
 }
