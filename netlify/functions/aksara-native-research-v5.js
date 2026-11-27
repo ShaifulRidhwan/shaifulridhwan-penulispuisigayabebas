@@ -10,7 +10,7 @@ function rank(question,sources){
   if(!url||!title||seen.has(url))return null;seen.add(url);
   const overlap=[...words(title+" "+extract)].filter(x=>q.has(x)).length;
   return {...s,url,title,extract,relevance:overlap,host:new URL(url).hostname.toLowerCase().replace(/^www\./,"")};
- }).filter(Boolean).sort((a,b)=>b.relevance-a.relevance).slice(0,6);
+ }).filter(Boolean).sort((a,b)=>Number.isFinite(a.rerankScore)&&Number.isFinite(b.rerankScore)?b.rerankScore-a.rerankScore:b.relevance-a.relevance).slice(0,6);
 }
 function coverage(reply,refs){
  const available=new Set(refs.map(s=>s.url));
