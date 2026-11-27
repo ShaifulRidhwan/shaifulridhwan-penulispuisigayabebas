@@ -28,7 +28,7 @@ test("gateway health does not use Web handler",async()=>{
  const data=JSON.parse(result.body);
  assert.equal(data.nativeProtocol,1);
  assert.equal(data.nativeCore,true);
- assert.equal(data.nativePatch,"gemini-primary-recovery-v1");
+ assert.equal(data.nativePatch,"adaptive-mesh-v1-v5");
  assert.equal(data.providers.length,10);assert.ok(data.providers.some(p=>p.id==="nvidia"));
  assert.equal(data.providerHealthRevision,3);
  assert.ok(Array.isArray(data.freeModels.models));
@@ -59,7 +59,7 @@ test("benchmark and semantic purposes cannot access arbitrary provider routing",
 test("V5 explicit public query does not forward private history to research",()=>{
  const plan={purpose:"chat",task:"research",effort:"high",providers:["gemini","groq"],publicQuery:"sejarah komputer",reasoning:"continuity",outputBudget:99999};
  const r=G.validate(req({question:"cari sumber awam: sejarah komputer",nativePlan:plan,history:[{role:"user",content:"private note"}]}));
- assert.equal(r.publicQuery,"sejarah komputer");assert.equal(r.search,true);assert.deepEqual(r.providers,["gemini"]);assert.equal(r.outputBudget,4400);
+ assert.equal(r.publicQuery,"sejarah komputer");assert.equal(r.search,true);assert.deepEqual(r.providers,["gemini"]);assert.equal(r.outputBudget,2500);
  assert.equal(G.validate(req({question:"cari sumber awam: kata laluan",nativePlan:{...plan,publicQuery:"kata laluan"}})).publicQuery,null);
 });
 test("V5 observed routing and excerpt audit are not truth scores",()=>{
@@ -105,9 +105,9 @@ test("native identity is consistent across routing and cannot be replaced by req
  const s=G.systemFor(r);
  assert.match(s,/Shaiful Ridhwan/);assert.match(s,/The Coder Poet/);assert.match(s,/aku\/kau/);assert.match(s,/bukan pencipta genre/);assert.doesNotMatch(s,/FAKE_IDENTITY/);
 });
-test("session affinity does not permanently outrank healthy primary",()=>{
+test("session affinity respects adaptive priority and cooldown",()=>{
  const r=require("../netlify/functions/aksara-native-runtime-v5").createRuntime();
- assert.equal(r.order(["gemini","groq"],"low",1000,"groq")[0],"gemini");
+ assert.equal(r.order(["gemini","groq"],"low",1000,"groq")[0],"groq");
  r.observe("gemini",false,5,404,1000);assert.deepEqual(r.order(["gemini","groq"],"low",1001,"groq"),["groq"]);
 });
 
@@ -304,14 +304,14 @@ test("Master reliability: first provider leaves a bounded recovery window",()=>{
  assert.equal(G.providerWindow(24000,0),18000);
 });
 
-test("Gemini primary recovers after repeated transient failures despite Groq affinity",()=>{
+test("Gemini becomes eligible after cooldown without overriding measured fast routing",()=>{
  const runtime=require("../netlify/functions/aksara-native-runtime-v5").createRuntime();
  for(let i=0;i<4;i++){runtime.observe("gemini",false,12000,504,1000+i*20000);runtime.observe("groq",true,300,200,1001+i*20000);}
  assert.deepEqual(runtime.order(["gemini","groq","workers_ai"],"low",61001,"groq","technical"),["groq","workers_ai"]);
- assert.equal(runtime.order(["gemini","groq","workers_ai"],"low",76001,"groq","technical")[0],"gemini");
+ assert.ok(runtime.order(["gemini","groq","workers_ai"],"low",76001,"groq","technical").includes("gemini"));
  runtime.observe("gemini",false,100,429,80000,300);
  assert.equal(runtime.order(["gemini","groq"],"low",100000,"groq")[0],"groq");
- assert.equal(runtime.order(["gemini","groq"],"low",380001,"groq")[0],"gemini");
+ assert.ok(runtime.order(["gemini","groq"],"low",380001,"groq").includes("gemini"));
 });
 
 test("Gemini quota diagnostics respect RetryInfo without exposing project or quota identifiers",()=>{
