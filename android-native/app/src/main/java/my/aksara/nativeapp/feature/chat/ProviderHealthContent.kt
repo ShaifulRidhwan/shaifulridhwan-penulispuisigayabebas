@@ -212,7 +212,7 @@ import java.util.Date
     }
 }
 internal fun capabilityLabel(id:String):String=when(id){
-    "chat"->"Chat";"reasoning"->"Reasoning";"urlContext"->"URL Context";"googleSearch"->"Google Search";"codeExecution"->"Code Execution";"structuredOutput"->"Structured Output";"multimodal"->"Vision / Media";"embeddings"->"Embeddings";"functionCalling"->"Function Calling";"browserSearch"->"Browser Search";"rerank"->"Reranking";"webFetch"->"Web Fetch";"paidSearch"->"Paid Search";"nativeRead"->"Native Web Read";"nativeCrawl"->"Native Crawl";"calculator"->"Calculator";"tavily"->"Tavily";"brave"->"Brave";"workersRest"->"Workers REST";else->id
+    "imageGeneration"->"Image Generation";"chat"->"Chat";"reasoning"->"Reasoning";"urlContext"->"URL Context";"googleSearch"->"Google Search";"codeExecution"->"Code Execution";"structuredOutput"->"Structured Output";"multimodal"->"Vision / Media";"embeddings"->"Embeddings";"functionCalling"->"Function Calling";"browserSearch"->"Browser Search";"rerank"->"Reranking";"webFetch"->"Web Fetch";"paidSearch"->"Paid Search";"nativeRead"->"Native Web Read";"nativeCrawl"->"Native Crawl";"calculator"->"Calculator";"tavily"->"Tavily";"brave"->"Brave";"workersRest"->"Workers REST";else->id
 }
 private fun healthLabel(value:String):String=when(value.lowercase()){
     "online","connected"->"Online"
@@ -235,6 +235,8 @@ private fun healthReason(reason:String):String=when(reason){
     "metadata_inconclusive"->"Metadata belum disahkan"
     "probe_rate_limit","rate_limit"->"Had permintaan provider"
     "recent_inference_failure"->"Inferens sebenar terakhir gagal"
+    "probe_auth_rejected"->"API key ditolak (401)"
+    "probe_access_denied"->"Akses model atau akaun ditolak (403)"
     "probe_rejected","metadata_rejected"->"Permintaan pemeriksaan ditolak"
     else->reason
 }
