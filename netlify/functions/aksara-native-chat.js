@@ -70,6 +70,10 @@ function validate(p){
  const crawl=webAllowed&&/\b(crawl|crawler|merayap|rayap|teroka)\b/i.test(q);
  const crawlUrl=crawl&&!directUrl&&!followUrl?history.slice(-18).reverse().filter(m=>m.role==="user").map(m=>Cap.safePublicUrl(m.content)).find(Boolean):null;
  const url=directUrl||followUrl||crawlUrl||null;
+ const explicitWebSearch=webAllowed&&!url&&n.task==="research"&&/\b(cari|carian|search|google|berita|terkini|latest|semak fakta|research|penyelidikan|kajian)\b/i.test(q);
+ const search=webAllowed&&(!!publicQuery||n.search===true&&!privateContext||explicitWebSearch);
+ const previousTopic=search&&/\b(tu|itu|tadi|tersebut|dia|lagi)\b/i.test(q)?history.slice(-18).reverse().find(m=>m.role==="user"&&m.content.length<=100&&!PRIVATE.test(m.content)&&!Cap.safePublicUrl(m.content)&&!/@|https?:/i.test(m.content))?.content:"";
+ const webQuery=publicQuery||((previousTopic?previousTopic+" "+q:q).slice(0,180));
  const effort=purpose==="chat"?"high":n.effort;
  const reasoning=["direct","repair","continuity","analysis"].includes(n.reasoning)?n.reasoning:"direct";
  const domain=["coding","math","science","literature","philosophy","general"].includes(n.domain)?n.domain:"general";
@@ -78,8 +82,8 @@ function validate(p){
  const synthesis=p.nativeSynthesis===true;
  const parity=Parity.plan(n,purpose);
  const coreSkills=CoreSkills.select(n.coreSkills,purpose);
- const outputBudget=Number.isInteger(n.outputBudget)?Math.max(600,Math.min(effort==="high"?4400:2500,n.outputBudget)):effort==="high"?4400:2500;
- return {q,purpose,task:n.task,effort,mode:p.thoughtMode==="gelap"?"gelap":"cahaya",history,media,files,notes,summary,doc,documentName,episode,ideas,privateContext,safeContextFallback,providers,url:synthesis?null:url,crawl:!synthesis&&crawl,publicQuery:synthesis?null:publicQuery,reasoning,domain,format,preferred,...parity,coreSkills,outputBudget,search:!synthesis&&!deny&&purpose==="chat"&&(!!publicQuery||n.search===true&&!privateContext),hypothesis:n.hypothesis===true&&purpose==="chat",verify:n.verify===true&&!privateContext&&purpose==="chat"&&["technical","critical"].includes(n.task)};
+ const outputBudget=purpose==="chat"&&!["one_sentence","two_sentences","three_sentences","concise"].includes(format)?4400:Number.isInteger(n.outputBudget)?Math.max(600,Math.min(effort==="high"?4400:2500,n.outputBudget)):effort==="high"?4400:2500;
+ return {q,purpose,task:n.task,effort,mode:p.thoughtMode==="gelap"?"gelap":"cahaya",history,media,files,notes,summary,doc,documentName,episode,ideas,privateContext,safeContextFallback,providers,url:synthesis?null:url,crawl:!synthesis&&crawl,webQuery,publicQuery:synthesis?null:publicQuery,reasoning,domain,format,preferred,...parity,coreSkills,outputBudget,search:!synthesis&&search,hypothesis:n.hypothesis===true&&purpose==="chat",verify:n.verify===true&&!privateContext&&purpose==="chat"&&["technical","critical"].includes(n.task)};
 }
 const TASK_GUIDE={
  general:"Jawab maksud sebenar pengguna secara terus. Soalan mudah tidak memerlukan esei.",
@@ -250,7 +254,7 @@ async function nativeResearch(r,signal,deadline){
   publicResearchCache.delete(key);
  }
  let result=r.url?await WebReader.read(r.url,{crawl:r.crawl,signal}):{sources:[],status:"not_requested"};
- if(!result.sources.length)result=await Research.research(r.url||r.q,{search:r.search,hasLink:!!r.url,sensitive:false},{signal});
+ if(!result.sources.length)result=await Research.research(r.url||r.webQuery||r.q,{search:r.search,hasLink:!!r.url,sensitive:false},{signal});
  const q=r.q.replace(/^(?:tolong\s+)?(?:cari|carikan|semak|kajian|research)\s+(?:sumber\s+)?/i,"").trim();
  if(r.search&&!r.url&&!r.privateContext&&!result.sources.length&&q!==r.q&&q.length>=4&&q.length<=180&&deadline-Date.now()>9000&&!signal.aborted){
   const second=await Research.research(q,{search:true,hasLink:false,sensitive:false},{signal});
@@ -386,7 +390,7 @@ async function handler(event){
  if(r.purpose==="semantic"){try{return response(200,await semanticRank(p,control.signal));}catch(e){return response(e.status||503,{error:"Semantik native tidak tersedia."});}finally{control.close();}}
  const emit=typeof event.onDelta==="function"&&!r.search&&!r.url&&r.purpose==="chat"?text=>{emitted=true;event.onDelta(text);}:null;
  try{
-  if(r.purpose==="chat"&&!r.episode&&flags.researchEnabled&&!r.media.length&&!r.files.length&&!r.doc&&Facts.classify(r.q)){
+  if(r.purpose==="chat"&&!r.url&&!r.search&&!r.episode&&flags.researchEnabled&&!r.media.length&&!r.files.length&&!r.doc&&Facts.classify(r.q)){
    const fact=await Facts.answer(r.q,{coarseLocation:p.coarseLocation,signal:control.signal});
    if(fact?.reply){const output={...fact,provider:"aksara_local",model:"native-live-facts",reviewApplied:false};return response(200,{...output,evidenceProfile:Evidence.summarize(output)});}
   }
@@ -419,7 +423,7 @@ async function handler(event){
      const reduced=r.safeContextFallback?safeFallbackContext(r):r;
      const fallbackQuestion=r.safeContextFallback?contextFor(reduced,{sources:[]}).question:question;
      const fallbackSystem=r.safeContextFallback?systemFor(reduced)+"\nSebahagian konteks tidak tersedia pada laluan ini. Jangan reka ingatan; jawab soalan semasa setakat maklumat tersedia.":system;
-     answer=await Router.complete({cloudflareAI:ai,system:fallbackSystem,history:reduced.history,question:fallbackQuestion,maxTokens:Math.min(4400,r.outputBudget||4400),only:[provider],nativeTransport:true,deadline,timeoutMs:Math.min(r.effort==="high"?11000:8000,providerWindow(deadline-Date.now(),order.length-index-1)),signal:control.signal,onDelta:emit,reasoningLevel:r.effort,task:r.task==="critical"?"critique":r.task,webIntent:flags.toolExecutionEnabled&&!r.safeContextFallback?{question:r.q,search:r.search,hasLink:!!r.url,privateContext:r.privateContext}:null});
+     answer=await Router.complete({cloudflareAI:ai,system:fallbackSystem,history:reduced.history,question:fallbackQuestion,maxTokens:Math.min(4400,r.outputBudget||4400),only:[provider],nativeTransport:true,deadline,timeoutMs:Math.min(r.effort==="high"?11000:8000,providerWindow(deadline-Date.now(),order.length-index-1)),signal:control.signal,onDelta:emit,reasoningLevel:r.effort,task:r.task==="critical"?"critique":r.task,webIntent:flags.toolExecutionEnabled&&!r.safeContextFallback&&!r.privateContext&&!research.sources.length?{question:r.url||r.webQuery||r.q,search:r.search,hasLink:!!r.url,privateContext:false}:null});
     }
     if(answer?.reply){attempted.push({provider,status:200,latencyMs:Date.now()-started});if(r.purpose==="chat")Runtime.observe(provider,true,Date.now()-started);break;}
     const failed=answer?.attempts?.find(a=>a.provider===provider);
@@ -437,7 +441,7 @@ async function handler(event){
   if(r.purpose==="summary")return response(200,{summary:answer.reply.slice(0,4000)});
   const sources=ctx.refs.map(({title,url})=>({title,url}));
   const used=Array.isArray(answer.toolsUsed)?answer.toolsUsed.slice(0,12):[];
-  if(research.status==="page-read"&&sources.length)used.push(research.sources.some(x=>x.kind==="native-page")?(r.crawl?"native_web_crawl":"native_web_read"):"tavily_extract");
+  if(research.status==="page-read"&&sources.length)used.push(research.sources.some(x=>x.kind==="native-page")?(r.crawl&&research.sources.length>1?"native_web_crawl":"native_web_read"):"tavily_extract");
   else if(research.status==="search-snippets"&&sources.length){
    if(research.sources.every(s=>s.kind==="tavily-search"))used.push("tavily_search");
    // Do not attribute generic snippet search to a provider without metadata.
@@ -450,7 +454,7 @@ async function handler(event){
    cross=await Router.crossReview({question:r.q,reply:answer.reply,originalProvider:answer.provider,task:r.task==="critical"?"critique":r.task,timeoutMs:Math.min(3000,deadline-Date.now()),signal:control.signal});
   }
   const output={reply:answer.reply,provider:answer.provider,model:answer.model,routing:{order,attempts:attempted,contextMode:r.safeContextFallback&&answer.provider!=="gemini"?"reduced_private":"full",elapsedMs:Date.now()-routeStarted,skipped:configured.filter(id=>!order.includes(id)).map(id=>({provider:id,reason:"cooldown",status:Runtime.get(id).status||0}))},acceptedCoreSkills:r.coreSkills,sources,toolsUsed:[...new Set(used)],researchStatus:research.status,researchCacheHit:research.cacheHit===true,researchGapRetry:research.gapRetry===true,reviewApplied:cross?.checked===true,...(cross?.checked?{crossReview:{reviewer:cross.reviewer,flagged:!!cross.flag,scope:"internal_consistency_not_fact_verification"}}:{}),...(trace?{urlTrace:trace}:{})};
-  if(r.url&&research.status!=="page-read"&&trace?.status!=="success")output.reply="Kandungan URL belum disahkan dibaca. Aku tidak akan mereka hasil audit halaman.";
+  if(r.url&&research.status!=="page-read"&&trace?.status!=="success")output.reply="Aku cuba membaca "+r.url+" tetapi kandungan belum berjaya disahkan ("+research.status+"). Aku tidak akan mereka hasil audit halaman.";
   else if(r.search&&!sources.length)output.reply="Carian belum memberikan sumber yang boleh disahkan. Maklumat semasa belum dapat dipastikan.";
   if(r.safeContextFallback&&answer.provider!=="gemini")output.reply+="\n\n*Fallback automatik: nota memori dan konteks terlindung tidak dihantar kepada provider ini.*";
    if(cross?.flag)output.reply+="\n\n**Semakan kedua:** "+cross.flag+" (pandangan model kedua, bukan fakta disahkan).";
