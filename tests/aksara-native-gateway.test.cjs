@@ -383,3 +383,33 @@ test("safe context fallback retains ordinary history but never sends protected m
  const rendered=G.contextFor(r,{sources:[]}).question;for(const marker of ["OWNER_NOTE","OWNER_SUMMARY","OWNER_IDEA"])assert.ok(rendered.includes(marker));
  assert.equal(r.search,false);assert.equal(r.verify,false);
  });
+
+
+test("MAX web: public URL survives history and provider switching",()=>{
+ const url="https://shaifulridhwan-penulispuisigayabebas.netlify.app/";
+ const history=[{role:"user",content:"ni web dia "+url},{role:"assistant",content:"OK"}];
+ const plan={purpose:"chat",task:"general",effort:"low",providers:["gemini","groq"],contextFallback:true};
+ const r=G.validate(req({question:"make sure ingat, cuba masuk web tu",history,nativePlan:plan,contextFallback:true}));
+ assert.equal(r.url,url);assert.equal(r.effort,"high");assert.deepEqual(r.history,history);assert.deepEqual(r.providers,["gemini","groq"]);
+ const c=G.validate(req({question:"crawl pun tak boleh ke?",history,nativePlan:plan,contextFallback:true}));
+ assert.equal(c.url,url);assert.equal(c.crawl,true);
+ const official=G.validate(req({question:"masuk web tu",history:[{role:"assistant",content:"Laman rasmi "+url}],nativePlan:plan}));
+ assert.equal(official.url,url);
+ assert.equal(G.validate(req({question:"jangan buka web tu",history,nativePlan:plan})).url,null);
+ assert.equal(G.validate(req({question:"buka web tu",history,nativePlan:plan,documentText:"private"})).url,null);
+ assert.match(G.systemFor(r),/shaifulridhwan-penulispuisigayabebas\.netlify\.app/);
+});
+test("MAX web: same origin bounded crawl and private address rejection",async()=>{
+ const W=require("../netlify/functions/aksara-native-web-reader");
+ for(const ip of ["127.0.0.1","10.0.0.1","169.254.169.254","192.168.1.1","100.64.0.1","172.16.0.1","198.18.0.1"])assert.equal(W.publicIp(ip),false,ip);
+ assert.equal(W.publicIp("8.8.8.8"),true);
+ assert.equal(W.safeTarget("https://127.0.0.1/"),null);
+ assert.equal(W.safeTarget("https://example.org/?token=abc"),null);
+ const url="https://example.org/";
+ const page=W.extract('<title>Test</title><main>Public page content <script>hidden</script><a href="/a">A</a><a href="/b">B</a><a href="/c">C</a><a href="/d">D</a><a href="https://other.org/">Other</a></main>',url);
+ assert.equal(page.links.length,4);assert.doesNotMatch(page.extract,/hidden/);
+ const seen=[];
+ const result=await W.read(url,{crawl:true,readImpl:async u=>{seen.push(u);return u===url?page:{...page,url:u,links:[]};}});
+ assert.equal(result.sources.length,4);assert.equal(seen.length,4);assert.ok(seen.every(u=>u.startsWith(url)));
+ assert.equal(require("../netlify/functions/aksara-evidence-audit").summarize({sources:result.sources,toolsUsed:["native_web_crawl"]}).level,"page_text");
+});
