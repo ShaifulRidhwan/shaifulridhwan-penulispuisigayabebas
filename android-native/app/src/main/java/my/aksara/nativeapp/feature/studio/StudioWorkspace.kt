@@ -218,7 +218,7 @@ fun StudioContent() {
         val selected=if(replay!=null)cloudModelId(replay.model)?:run{message="Rekod lama boleh dilihat, tetapi tidak boleh dijana semula dengan enjin asal. Guna prompt sebagai draf Cloud.";return}else model
         val clean=try{StudioRules.prompt(replay?.prompt?:prompt)}catch(e:Exception){message=e.message.orEmpty();return}
         val r=if(selected=="klein")replay?.ratio?:ratio else "1:1"
-        val q=replay?.quality?:quality
+        val q=if(selected=="horde")"balanced" else replay?.quality?:quality
         val st=replay?.style?:style
         val seed=try{if(selected!="klein")null else if(variation)newStudioSeed()else if(replay!=null)replay.seed else StudioRules.seed(seedDraft)}catch(e:Exception){message=e.message.orEmpty();return}
         try{StudioRules.cloud(selected,r,q,seed)}catch(e:Exception){message=e.message.orEmpty();return}
@@ -344,7 +344,7 @@ fun StudioContent() {
             Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf("1:1","4:5","9:16","16:9","3:2").forEach{r->AksaraButton(r,{ratio=r;prefs.edit().putString("ratio",r).apply()},Modifier.weight(1f),height=35.dp,size=9f,enabled=model=="klein"||r=="1:1",contentColor=if(r==ratio)AksaraColors.gold else AksaraColors.text)}}
             Spacer(Modifier.height(10.dp))
             StudioSectionHeader("Kualiti","Pilih tahap penjanaan")
-            Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){listOf("fast" to "Pantas","balanced" to "Seimbang","detail" to "Detail").forEach{(id,label)->AksaraButton(label,{quality=id;prefs.edit().putString("quality",id).apply()},Modifier.weight(1f),height=35.dp,size=10f,contentColor=if(quality==id)AksaraColors.gold else AksaraColors.text)}}
+            Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){listOf("fast" to "Pantas","balanced" to "Seimbang","detail" to "Detail").forEach{(id,label)->AksaraButton(label,{quality=id;prefs.edit().putString("quality",id).apply()},Modifier.weight(1f),height=35.dp,size=10f,enabled=model!="horde",contentColor=if(quality==id)AksaraColors.gold else AksaraColors.text)}}
             if(model=="klein"){Spacer(Modifier.height(10.dp));StudioSectionHeader("Seed","Kosong untuk rawak");StudioInput(seedDraft,{if(it.length<=10&&it.all(Char::isDigit))seedDraft=it},"Seed automatik",40.dp);AksaraButton("Rawakkan seed",{seedDraft=newStudioSeed().toString()},Modifier.fillMaxWidth(),height=33.dp)}
             Spacer(Modifier.height(10.dp))
             AksaraText("Backend Cloud: Netlify · "+records.size+" rekod. Imej eksport tidak terjejas apabila sejarah dipadam.",size=10f,color=AksaraColors.muted)

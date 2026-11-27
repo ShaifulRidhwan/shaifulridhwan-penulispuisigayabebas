@@ -84,7 +84,7 @@ internal object ProviderHealthParser {
         val capabilityRoot=response.optJSONObject("providerPotential")
         val potentialRows=capabilityRoot?.optJSONArray("providers")
         val catalogRows=response.optJSONArray("providerCatalog")
-        val potential=(0 until (potentialRows?.length()?:0).coerceAtMost(5)).mapNotNull group@{ i ->
+        val potential=(0 until (potentialRows?.length()?:0).coerceAtMost(16)).mapNotNull group@{ i ->
             val row=potentialRows?.optJSONObject(i)?:return@group null
             val id=row.string("id",35)
             if(id !in names)return@group null
@@ -93,7 +93,7 @@ internal object ProviderHealthParser {
                 val item=features.optJSONObject(key)?:return@mapNotNull null
                 ProviderCapabilityDetail(key.take(50),item.optBoolean("supported"),item.optBoolean("configured"),item.string("execution",80),item.optBoolean("verified"))
             }.toList()
-            val catalogCount=(0 until (catalogRows?.length()?:0).coerceAtMost(5)).mapNotNull { j ->
+            val catalogCount=(0 until (catalogRows?.length()?:0).coerceAtMost(16)).mapNotNull { j ->
                 catalogRows?.optJSONObject(j)?.takeIf{it.string("id",35)==id&&it.string("status",35) in setOf("metadata_ready","metadata_stale")}?.optJSONArray("models")?.length()
             }.firstOrNull()
             ProviderCapabilityGroup(id,items,if(id=="openrouter"&&catalogue?.optString("status") in setOf("ready","stale"))catalogue?.optInt("total") else catalogCount)
@@ -111,7 +111,8 @@ internal object ProviderHealthParser {
                 val key=item.string("key",80)
                 val value=item.string("value",80)
                 val source=item.string("source",16)
-                if(!key.matches(Regex("[A-Z][A-Z0-9_]{2,79}"))||(key!="ENABLE_URL_CONTEXT"&&Regex("KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|SALT|URL|OWNER_ID|ACCOUNT_ID").containsMatchIn(key))||(value !in safeValues&&!(key in setOf("AKSARA_TAVILY_MONTHLY_CREDITS","AKSARA_CHAT_DAILY_REQUESTS","AKSARA_TELEGRAM_PUBLIC_DAILY","AKSARA_TELEGRAM_PUBLIC_USER_DAILY")&&value.matches(Regex("[0-9]{1,6}"))&&value.toIntOrNull()?.let{it in 0..100000}==true))||source !in setOf("explicit","default","invalid"))return@row null
+                val providerPresence=key in setOf("Z.AI","Typhoon","SEA-LION","CrowLLM","AI Horde")&&source=="presence"&&value in setOf("configured","not configured")
+                if(!providerPresence&&(!key.matches(Regex("[A-Z][A-Z0-9_]{2,79}"))||(key!="ENABLE_URL_CONTEXT"&&Regex("KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|SALT|URL|OWNER_ID|ACCOUNT_ID").containsMatchIn(key))||(value !in safeValues&&!(key in setOf("AKSARA_TAVILY_MONTHLY_CREDITS","AKSARA_CHAT_DAILY_REQUESTS","AKSARA_TELEGRAM_PUBLIC_DAILY","AKSARA_TELEGRAM_PUBLIC_USER_DAILY")&&value.matches(Regex("[0-9]{1,6}"))&&value.toIntOrNull()?.let{it in 0..100000}==true))||source !in setOf("explicit","default","invalid")))return@row null
                 NetlifyEnvironmentEntry(item.string("group",60),key,item.string("scope",40),item.string("description",160),value,source)
             }.distinctBy{it.key}
             NetlifyEnvironmentSnapshot(root.number("checkedAt",4_102_444_800_000),envRows)

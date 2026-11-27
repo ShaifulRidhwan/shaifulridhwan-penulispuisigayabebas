@@ -55,7 +55,7 @@ internal object StudioGateway {
         require(ratio in setOf("1:1","4:5","9:16","16:9","3:2")) {"Nisbah tidak disokong."}
         StudioRules.cloud(model,ratio,quality,seed)
         val body=JSONObject().put("prompt",prompt.trim()).put("model",model)
-            .put("style",style).put("quality",quality).put("ratio",ratio).apply { if(seed!=null) put("seed",seed) }
+            .put("style",style).put("quality",if(model=="horde")"balanced" else quality).put("ratio",ratio).apply { if(seed!=null) put("seed",seed) }
         val request=Request.Builder().url(endpoint).post(body.toString().toRequestBody("application/json".toMediaType()))
             .header("Accept","application/json").header("Origin",BackendRoutes.configuredOrigin).build()
         val started=android.os.SystemClock.elapsedRealtime()
