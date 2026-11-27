@@ -197,6 +197,7 @@ import java.util.Date
                                         AksaraText(capabilityLabel(feature.id),size=10f,line=13f)
                                         AksaraText(when{feature.verified->"Verified";feature.configured->"Configured";feature.supported->"Available / not enabled";else->"Unsupported"},size=8.5f,line=11f,color=if(feature.verified)ProviderStatusPalette.online else if(feature.configured)AksaraColors.gold else AksaraColors.muted)
                                         if(feature.execution=="shared_gateway_function")AksaraText("Gateway tool",size=8f,line=10f,color=AksaraColors.muted)
+                                        if(feature.execution=="zero_price_model_conditional")AksaraText("Free model · conditional",size=8f,line=10f,color=AksaraColors.muted)
                                         if(feature.execution=="gateway_json_validation")AksaraText("Gateway validation",size=8f,line=10f,color=AksaraColors.muted)
                                     }
                                 }
@@ -213,7 +214,7 @@ import java.util.Date
     }
 }
 internal fun capabilityLabel(id:String):String=when(id){
-    "speechToText"->"Speech-to-Text";"imageGeneration"->"Image Generation";"chat"->"Chat";"reasoning"->"Reasoning";"urlContext"->"URL Context";"googleSearch"->"Google Search";"codeExecution"->"Code Execution";"structuredOutput"->"Structured Output";"multimodal"->"Vision / Media";"embeddings"->"Embeddings";"functionCalling"->"Function Calling";"browserSearch"->"Browser Search";"rerank"->"Reranking";"webFetch"->"Web Fetch";"paidSearch"->"Paid Search";"nativeRead"->"Native Web Read";"nativeCrawl"->"Native Crawl";"calculator"->"Calculator";"tavily"->"Tavily";"brave"->"Brave";"workersRest"->"Workers REST";else->id
+    "textToSpeech"->"Text-to-Speech";"imageToImage"->"Image-to-Image";"inpainting"->"Inpainting";"speechToText"->"Speech-to-Text";"imageGeneration"->"Image Generation";"chat"->"Chat";"reasoning"->"Reasoning";"urlContext"->"URL Context";"googleSearch"->"Google Search";"codeExecution"->"Code Execution";"structuredOutput"->"Structured Output";"multimodal"->"Vision / Media";"embeddings"->"Embeddings";"functionCalling"->"Function Calling";"browserSearch"->"Browser Search";"rerank"->"Reranking";"webFetch"->"Web Fetch";"paidSearch"->"Paid Search";"nativeRead"->"Native Web Read";"nativeCrawl"->"Native Crawl";"calculator"->"Calculator";"tavily"->"Tavily";"brave"->"Brave";"workersRest"->"Workers REST";else->id
 }
 private fun healthLabel(value:String):String=when(value.lowercase()){
     "online","connected"->"Online"
