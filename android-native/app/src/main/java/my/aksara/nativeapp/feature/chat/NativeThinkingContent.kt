@@ -12,7 +12,7 @@ import my.aksara.nativeapp.core.design.*
     val native=BuildConfig.NATIVE_CORE_ENABLED
     AksaraGlassSurface(Modifier.fillMaxWidth(),radius=14.dp,border=AksaraModalStyle.border){
         Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-            AksaraText(if(native)"NATIVE THINKING · ADAPTIF" else "THINKING · WEB GATEWAY",size=11f,weight=650,color=AksaraColors.gold)
+            AksaraText(if(native)"NATIVE THINKING · MAXIMUM" else "THINKING · WEB GATEWAY",size=11f,weight=650,color=AksaraColors.gold)
             AksaraText("Mod dipilih: "+if(state.mode=="gelap")"Gelap" else "Cahaya",size=12f)
             AksaraText(if(state.busy)ChatResponseLifecycle.label(state.responsePhase).ifBlank{"Memproses"} else "Tiada permintaan aktif",size=10.5f,color=AksaraColors.muted)
             state.nativeTrace?.let{trace->
@@ -25,7 +25,7 @@ import my.aksara.nativeapp.core.design.*
         }
     }
     Spacer(Modifier.height(10.dp))
-    SettingsGroup("Cahaya",(if(state.mode=="cahaya")"Aktif · " else "")+"Adaptif, jelas dan praktikal. Effort tinggi apabila tugasan memerlukannya.","sun",false,{if(!state.busy)onMode("cahaya")}){}
+    SettingsGroup("Cahaya",(if(state.mode=="cahaya")"Aktif · " else "")+"Jelas dan praktikal. Effort tertinggi yang disokong.","sun",false,{if(!state.busy)onMode("cahaya")}){}
     Spacer(Modifier.height(10.dp))
-    SettingsGroup("Gelap",(if(state.mode=="gelap")"Aktif · " else "")+"Analisis kritikal, andaian, alternatif dan batas bukti. Soalan mudah kekal ringan.","moon",false,{if(!state.busy)onMode("gelap")}){}
+    SettingsGroup("Gelap",(if(state.mode=="gelap")"Aktif · " else "")+"Analisis kritikal, andaian, alternatif dan batas bukti. Effort tertinggi yang disokong.","moon",false,{if(!state.busy)onMode("gelap")}){}
 }
