@@ -13,8 +13,8 @@ internal object MaturityContracts {
             (1..12).map{Message("u$it","user","topik biasa $it")}
         val nodes=MaturityKnowledgeGraph.nodes(notes,listOf(skill.copy(negative=0)))
         return listOf(
-            "Analisis adaptif" to (NativeCognitivePlan.adaptiveEffort("audit Kotlin","technical","normal","default","cahaya")=="high"),
-            "Format ringkas diutamakan" to (NativeCognitivePlan.adaptiveEffort("audit Kotlin","technical","deep","one_sentence","gelap")=="medium"),
+            "Maximum Thinking untuk analisis" to (NativeCognitivePlan.adaptiveEffort("audit Kotlin","technical","normal","default","cahaya")=="high"),
+            "Format ringkas kekal dengan Maximum Thinking" to (NativeCognitivePlan.adaptiveEffort("audit Kotlin","technical","deep","one_sentence","gelap")=="high"&&NativeCognitivePlan.plan("audit Kotlin",null,"high","gelap").budget>=1000&&NativeCognitivePlan.plan("jawab dalam satu ayat",null,"high","gelap").budget==1000),
             "Rujukan pilihan 12" to ContextPolicy.selectHistory(history,"betulkan nombor 12").any{it.id=="list"},
             "Memori nilai terakhir" to (NativeMemoryIntegrity.consolidate(notes).contains("versi baharu")&&!NativeMemoryIntegrity.consolidate(notes).contains("=> kajian")),
             "Voice kuarantin" to !NativeMemoryIntegrity.voiceNotes(notes,LearningSnapshot(detail=listOf(skill))).contains("Kemahiran Aksara"),
@@ -23,10 +23,10 @@ internal object MaturityContracts {
             "Retry hanya alat bacaan" to (NativeRuntimePlanner.retrySafe(NativeToolRouter.Tool.MONITOR)&&!NativeRuntimePlanner.retrySafe(NativeToolRouter.Tool.STUDIO_GENERATE)&&!NativeRuntimePlanner.retrySafe(NativeToolRouter.Tool.RESEARCH)),
             "Alias workspace setempat" to (NativeRuntimePlanner.plan(LiveExecutionIntent.nativeQuestion("semak workspace"))?.requests?.singleOrNull()?.tool==NativeToolRouter.Tool.EXPLORER),
             "Alias Studio hanya sejarah" to (NativeRuntimePlanner.plan(LiveExecutionIntent.nativeQuestion("semak sejarah studio"))?.requests?.singleOrNull()?.tool==NativeToolRouter.Tool.STUDIO),
-            "Gelap adaptif pada penerangan" to (NativeCognitivePlan.adaptiveEffort("jelaskan entropi","general","normal","default","gelap")=="medium"),
-            "Gelap menggunakan strategi analisis" to (NativeCognitivePlan.plan("jelaskan entropi",null,"medium","gelap").reasoning=="analysis"),
-            "Cahaya penerangan biasa" to (NativeCognitivePlan.plan("jelaskan entropi",null,"medium","cahaya").reasoning=="direct"),
-            "Gelap tidak membebankan sapaan" to (NativeCognitivePlan.adaptiveEffort("hai","general","normal","default","gelap")=="low"),
+            "Gelap Maximum Thinking pada penerangan" to (NativeCognitivePlan.adaptiveEffort("jelaskan entropi","general","normal","default","gelap")=="high"),
+            "Gelap menggunakan strategi analisis" to (NativeCognitivePlan.plan("jelaskan entropi",null,"high","gelap").reasoning=="analysis"),
+            "Cahaya penerangan biasa" to (NativeCognitivePlan.plan("jelaskan entropi",null,"high","cahaya").reasoning=="direct"),
+            "Sapaan kekal Maximum Thinking" to (NativeCognitivePlan.adaptiveEffort("hai","general","normal","default","gelap")=="high"&&NativeCognitivePlan.adaptiveEffort("hai","general","normal","default","cahaya")=="high"),
             "Gabungan pemerhatian setempat" to (NativeRuntimePlanner.plan("status peranti; semak workspace; status studio")?.requests?.size==3),
             "Tiada campuran private dan cloud automatik" to (NativeRuntimePlanner.plan("status peranti; jana imej: bulan")==null),
             "Hub empat aplikasi" to (AksaraHubDestinations.size==4&&AksaraHubDestinations.last().description=="Stockfish Engine")
