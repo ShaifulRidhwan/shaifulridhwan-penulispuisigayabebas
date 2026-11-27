@@ -133,9 +133,10 @@ object ContextPolicy {
             if((related==0&&semantic<0&&!topic.equals(question.trim(),true))||record!=null&&(record.retired||record.negative>=2&&record.negative>record.positive))null
             else line to (exact*20+related*4+(if(semantic>=0)12-semantic*3 else 0)+(record?.let{(it.positive-it.negative).coerceIn(-4,4)-(if(it.updatedAt>0&&System.currentTimeMillis()-it.updatedAt>90L*86400000L)2 else 0)}?:0))
         }.sortedByDescending{it.second}.distinctBy{it.first.substringBefore(" => ").trim().lowercase(Locale.ROOT)}.take(2).map{it.first}
-        val facts=lines.filter{it.startsWith(factMarker)&&
-            conceptTokens(it.removePrefix(factMarker).substringBefore(" => ")).any{it in target}}.takeLast(2)
-        val preferences=lines.filter{it.startsWith("[Pilihan pengguna] ")}.takeLast(5)
+        val profileRecall=AksaraMemoryProfile.isProfileRecall(question)
+        val facts=lines.filter{it.startsWith(factMarker)&&(profileRecall||
+            conceptTokens(it.removePrefix(factMarker)).any{it in target})}.takeLast(if(profileRecall)12 else 3)
+        val preferences=lines.filter{it.startsWith("[Pilihan pengguna] ")}.takeLast(if(profileRecall)12 else 5)
         val ordinary=lines.filterNot{it.startsWith(skillMarker)||it.startsWith(factMarker)||it.startsWith("[Pilihan pengguna] ")}
         val raw=ordinary.joinToString("\n")
         val selected=mutableListOf<String>()

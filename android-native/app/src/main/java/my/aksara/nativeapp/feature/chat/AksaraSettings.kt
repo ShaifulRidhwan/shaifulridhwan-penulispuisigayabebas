@@ -74,7 +74,7 @@ internal fun AksaraSettings(
     fun back(){notice="";when{privacyPage->privacyPage=false;intelligencePage->intelligencePage=false;advancedPage->advancedPage=false;expanded.isNotBlank()->expanded="";else->onClose()}}
     androidx.activity.compose.BackHandler(expanded.isNotBlank()||advancedPage||privacyPage||intelligencePage){back()}
     AksaraGlassModal(onClose = onClose,
-        preferredHeight = when { advancedPage&&!advancedDetail->270.dp; intelligencePage&&!intelligenceDetail->665.dp; expanded.isBlank()&&!advancedPage&&!privacyPage&&!intelligencePage->630.dp; else->665.dp }) {
+        preferredHeight = when { advancedPage&&!advancedDetail->270.dp; intelligencePage&&!intelligenceDetail->665.dp; expanded.isBlank()&&!advancedPage&&!privacyPage&&!intelligencePage->690.dp; else->665.dp }) {
         Column(Modifier.fillMaxSize().padding(16.dp)) {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     if((expanded.isNotBlank()||advancedPage||privacyPage||intelligencePage)&&!(advancedPage&&advancedDetail)&&!(intelligencePage&&intelligenceDetail)){
@@ -103,6 +103,7 @@ internal fun AksaraSettings(
                         }
                         SettingsGroup("Aksara Intelligence","Pemerhatian kognitif dan evolusi kecerdasan","research",false,{notice="";expanded="";intelligenceDetail=false;intelligencePage=true}) {}
                         SettingsGroup("Aksara Skill","Katalog playbook dan aktiviti pemilihan","grid",false,{notice="";expanded="Aksara Skill"}) {}
+                        SettingsGroup("Aksara Memory","Ringkasan diri, pilihan dan pengetahuan pengguna","book",false,{notice="";expanded="Aksara Memory"}) {}
                         SettingsGroup("Tentang Aksara","Identiti, seni bina, versi dan status runtime","home",false,{notice="";expanded="Tentang Aksara"}) {}
                         SettingsGroup("Advanced Settings","Seni bina, Explorer, Deep Research dan System Monitor","settings",false,{notice="";expanded="";advancedDetail=false;advancedPage=true}) {}
 
@@ -230,6 +231,7 @@ internal fun AksaraSettings(
                                     SettingsGroup("Privasi & Data","Eksport dan pemadaman data setempat","book",false,{privacyPage=true}) {}
                                 }
                                 "Aksara Skill" -> { AksaraSkillContent(state) }
+                                "Aksara Memory" -> { AksaraMemoryContent(state,onMemory) }
                                 "Tentang Aksara" -> {
                                     AksaraAboutContent(state)
                                 }
