@@ -192,7 +192,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         return viewModelScope.launch {
         try {
             val started=android.os.SystemClock.elapsedRealtime()
-            val response = withTimeout(20_000L){api.post(BackendRoutes.CHAT, JSONObject().put("providerStatus", true).put("probe",probe))}
+            val response = withTimeout(if(probe) 26_000L else 20_000L){api.post(BackendRoutes.CHAT, JSONObject().put("providerStatus", true).put("probe",probe))}
             val healthMs=android.os.SystemClock.elapsedRealtime()-started
             val capabilities = P3Intelligence.inventory(response)
             val modelRegistry = P3Intelligence.models(response)
@@ -412,7 +412,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         val snapshot=state.value.providerHealth
                         val rows=state.value.providers
                         val report=buildString{
-                            append("**Diagnostik Multi A.I.**\n\nStatus: "+ProviderConnectionStatus.label(rows)+"\n\n")
+                            append("**Diagnostik Adaptive AI**\n\nStatus: "+ProviderConnectionStatus.label(rows)+"\n\n")
                             if(snapshot==null)append(rows.firstOrNull{it.first=="backend"}?.second?:"Gateway belum disahkan")
                             else snapshot.providers.forEach{p->
                                 val normalized=rows.firstOrNull{it.first==p.id}?.second?:p.status
@@ -721,7 +721,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                                 refreshProviders(false).join()
                                 val snapshot=state.value.providerHealth
                                 progress(tool.id,if(snapshot==null)"unavailable" else "returned")
-                                ChatEvent.Done(if(snapshot==null)"Diagnostik provider belum tersedia." else "**Diagnostik Multi A.I.**\n\n"+state.value.providers.joinToString("\n"){(id,status)->"$id · $status"},
+                                ChatEvent.Done(if(snapshot==null)"Diagnostik provider belum tersedia." else "**Diagnostik Adaptive AI**\n\n"+state.value.providers.joinToString("\n"){(id,status)->"$id · $status"},
                                     "aksara_local",emptyList(),model="native-system-bridge-v6",researchStatus=if(snapshot==null)"native_unavailable" else "native_observation",toolsUsed=listOf(tool.id),evidenceLevel=if(snapshot==null)"no_external_evidence" else "native_observation")
                             }else nativeBridge.executePlan(plan,progress)
                             ensureActive()

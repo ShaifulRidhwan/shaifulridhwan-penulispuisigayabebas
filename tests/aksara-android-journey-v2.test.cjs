@@ -19,7 +19,7 @@ const chapterQuestions = [
   "Apa Prinsip Pembangunan Aksara?",
   "Apa Itu Bilik Antara?",
   "Macam Mana Otak Aksara Berfungsi?",
-  "Apa Itu Multi A.I. Native?",
+  "Apa Itu Adaptive AI Native?",
   "Apa Jadi Bila Gemini Gagal?",
   "Apa Beza Mod Cahaya dan Gelap?",
   "Macam Mana Aksara Local Berfungsi?",
@@ -38,7 +38,7 @@ const chapterQuestions = [
   "Apa Fungsi Studio dan Deep Research?",
   "Tentang Aksara A.I dan Shaiful Ridhwan"
 ];
-const chapterFingerprint = "a571c5d4";
+const chapterFingerprint = "c4724eb9";
 const fingerprint = str => {
   let hash = 0x811c9dc5;
   for(let index=0;index<str.length;index++) {
@@ -47,7 +47,7 @@ const fingerprint = str => {
   return hash.toString(16).padStart(8,"0");
 };
 
-test("Android Journey retains Shared Brain V10 30 chapter titles, canonical answers and ten native-only extras", () => {
+test("Android Journey retains Shared Brain V11 30 chapter titles, canonical answers and ten native-only extras", () => {
   const rows = JSON.parse(fs.readFileSync(jsonPath,"utf8"));
   assert.equal(rows.length,40);
   assert.deepEqual(rows.slice(0,30).map(row=>row.question),chapterQuestions);

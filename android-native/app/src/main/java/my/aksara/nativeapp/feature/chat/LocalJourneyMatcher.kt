@@ -27,6 +27,7 @@ internal object LocalJourneyMatcher {
             .filter { it !in fillers }.toList()
     }
     fun normalize(input: String): String = tokens(input).joinToString(" ")
+        .replace(Regex("""\bmulti a i\b"""), "adaptive a i")
     private fun distance(a: String, b: String): Int {
         if (a == b) return 0
         var previous = IntArray(b.length + 1) { it }

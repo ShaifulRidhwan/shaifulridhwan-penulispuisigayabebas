@@ -36,8 +36,8 @@ internal object NativeToolRouter {
             return Request(Tool.LINUX,"agents:"+when{subject=="opencode"->"opencode";subject.startsWith("hermes")->"hermes";else->"all"},true)
         }
         if(q in setOf("status ekosistem","status native bridge","senarai keupayaan native"))return Request(Tool.REGISTRY)
-        if(q in setOf("diagnostik multi ai","diagnostik multi a.i","status provider","status multi ai","status multi a.i"))return Request(Tool.PROVIDER_HEALTH)
-        if(q in setOf("refresh provider","refresh multi ai","refresh multi a.i","semak provider","uji provider","uji sambungan provider","segar semula multi ai"))return Request(Tool.PROVIDER_HEALTH,refresh=true)
+        if(q in setOf("diagnostik multi ai","diagnostik multi a.i","status provider","status multi ai","status multi a.i","status adaptive ai","diagnostik adaptive ai"))return Request(Tool.PROVIDER_HEALTH)
+        if(q in setOf("refresh provider","refresh multi ai","refresh multi a.i","semak provider","uji provider","uji sambungan provider","segar semula multi ai","refresh adaptive ai","segar semula adaptive ai","uji adaptive ai"))return Request(Tool.PROVIDER_HEALTH,refresh=true)
         if(q in setOf("senarai semua pakej linux","senarai semua pakej alpine","senarai semua pakej kali"))return Request(Tool.LINUX,"all:1")
         Regex("^(?:senarai )?pakej (?:linux|kali|alpine) (?:halaman|page) ([1-9][0-9]?)$").matchEntire(q)?.let{return Request(Tool.LINUX,"all:"+it.groupValues[1])}
         if(q in setOf("status studio","sejarah studio","senarai imej studio","imej terakhir studio"))return Request(Tool.STUDIO)
@@ -303,7 +303,7 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
             append("**Agentic AI · Aksara Kali Linux**\\n\\n")
             if(subject!="hermes")append("- **OpenCode:** "+(if(code)"Launcher dikesan" else "Launcher tidak dikesan")+" · "+session("OpenCode")+"\\n  Coding, debugging dan analisis repository.\\n")
             if(subject!="opencode")append("- **Hermes Agent:** "+hermesState+" · "+session("Hermes Agent")+"\\n  Memori dan skill ejen, berasingan daripada Aksara Memory.\\n")
-            append("\\nBuka Multi A.I. > Agentic AI untuk launch/setup. Status launcher atau PTY bukan pengesahan inferens langsung. Native Bridge hanya membaca status, bukan menjalankan arahan agen atau membaca API key.")
+            append("\\nBuka Adaptive AI > Agentic AI untuk launch/setup. Status launcher atau PTY bukan pengesahan inferens langsung. Native Bridge hanya membaca status, bukan menjalankan arahan agen atau membaca API key.")
         }
     }
     private suspend fun files(r:NativeToolRouter.Request)=withContext(Dispatchers.IO){

@@ -513,7 +513,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
                                             horizontalArrangement=Arrangement.spacedBy(5.dp),
                                             verticalAlignment=Alignment.CenterVertically) {
                                             AksaraIcon("network",Modifier.size(15.dp),Color(0xffc1b393))
-                                            AksaraText("Multi A.I",size=9.5f,line=12f,weight=600)
+                                            AksaraText("Adaptive AI",size=9.5f,line=12f,weight=600)
                                             AksaraText(compactStatus,size=if(compactStatus.length>10)8.5f else 9.5f,line=12f,weight=600,
                                                 color=ProviderStatusPalette.color(connectionStatus))
                                         }
