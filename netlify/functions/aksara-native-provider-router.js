@@ -68,7 +68,7 @@ async function runWorkersAI(ai,model,body,signal){
  // The original fixed 2200-token ceiling slowed short answers: preserve
  // richer budgets for deep tasks, but don't fund long hidden reasoning on greetings.
  const effort=body.reasoning_effort==="high"?"high":body.reasoning_effort==="medium"?"medium":"low";
- const ceiling=effort==="high"?1700:effort==="medium"?1100:650;
+ const ceiling=effort==="high"?4400:effort==="medium"?1100:650;
  let output;
  try{output=await ai.run(model,{messages:body.messages,temperature:body.temperature,
   max_completion_tokens:Math.min(ceiling,Math.max(320,body.max_tokens||650)),stream:!!body.stream,
@@ -204,6 +204,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
      body.reasoning_effort=simple?"low":["low","medium","high"].includes(reasoningLevel)?reasoningLevel:"medium";
      body.include_reasoning=false;
    }
+   if(provider.id==="nvidia"&&reasoningLevel==="high"&&!synthetic)body.chat_template_kwargs={enable_thinking:true};
    const res=provider.id==="workers_ai"?await runWorkersAI(cloudflareAI,provider.model,{...body,reasoning_effort:simple?"low":reasoningLevel},control.signal):await fetch(provider.url,{method:"POST",headers,body:JSON.stringify(body),signal:control.signal});
    if(!res.ok){
     const e=new Error("Provider HTTP "+res.status);e.status=res.status;
