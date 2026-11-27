@@ -20,6 +20,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -169,24 +172,28 @@ private fun ReactiveVoiceWave(status: VoiceLinkState, modifier: Modifier, motion
 internal fun ReactiveAdaptiveIcon(
     active: Boolean, motionVisible: Boolean, modifier: Modifier = Modifier.size(15.dp)
 ) {
-    val phase = iconPhase(motionVisible, if(active) 620 else 1800)
+    val phase = iconPhase(motionVisible, if(active) 800 else 2400)
     Canvas(modifier) {
         val unit = size.minDimension
-        val radius = unit * .35f
         val gold = AksaraColors.gold
-        for (i in 0 until 6) {
-            val a = i * Math.PI / 3 - Math.PI / 2
-            val node = Offset(center.x + radius * kotlin.math.cos(a).toFloat(),
-                center.y + radius * kotlin.math.sin(a).toFloat())
-            drawLine(gold.copy(alpha=.58f), center, node, strokeWidth=unit*.045f)
-            drawCircle(gold, unit*.067f, node)
+        val p = phase.value
+        val beat = (.5 + .5 * kotlin.math.sin(p * 2 * Math.PI)).toFloat()
+        val rx = unit * .42f
+        val ry = unit * .17f
+        for (i in 0 until 3) {
+            val tilt = i * 60f - 60f
+            rotate(tilt, center) {
+                drawOval(gold.copy(alpha=if(active) .82f else .62f),
+                    topLeft=Offset(center.x-rx,center.y-ry),
+                    size=Size(rx*2,ry*2),style=Stroke(width=unit*.038f))
+                val a = (p + i / 3f) * 2 * Math.PI
+                val dot = Offset(center.x+rx*kotlin.math.cos(a).toFloat(),
+                    center.y+ry*kotlin.math.sin(a).toFloat())
+                drawCircle(gold.copy(alpha=if(active) .40f else .20f),unit*.10f,dot)
+                drawCircle(gold,unit*.051f,dot)
+            }
         }
-        val a = phase.value * 2 * Math.PI - Math.PI / 2
-        val orbit = Offset(center.x + radius * kotlin.math.cos(a).toFloat(),
-            center.y + radius * kotlin.math.sin(a).toFloat())
-        drawCircle(gold.copy(alpha=if(active) .38f else .17f),unit*.14f,orbit)
-        drawCircle(gold,unit*.072f,orbit)
-        drawCircle(gold.copy(alpha=if(active) .32f else .17f),unit*.21f,center)
-        drawCircle(gold,unit*.10f,center)
+        drawCircle(gold.copy(alpha=(if(active) .30f else .16f)+beat*.10f),unit*.18f,center)
+        drawCircle(gold,unit*(.082f+.012f*beat),center)
     }
 }

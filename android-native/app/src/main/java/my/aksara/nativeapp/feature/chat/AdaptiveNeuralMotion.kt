@@ -32,7 +32,8 @@ internal fun AdaptiveNeuralOverview(state: ChatState, statuses: Map<String,Strin
     gatewayLabel: String, connectionStatus: String) {
     val confirmed = AdaptiveMotionEvidence.confirmedProvider(state)
     val active = state.busy || state.providerRefreshing
-    val phase = iconPhase(true, if(state.providerRefreshing) 820 else if(state.busy) 650 else 1800)
+    val phase = iconPhase(true, 1200)
+    val flow = iconPhase(state.providerRefreshing, 600)
     val pulse = remember { Animatable(0f) }
     var previousCompleted by remember { mutableIntStateOf(state.completedRequests) }
     LaunchedEffect(state.completedRequests) {
@@ -44,10 +45,10 @@ internal fun AdaptiveNeuralOverview(state: ChatState, statuses: Map<String,Strin
         }
     }
     val colors = ProviderConnectionStatus.expected.map{ProviderStatusPalette.color(statuses[it].orEmpty())}
-    AksaraGlassSurface(Modifier.fillMaxWidth().height(64.dp),radius=13.dp,blur=4.dp) {
+    AksaraGlassSurface(Modifier.fillMaxWidth().height(100.dp),radius=13.dp,blur=4.dp) {
         Row(Modifier.fillMaxSize().padding(horizontal=7.dp),verticalAlignment=Alignment.CenterVertically,
             horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            Canvas(Modifier.size(61.dp)) {
+            Canvas(Modifier.size(92.dp)) {
                 val gold = AksaraColors.gold
                 val u = size.minDimension
                 val p = phase.value
@@ -58,21 +59,26 @@ internal fun AdaptiveNeuralOverview(state: ChatState, statuses: Map<String,Strin
                     val a = i*2*Math.PI/ids.size-Math.PI/2
                     val node = Offset(center.x+radius*cos(a).toFloat(),center.y+radius*sin(a).toFloat())
                     val selected = confirmed==ids[i]
-                    val sweep = if(state.providerRefreshing) (p+i.toFloat()/ids.size)%1f else 0f
-                    drawLine(gold.copy(alpha=if(selected) .85f else .22f),center,node,
-                        strokeWidth=u*(if(selected) .023f else .012f))
+                    val sweep = if(state.providerRefreshing) (flow.value+i.toFloat()/ids.size)%1f else 0f
+                    drawLine(gold.copy(alpha=if(selected) .85f else .34f),center,node,
+                        strokeWidth=u*(if(selected) .023f else .015f))
                     if(state.providerRefreshing) {
                         val dot = center+(node-center)*sweep
-                        drawCircle(gold.copy(alpha=.55f),u*.025f,dot)
+                        drawCircle(gold.copy(alpha=.80f),u*.028f,dot)
                     }
                     if(selected) drawCircle(gold.copy(alpha=.2f+.32f*resultPulse),u*.084f,node)
-                    drawCircle(colors[i],u*.037f,node)
+                    drawCircle(colors[i].copy(alpha=.17f),u*.065f,node)
+                    drawCircle(colors[i],u*.043f,node)
                 }
-                val ring = u*(.16f+.08f*p)
+                val ring = u*(.16f+.15f*p)
+                drawCircle(gold.copy(alpha=.16f),u*.25f,center,style=Stroke(width=u*.01f))
+                drawCircle(gold.copy(alpha=.28f),u*.16f,center,style=Stroke(width=u*.013f))
                 drawCircle(gold.copy(alpha=(if(active) .62f else .25f)*(1f-p)),ring,center,style=Stroke(width=u*.015f))
                 if(resultPulse>0f) drawCircle(gold.copy(alpha=resultPulse*.75f),u*(.17f+.15f*(1f-resultPulse)),center,style=Stroke(width=u*.024f))
-                drawCircle(gold.copy(alpha=.17f),u*.14f,center)
-                drawCircle(gold,u*.065f,center)
+                val beat = (.5 + .5 * sin(p*2*Math.PI)).toFloat()
+                drawCircle(gold.copy(alpha=.09f+.07f*beat),u*.23f,center)
+                drawCircle(gold.copy(alpha=.18f+.14f*beat),u*.14f,center)
+                drawCircle(gold,u*(.075f+.012f*beat),center)
             }
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
                 AksaraText(AdaptiveMotionEvidence.activity(state),size=10f,line=12f,weight=650,color=AksaraColors.gold)
@@ -93,13 +99,14 @@ internal fun AdaptiveProviderGlyph(id: String, status: String, refreshing: Boole
     lastProvider: String, busy: Boolean, modifier: Modifier) {
     val selected = !busy && ProviderIdentity.normalize(lastProvider)==id
     // During a probe the ring is neutral gold, not a claimed successful response.
-    val phase = iconPhase(refreshing, 820)
+    val phase = iconPhase(refreshing, 600)
+    val breathing = iconPhase(status.equals("online",true) && !refreshing, 1800)
     Box(modifier) {
         Canvas(Modifier.fillMaxSize()) {
-            if(refreshing || selected) {
+            if(refreshing || selected || status.equals("online",true)) {
                 val p = phase.value
                 val color = if(refreshing) AksaraColors.gold else ProviderStatusPalette.color(status)
-                drawCircle(color.copy(alpha=if(refreshing) .10f+.22f*(1f-p) else .21f),size.minDimension*.49f)
+                drawCircle(color.copy(alpha=if(refreshing) .10f+.22f*(1f-p) else if(selected) .21f else .06f+.05f*(.5f+.5f*sin(breathing.value*2*Math.PI).toFloat())),size.minDimension*.49f)
                 if(refreshing) drawArc(color.copy(alpha=.8f),p*360f,105f,false,style=Stroke(width=size.minDimension*.055f))
             }
         }
