@@ -49,16 +49,37 @@ internal object StudioGateway {
     data class Result(val bitmap:Bitmap,val model:String,val elapsed:Long,val width:Int,val height:Int)
     suspend fun generate(prompt:String,model:String,style:String,quality:String,ratio:String,seed:Long?=null):Result = withContext(Dispatchers.IO) {
         require(prompt.trim().length in 4..1200) {"Prompt mesti 4 hingga 1200 aksara."}
-        require(model in setOf("schnell","klein","ovh")) {"Model tidak disokong."}
+        require(model in setOf("schnell","klein","ovh","horde")) {"Model tidak disokong."}
         require(style in setOf("none","antara","sastera","langit","falsafah","cinta","futuristik","realistic","illustration","minimal","fantasy")) {"Preset tidak disokong."}
         require(quality in setOf("fast","balanced","detail")) {"Kualiti tidak disokong."}
         require(ratio in setOf("1:1","4:5","9:16","16:9","3:2")) {"Nisbah tidak disokong."}
         StudioRules.cloud(model,ratio,quality,seed)
         val body=JSONObject().put("prompt",prompt.trim()).put("model",model)
-            .put("style",style).put("quality",quality).put("ratio",ratio).apply { if(seed!=null) put("seed",seed) }
+            .put("style",style).put("quality",if(model=="horde")"balanced" else quality).put("ratio",ratio).apply { if(seed!=null) put("seed",seed) }
         val request=Request.Builder().url(endpoint).post(body.toString().toRequestBody("application/json".toMediaType()))
             .header("Accept","application/json").header("Origin",BackendRoutes.configuredOrigin).build()
-        val response=try{client.newCall(request).awaitBoundedText(7_000_000)}catch(e:IOException){throw BackendNetworkErrors.translate(e,BackendRoutes.configuredOrigin)}
+        val started=android.os.SystemClock.elapsedRealtime()
+        var response=try{client.newCall(request).awaitBoundedText(7_000_000)}catch(e:IOException){throw BackendNetworkErrors.translate(e,BackendRoutes.configuredOrigin)}
+        if(model=="horde"&&response.code==202){
+            val ticket=JSONObject(response.text).optString("ticket")
+            require(ticket.isNotBlank()&&ticket.length<=160){"Tiket queue Horde tidak sah."}
+            fun action(name:String)=Request.Builder().url(endpoint)
+                .post(JSONObject().put("hordeAction",name).put("ticket",ticket).toString().toRequestBody("application/json".toMediaType()))
+                .header("Accept","application/json").header("Origin",BackendRoutes.configuredOrigin).build()
+            var completed=false
+            try{
+                while(response.code==202&&android.os.SystemClock.elapsedRealtime()-started<240000){
+                    kotlinx.coroutines.delay(5000)
+                    response=client.newCall(action("status")).awaitBoundedText(7_000_000)
+                }
+                if(response.code==202)throw IOException("Queue AI Horde belum siap selepas 4 minit. Cuba lagi kemudian.")
+                completed=response.isSuccessful
+            }finally{
+                if(!completed)kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable+Dispatchers.IO){
+                    runCatching{client.newCall(action("cancel")).awaitBoundedText(64000)}
+                }
+            }
+        }
         run {
             val raw=response.text.takeIf{it.isNotBlank()}
                 ?: throw IOException("Respons Studio kosong atau terlalu besar.")
@@ -79,7 +100,7 @@ internal object StudioGateway {
             }
             val bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.size,decode)
                 ?: throw IOException("Imej Studio tidak dapat dibaca.")
-            Result(bitmap,json.optString("modelName",model),json.optLong("durationMs"),bounds.outWidth,bounds.outHeight)
+            Result(bitmap,json.optString("modelName",model),json.optLong("durationMs",android.os.SystemClock.elapsedRealtime()-started),bounds.outWidth,bounds.outHeight)
         }
     }
     suspend fun enhance(prompt:String):String = withContext(Dispatchers.IO) {
@@ -141,7 +162,7 @@ internal object StudioGateway {
     Spacer(Modifier.height(8.dp))
     AksaraText("Model",size=11f,color=AksaraColors.muted)
     Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
-        listOf("klein" to "Klein","schnell" to "Schnell","ovh" to "OVH Beta").forEach{(id,label)->
+        listOf("klein" to "Klein","schnell" to "Schnell","ovh" to "OVH Beta","horde" to "Horde").forEach{(id,label)->
             AksaraButton((if(model==id)"✓ " else "")+label,{model=id;if(id!="klein")ratio="1:1"},Modifier.weight(1f),size=10f,height=36.dp)
         }
     }

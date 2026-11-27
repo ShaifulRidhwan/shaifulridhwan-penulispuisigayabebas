@@ -9,6 +9,11 @@ object ProviderIdentity {
         "workers_ai" to ProviderVisual("workers_ai", "Workers AI", "workers_ai"),
         "nvidia" to ProviderVisual("nvidia", "NVIDIA NIM", "nvidia"),
         "openrouter" to ProviderVisual("openrouter", "OpenRouter", "openrouter"),
+        "zai" to ProviderVisual("zai", "Z.AI", "network"),
+        "typhoon" to ProviderVisual("typhoon", "Typhoon", "network"),
+        "sealion" to ProviderVisual("sealion", "SEA-LION", "network"),
+        "crowllm" to ProviderVisual("crowllm", "CrowLLM", "network"),
+        "ai_horde" to ProviderVisual("ai_horde", "AI Horde", "network"),
         "aksara_local" to ProviderVisual("aksara_local", "Aksara Local", "aksara")
     )
     fun normalize(value: String?): String? {

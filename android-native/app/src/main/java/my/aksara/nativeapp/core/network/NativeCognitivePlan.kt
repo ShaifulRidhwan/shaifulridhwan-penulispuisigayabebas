@@ -27,8 +27,13 @@ internal object NativeCognitivePlan {
         val budget=when{format(q) in setOf("concise","one_sentence","two_sentences","three_sentences")->1000;effort=="high"->4400;effort=="medium"->2500;else->1600}
         return Strategy(continuity,correcting,budget,publicQuery,reasoning)
     }
-    /** Maximum chat quality; explicit response format still controls visible length. */
-    fun adaptiveEffort(question:String,task:String,depth:String,format:String,mode:String):String = "high"
+    /** Adaptive local intent estimate; gateway independently validates the reasoning budget. */
+    fun adaptiveEffort(question:String,task:String,depth:String,format:String,mode:String):String {
+        val q=normalizeIntent(question)
+        if(Regex("""^/agent\b|\b(audit|debug|root cause|analisis mendalam|deep research|prove|buktikan|hipotesis|trade.?off)\b""",RegexOption.IGNORE_CASE).containsMatchIn(q)||task in setOf("critical","research")&&depth=="deep")return "high"
+        if(task in setOf("research","technical","critical")||depth=="deep"||q.length>220||Regex("""\b(kenapa|mengapa|bagaimana|macam mana|bandingkan|jelaskan|explain|why|how)\b""",RegexOption.IGNORE_CASE).containsMatchIn(q))return "medium"
+        return "low"
+    }
     fun normalizeIntent(question:String):String = question.trim().replace(Regex("""\b(?:tlg|tolg)\b""",RegexOption.IGNORE_CASE),"tolong")
         .replace(Regex("""\b(?:camne|cane|cmne|mcm mana)\b""",RegexOption.IGNORE_CASE),"macam mana")
         .replace(Regex("""\b(?:sambg|smbung)\b""",RegexOption.IGNORE_CASE),"sambung")
