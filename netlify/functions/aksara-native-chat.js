@@ -328,7 +328,7 @@ function healthProbeResult(id,result,start,now=Date.now(),error=null){
  if(result?.reply&&/\bOK\b/i.test(result.reply))return {id,status:"online",model:result.model,reason:"synthetic_inference_verified",http:200,latencyMs:now-start,checkedAt:now};
  const failure=result?.attempts?.find(a=>a.provider===id);
  const code=Number(error?.status||failure?.status)||0;
- const reason=error?.name==="AbortError"||error?.name==="TimeoutError"||failure?.reason==="timeout"?"probe_timeout":code===429?"probe_rate_limit":code?"probe_rejected":result?.reply?"probe_inconclusive":failure||error?"probe_transport_or_no_output":"probe_not_attempted";
+ const reason=error?.name==="AbortError"||error?.name==="TimeoutError"||failure?.reason==="timeout"?"probe_timeout":code===429?"probe_rate_limit":code===401?"probe_auth_rejected":code===403?"probe_access_denied":code?"probe_rejected":result?.reply?"probe_inconclusive":failure||error?"probe_transport_or_no_output":"probe_not_attempted";
  return {id,status:code?"offline":reason==="probe_timeout"?"timeout":"unverified",reason,...(code>=100&&code<=599?{http:code}:{}),...(failure?.retryAfterSeconds?{retryAfterSeconds:failure.retryAfterSeconds}:{}),latencyMs:now-start,checkedAt:now};
 }
 function resolveProviderHealth({id,enabled,old,observed,cooldown,pool=[],probe,now,model}){
@@ -338,6 +338,7 @@ function resolveProviderHealth({id,enabled,old,observed,cooldown,pool=[],probe,n
  const extra={...(id==="gemini"?{pool}:{}),...(observed.at?{lastInference:{http:observed.status,checkedAt:observed.at,latencyMs:observed.ms}}:{}),...(probe?{connectionProbe:{http:probe.http,reason:probe.reason,checkedAt:probe.checkedAt,latencyMs:probe.latencyMs}}:{})};
  if(!enabled)return {id,status:"off",reason:"not_configured",...extra};
  if(cooldown)return {id,status:"offline",model,reason:observed.status===429?"rate_limit":"cooldown",retryAfterSeconds:cooldown,...(observed.status>=400?{http:observed.status}:{}),...extra};
+ if(probe?.http>=400&&(!realSuccess||Number(probe.checkedAt||0)>old.at))return {...probe,...extra};
  if(realSuccess)return {id,status:"online",model:old.model,reason:"recent_reply",http:200,latencyMs:observed.ms||undefined,...extra};
  if(inferenceRecent&&observed.status>=400)return {id,status:"degraded",model,reason:"recent_inference_failure",http:observed.status,...extra};
  if(allSlotsBad)return {id,status:"degraded",model,reason:"gemini_slots_degraded",...extra};
@@ -345,13 +346,14 @@ function resolveProviderHealth({id,enabled,old,observed,cooldown,pool=[],probe,n
  return {id,status:"ready",model,reason:"native_gateway_configured",...extra};
 }
 function statusSnapshot(ai,freeModels=null,probes=[]){
- const available=Router.configured(ai).map(p=>p.id);
+ const configuredProviders=Router.configured(ai);
+ const available=configuredProviders.map(p=>p.id);
  const pool=Pool.snapshot(process.env,modelFor("low"));
  const now=Date.now(),routerHealth=Router.availability(ai);
  const providers=PROVIDERS.map(id=>resolveProviderHealth({
   id,enabled:id==="ai_horde"?Horde.configured():id==="gemini"?pool.length>0:available.includes(id),old:recent.get(id),observed:Runtime.get(id,now),
   cooldown:Math.max(0,Math.ceil((Runtime.get(id,now).until-now)/1000),routerHealth.find(p=>p.provider===id)?.retryAfterSeconds||0),
-  pool,probe:probes.find(p=>p.id===id),now,model:id==="gemini"?modelFor("low"):recent.get(id)?.model
+  pool,probe:probes.find(p=>p.id===id),now,model:id==="gemini"?modelFor("low"):recent.get(id)?.model||configuredProviders.find(p=>p.id===id)?.model
  }));
  return {ok:true,providers,checkedAt:Date.now(),capabilities:Cap.manifest(),environmentCatalogue:Environment.snapshot(),providerPotential:Potential.manifest({providers:Router.configured(ai),model:modelFor("high"),freeModels:freeModels?.models||[]}),nativeCore:true,nativeRevision:5,nativePatch:"adaptive-mesh-v1-v5",skillRegistryRevision:9,coreSkillCount:CoreSkills.rows.length,externalSkillCount:CoreSkills.external.length,identityRevision:IDENTITY_REVISION,providerHealthRevision:3,nativeParityRevision:3,freeModels:freeModels||{status:"unavailable",models:[],total:0},runtime:Runtime.diagnostics()};
 }
