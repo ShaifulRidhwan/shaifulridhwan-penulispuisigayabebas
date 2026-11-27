@@ -142,7 +142,7 @@ import java.util.Date
                                 }
                             }
                         }
-                        if(id=="hermes"&&hermesEvidence=="Install pending"&&hermesPhase.isNotBlank()) AksaraText(hermesPhase,size=9f,line=12f,color=accent)
+                        if(id=="hermes"&&hermesEvidence=="Install pending"&&hermesPhase.isNotBlank()) AksaraText(when(hermesPhase){"Installing: python-deps"->"Installing Python dependencies";"Installing: venv"->"Preparing Python environment";"Installing: products"->"Installing Hermes runtime";"Installing: config"->"Preparing configuration";else->hermesPhase},size=9f,line=12f,color=accent)
                         AksaraButton(if(id=="hermes")"Launch Hermes" else if(active)"Open "+name else if(installed && !pending)"Launch "+name else "First Setup · "+name,{
                             AksaraLinuxRuntime.requestAgent(id)
                             onOpenLinux()
