@@ -41,7 +41,7 @@ internal object NativeToolRouter {
         if(q in setOf("senarai semua pakej linux","senarai semua pakej alpine","senarai semua pakej kali"))return Request(Tool.LINUX,"all:1")
         Regex("^(?:senarai )?pakej (?:linux|kali|alpine) (?:halaman|page) ([1-9][0-9]?)$").matchEntire(q)?.let{return Request(Tool.LINUX,"all:"+it.groupValues[1])}
         if(q in setOf("status studio","sejarah studio","senarai imej studio","imej terakhir studio"))return Request(Tool.STUDIO)
-        if(q.startsWith("jana imej:")&&text.substringAfter(':').trim().isNotBlank())return Request(Tool.STUDIO_GENERATE,text.substringAfter(':').trim())
+        StudioIntent.prompt(text)?.let{return Request(Tool.STUDIO_GENERATE,it)}
         if(q.startsWith("uji binari ")){
             val name=q.removePrefix("uji binari ")
             if(NativeLinuxProbe.supported(name))return Request(Tool.LINUX_PROBE,name)
