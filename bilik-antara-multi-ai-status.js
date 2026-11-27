@@ -1,4 +1,4 @@
-/* AKSARA Multi A.I Status Engine v2
+/* AKSARA Adaptive AI Status Engine v2
  * Provider health and request activity have independent rendering contracts.
  * This module owns UI state only. It does not alter inference, provider routing,
  * API keys, Voice or the backend's health probes.
@@ -88,14 +88,14 @@
    const motionReduced=typeof window!=="undefined"&&typeof window.matchMedia==="function"&&
      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
    const showStatus=motionReduced||Math.floor(Math.max(0,now-rotationStartedAt)/3500)%2===1;
-   label.textContent=showStatus?report.label:"Connection";
+   label.textContent=showStatus?report.label:"Adaptive AI";
    const live=report.rows.filter(r=>r.status==="online").length;
    const time=checkedAt?"Last checked: "+elapsed(Math.max(0,now-checkedAt)):"Not checked yet";
    const suffix=failed?" · Health check failed"+(failureDetails?" · "+failureDetails:""):checking?" · Checking…":"";
    const header=live+"/4 Connected · "+time+suffix;
    pill.title=header;
    // Accessible name remains stable regardless of which short label is visible.
-   pill.setAttribute("aria-label","Connection · "+report.label+". "+header+". Open provider details.");
+   pill.setAttribute("aria-label","Adaptive AI · "+report.label+". "+header+". Open provider details.");
    if(stamp){
     stamp.textContent=header;
     stamp.dataset.state=report.state;
