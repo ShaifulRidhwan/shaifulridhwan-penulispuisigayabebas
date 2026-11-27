@@ -53,7 +53,7 @@ internal object AksaraTechRegistry {
             listOf("Input pengguna", "Session & context", "Backend request", "Respons"),
             listOf("feature/chat/ContextPolicy.kt", "feature/chat/SessionTimeline.kt", "feature/chat/ChatViewModel.kt"),
             "Pemilihan topik bukan vector embedding. Arkib tersulit sedia ada menyokong ingatan episodik atas permintaan; cloud hanya melalui rujukan eksplisit."),
-        AksaraTechModule("router", SYSTEM, "Multi-AI Orchestration", "Provider routing & provenance",
+        AksaraTechModule("router", SYSTEM, "Adaptive AI Orchestration", "Provider routing & provenance",
             if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED) "Android menggunakan Native Gateway berasingan; keputusan konteks dan pemilihan provider bermula di Native Core." else "Android menggunakan Web Gateway lama; Native Core belum diaktifkan.",
             listOf("Chat request", "Backend orchestration", "Provider result", "Metadata display"),
             listOf("core/network/ChatApi.kt", "feature/chat/ProviderIdentity.kt"),
@@ -125,7 +125,7 @@ internal object AksaraTechRegistry {
         val extra=modules.firstOrNull{it.id==related[module.id]}
         when(module.id){
             "context"->module.copy(title="Chat & Context Pipeline",subtitle="Session, NDJSON, lampiran dan konteks",description=module.description+" "+extra!!.description,flow=listOf("Input & lampiran","Session & context","Backend request / NDJSON stream","Message state & Compose rendering"),sources=(module.sources+extra.sources).distinct(),caveat=module.caveat+" "+extra.caveat)
-            "router"->module.copy(title="Multi-AI & Provider Health",subtitle="Routing, provenance dan network health",description=module.description+" "+extra!!.description,flow=listOf("Chat request & API origin","Routing & transport","Provider result / fallback","Health snapshot & provenance"),sources=(module.sources+extra.sources).distinct(),caveat=module.caveat+" "+extra.caveat)
+            "router"->module.copy(title="Adaptive AI & Provider Health",subtitle="Routing, provenance dan network health",description=module.description+" "+extra!!.description,flow=listOf("Chat request & API origin","Routing & transport","Provider result / fallback","Health snapshot & provenance"),sources=(module.sources+extra.sources).distinct(),caveat=module.caveat+" "+extra.caveat)
             "metrics"->module.copy(title="System Monitor & Diagnostics",subtitle="CPU, RAM, bateri, proses dan diagnostik")
             "research"->module.copy(title="Deep Research & Evidence",subtitle="Kajian, tools, sumber dan bukti")
             else->module
@@ -285,7 +285,7 @@ internal object AksaraTechRegistry {
     AksaraText("Model dipilih automatik mengikut tugasan, kuota dan kesihatan provider.",size=10.5f,color=AksaraColors.muted)
     AdvancedFact("Provider terakhir",state.lastProvider.ifBlank{"Belum disahkan"})
     AdvancedFact("Gateway",if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED)"Android Native" else "Web Gateway")
-    AdvancedHeading("Multi-AI · konteks penuh")
+    AdvancedHeading("Adaptive AI · konteks penuh")
     if(my.aksara.nativeapp.BuildConfig.NATIVE_CORE_ENABLED){
         AksaraText("ON secara lalai. Gemini diutamakan; jika gagal, provider sandaran menerima sejarah, nota memori dan ringkasan terpilih yang sama. Data teks ini diproses oleh provider cloud yang menjawab, termasuk data sensitif dalam sejarah. OFF untuk sesi sulit. Lampiran, rujukan arkib dan soalan sensitif semasa kekal pada laluan asal.",size=11f,line=16f,color=AksaraColors.muted)
         AksaraButton(if(contextFallback)"Fallback konteks: ON" else "Fallback konteks: OFF",{
@@ -293,6 +293,6 @@ internal object AksaraTechRegistry {
             routingPrefs.edit().putBoolean("context_fallback",contextFallback).apply()
         },Modifier.fillMaxWidth(),height=38.dp,size=11f,enabled=!state.busy)
     }
-    AksaraText("Untuk diagnostik langsung, taip status multi ai dalam Bilik Antara.",size=10.5f,color=AksaraColors.muted)
+    AksaraText("Untuk diagnostik langsung, taip status adaptive ai dalam Bilik Antara.",size=10.5f,color=AksaraColors.muted)
     state.providers.forEach { (id,status) -> AdvancedFact(id,status) }
 }
