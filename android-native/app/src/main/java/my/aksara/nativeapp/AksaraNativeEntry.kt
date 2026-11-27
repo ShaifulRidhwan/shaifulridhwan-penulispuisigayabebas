@@ -65,34 +65,3 @@ class AksaraQuickTile : TileService(){
     }
 }
 
-class AksaraTodayWidget:AppWidgetProvider(){
-    override fun onUpdate(context:Context,manager:AppWidgetManager,ids:IntArray){
-        ids.forEach{id->manager.updateAppWidget(id,views(context))}
-    }
-    companion object {
-        private const val PREF="aksara_widget_snapshot"
-        private val malaysia=ZoneId.of("Asia/Kuala_Lumpur")
-        internal fun publish(context:Context,weather:String?,prayer:String?,weatherAt:Long?,prayerAt:Long?){
-            context.getSharedPreferences(PREF,Context.MODE_PRIVATE).edit()
-                .putString("weather",weather.orEmpty()).putString("prayer",prayer.orEmpty())
-                .putLong("weatherAt",weatherAt?:0L).putLong("prayerAt",prayerAt?:0L)
-                .putString("date",LocalDate.now(malaysia).toString()).apply()
-            val manager=AppWidgetManager.getInstance(context)
-            val ids=manager.getAppWidgetIds(ComponentName(context,AksaraTodayWidget::class.java))
-            ids.forEach{manager.updateAppWidget(it,views(context))}
-        }
-        private fun views(context:Context):RemoteViews {
-            val p=context.getSharedPreferences(PREF,Context.MODE_PRIVATE)
-            val now=System.currentTimeMillis()
-            val weatherAt=p.getLong("weatherAt",0L)
-            val prayerAt=p.getLong("prayerAt",0L)
-            val weather=if(weatherAt>0&&now>=weatherAt&&now-weatherAt<=30*60_000L&&my.aksara.nativeapp.feature.today.hasTodayLocationPermission(context))p.getString("weather","").orEmpty() else ""
-            val prayer=if((my.aksara.nativeapp.feature.today.hasTodayLocationPermission(context)||context.getSharedPreferences("aksara_today_prayer_zone",Context.MODE_PRIVATE).getString("manual_zone",null)!=null)&&prayerAt>0&&now>=prayerAt&&now-prayerAt<=6*60*60_000L&&java.time.Instant.ofEpochMilli(prayerAt).atZone(malaysia).toLocalDate()==LocalDate.now(malaysia)&&p.getString("date","")==LocalDate.now(malaysia).toString())p.getString("prayer","").orEmpty() else ""
-            return RemoteViews(context.packageName,R.layout.aksara_today_widget).apply{
-                setTextViewText(R.id.widget_weather,weather.ifBlank{"Cuaca · buka Today untuk kemas kini"})
-                setTextViewText(R.id.widget_prayer,prayer.ifBlank{"Waktu solat · buka Today"})
-                setOnClickPendingIntent(R.id.widget_root,PendingIntent.getActivity(context,52,NativeEntry.intent(context,"today"),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
-            }
-        }
-    }
-}
