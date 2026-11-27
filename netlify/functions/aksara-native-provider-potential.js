@@ -6,6 +6,7 @@ const Security=require("./aksara-security-shield");
 const Tavily=require("./aksara-tavily");
 const Evidence=require("./aksara-evidence-audit");
 const Cloudflare=require("./aksara-cloudflare-rest");
+const Mesh=require("./aksara-adaptive-mesh");
 const yes=(env,key,defaultOn=false)=>defaultOn?env[key]!=="false":env[key]==="true";
 const configured=(env,key)=>typeof env[key]==="string"&&!!env[key].trim();
 const observations=new Map();
@@ -24,10 +25,10 @@ function manifest({env=process.env,providers=[],model="",freeModels=[]}={}){
    row("nvidia",{reasoning:feature(true,enabled("nvidia"),"adaptive_chat"),functionCalling:feature(true,enabled("nvidia")&&f.toolExecutionEnabled,nvidiaExtended(env)?"bounded_calculator":"shared_gateway_function"),embeddings:feature(true,enabled("nvidia")&&yes(env,"AKSARA_NVIDIA_EMBEDDINGS_ENABLED"),"public_query_only"),multimodal:feature(true,enabled("nvidia")&&nvidiaExtended(env),"explicit_image_consent")}),
    row("openrouter",{reasoning:feature(true,enabled("openrouter"),"free_model_dependent"),multimodal:feature(true,enabled("openrouter"),"explicit_image_consent_free_model"),webFetch:feature(true,enabled("openrouter")&&f.toolExecutionEnabled&&yes(env,"AKSARA_OPENROUTER_FETCH_ENABLED",true),"model_dependent"),paidSearch:feature(true,enabled("openrouter")&&f.toolExecutionEnabled&&yes(env,"AKSARA_OPENROUTER_PAID_SEARCH_ENABLED"),"explicit_owner_opt_in"),structuredOutput:feature(true,enabled("openrouter"),"json_object_model_dependent"),functionCalling:feature(true,enabled("openrouter")&&f.toolExecutionEnabled,"bounded_calculator_model_dependent")})
    ,row("zai",{reasoning:feature(true,enabled("zai"),"adaptive")})
-   ,row("typhoon",{})
-   ,row("sealion",{reasoning:feature(true,enabled("sealion"),"adaptive")})
+   ,row("typhoon",{functionCalling:feature(true,enabled("typhoon")&&f.toolExecutionEnabled,"bounded_calculator")})
+   ,row("sealion",{reasoning:feature(true,enabled("sealion")&&Mesh.seaModel(env)===Mesh.SEA_REASONING,"adaptive"),functionCalling:feature(true,enabled("sealion")&&f.toolExecutionEnabled&&Mesh.seaModel(env)===Mesh.SEA_INSTRUCT,"bounded_calculator")})
    ,row("crowllm",{})
-   ,{id:"ai_horde",configured:require("./lib/aksara-horde-queue").configured(env),features:{chat:feature(false,false,"queue_only"),imageGeneration:feature(true,require("./lib/aksara-horde-queue").configured(env),"studio_queue_explicit_selection")}}
+   ,{id:"ai_horde",configured:require("./lib/aksara-horde-queue").configured(env),features:{chat:feature(false,false,"queue_only"),imageGeneration:feature(true,false,"queue_adapter_studio_pending")}}
   ],
   shared:{nativeRead:f.researchEnabled&&f.toolExecutionEnabled,nativeCrawl:f.researchEnabled&&f.toolExecutionEnabled,calculator:f.toolExecutionEnabled,tavily:f.researchEnabled&&yes(env,"AKSARA_TAVILY_ENABLED")&&configured(env,"TAVILY_API_KEY"),brave:f.researchEnabled&&yes(env,"AKSARA_WEB_SEARCH_ENABLED")&&configured(env,"BRAVE_SEARCH_API_KEY"),geminiSlots:slots,workersRest:Cloudflare.readiness(env).enabled,freeModelCount:freeModels.length,primaryModel:model}};
 }
