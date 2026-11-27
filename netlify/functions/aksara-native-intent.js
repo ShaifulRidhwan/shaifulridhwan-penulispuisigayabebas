@@ -12,7 +12,7 @@ function eligible(q){
  return typeof q==="string"&&q.trim().length>0&&q.length<=1200&&!/^\s*\//.test(q);
 }
 function explicitVeto(q){
- return /^\s*(?:jangan|don't|do not|stop|cancel|batalkan|bukan nak|tak nak|cara|how to|tutorial|apa itu|what is|terangkan|explain|tulis prompt|buat prompt|write a prompt|write code|tulis kod|ubah imej|edit (?:the )?image|cari gambar|find (?:an? )?image)\b/i.test(q);
+ return /^\s*(?:(?:tolong|please|boleh kau)\s+)?(?:jangan|don't|do not|stop|cancel|batalkan|bukan nak|tak nak|cara|how to|tutorial|apa itu|what is|terangkan|explain|tulis prompt|buat prompt|write a prompt|write code|tulis kod|ubah imej|edit (?:the )?image|cari gambar|find (?:an? )?image)\b/i.test(q);
 }
 function parse(raw,q){
  if(!eligible(q)||typeof raw!=="string"||raw.length>4000)return null;
@@ -26,7 +26,7 @@ function parse(raw,q){
  return {action:data.action,prompt};
 }
 // This hint only controls buffering/retry budgets, never selects a tool.
-function recoveryHint(q){return /\b(?:imej|image|gambar|foto|photo|picture|visual|visualisasi|visualkan|draw|lukis\w*|render|studio|web|website|laman|crawler|crawl|research|kajian|linux|kali|provider|workspace)\b/i.test(q);}
+function recoveryHint(q){return /\b(?:imej|image|gambar(?:kan|an)?|foto|photo|picture|visual\w*|draw|illustrat\w*|lukis\w*|render|studio|web|website|laman|crawler|crawl|research|kajian|linux|kali|provider|workspace)\b/i.test(q);}
 function refusal(reply){return typeof reply==="string"&&/\b(?:tak boleh|tidak boleh|tak dapat|tidak dapat|cannot|can't|unable to|not able to|no access|tiada akses|hanya model teks|text.only)\b/i.test(reply)&&/\b(?:jana|generate|imej|image|gambar|akses|access|browse|web|crawl|studio|linux|tool|alat)\b/i.test(reply);}
 async function choose({question,order,deadline,signal,infer,now=Date.now}){
  for(const [index,provider] of order.entries()){
