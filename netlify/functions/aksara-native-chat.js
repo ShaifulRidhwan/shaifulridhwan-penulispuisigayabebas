@@ -72,8 +72,8 @@ function validate(p){
  const crawl=webAllowed&&/\b(crawl|crawler|merayap|rayap|teroka)\b/i.test(q);
  const crawlUrl=crawl&&!directUrl&&!followUrl?history.slice(-18).reverse().filter(m=>m.role==="user").map(m=>Cap.safePublicUrl(m.content)).find(Boolean)||officialHistory.slice().reverse().filter(m=>m.role==="user").map(m=>Cap.safePublicUrl(m.content)).find(Boolean):null;
  const url=directUrl||followUrl||crawlUrl||null;
- const explicitWebSearch=webAllowed&&(!privateContext||contextFallback)&&!url&&n.task==="research"&&/\b(cari|carian|search|google|berita|terkini|latest|semak fakta|research|penyelidikan|kajian)\b/i.test(q);
- const search=webAllowed&&(!!publicQuery||n.search===true&&!privateContext||explicitWebSearch);
+ const explicitWebSearch=webAllowed&&(!privateContext||contextFallback)&&!url&&n.task==="research"&&/\b(cari|carian|search|google|berita|terkini|latest|current|hari ini|hari ni|sekarang|semak fakta|research|penyelidikan|kajian)\b/i.test(q);
+ const search=webAllowed&&(!!publicQuery||n.search===true&&(!privateContext||contextFallback)||explicitWebSearch);
  const previousTopic=search&&/\b(tu|itu|tadi|tersebut|dia|lagi)\b/i.test(q)?history.slice(-18).reverse().find(m=>m.role==="user"&&m.content.length<=100&&!PRIVATE.test(m.content)&&!Cap.safePublicUrl(m.content)&&!/@|https?:/i.test(m.content))?.content:"";
  const webQuery=publicQuery||((previousTopic?previousTopic+" "+q:q).slice(0,180));
  const effort=purpose==="chat"?"high":n.effort;
@@ -275,9 +275,13 @@ async function nativeResearch(r,signal,deadline){
   publicResearchCache.delete(key);
  }
  let result=r.url?await WebReader.read(r.url,{crawl:r.crawl,signal}):{sources:[],status:"not_requested"};
- if(!result.sources.length)result=await Research.research(r.url||r.webQuery||r.q,{search:r.search,hasLink:!!r.url,sensitive:false},{signal});
+ if(!result.sources.length){
+  const reserveGoogle=r.search&&!r.url&&process.env.AKSARA_GOOGLE_SEARCH_GROUNDING==="true"&&!!process.env.GEMINI_API_KEY;
+  const primarySignal=reserveGoogle?AbortSignal.any([signal,AbortSignal.timeout(Math.max(1,Math.min(4500,deadline-Date.now()-2500)))]):signal;
+  try{result=await Research.research(r.url||r.webQuery||r.q,{search:r.search,hasLink:!!r.url,sensitive:false},{signal:primarySignal});}catch(_){result={sources:[],status:"research_unavailable"};}
+ }
  const q=r.q.replace(/^(?:tolong\s+)?(?:cari|carikan|semak|kajian|research)\s+(?:sumber\s+)?/i,"").trim();
- if(r.search&&!r.url&&!r.privateContext&&!result.sources.length&&q!==r.q&&q.length>=4&&q.length<=180&&deadline-Date.now()>9000&&!signal.aborted){
+ if(r.search&&!r.url&&!r.privateContext&&!result.sources.length&&process.env.AKSARA_GOOGLE_SEARCH_GROUNDING!=="true"&&q!==r.q&&q.length>=4&&q.length<=180&&deadline-Date.now()>9000&&!signal.aborted){
   const second=await Research.research(q,{search:true,hasLink:false,sensitive:false},{signal});
   if(second.sources.length)result={...second,gapRetry:true};
  }
