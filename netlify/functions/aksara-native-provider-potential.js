@@ -27,7 +27,7 @@ function manifest({env=process.env,providers=[],model="",freeModels=[]}={}){
    ,row("zai",{multimodal:feature(true,enabled("zai")&&env.AKSARA_IMAGE_FALLBACK_ENABLED!=="false","explicit_image_consent"),reasoning:feature(true,enabled("zai"),"adaptive"),functionCalling:feature(true,enabled("zai")&&f.toolExecutionEnabled,"bounded_calculator"),structuredOutput:feature(true,enabled("zai"),"json_object")})
    ,row("typhoon",{structuredOutput:feature(true,enabled("typhoon"),"gateway_json_validation"),speechToText:feature(true,enabled("typhoon")&&f.toolExecutionEnabled,"explicit_thai_audio_transcription"),functionCalling:feature(true,enabled("typhoon")&&f.toolExecutionEnabled,"bounded_calculator")})
    ,row("sealion",{structuredOutput:feature(true,enabled("sealion"),"gateway_json_validation"),reasoning:feature(true,enabled("sealion")&&Mesh.seaModel(env)===Mesh.SEA_REASONING,"adaptive"),functionCalling:feature(true,enabled("sealion")&&f.toolExecutionEnabled&&Mesh.seaModel(env)===Mesh.SEA_INSTRUCT,"bounded_calculator"),embeddings:feature(true,enabled("sealion")&&f.toolExecutionEnabled&&yes(env,"AKSARA_SEALION_EMBEDDINGS_ENABLED"),"public_query_only")})
-   ,row("crowllm",{structuredOutput:feature(true,enabled("crowllm"),"gateway_json_validation")})
+   ,row("crowllm",{functionCalling:feature(true,enabled("crowllm")&&f.toolExecutionEnabled,"zero_price_model_conditional"),structuredOutput:feature(true,enabled("crowllm"),"gateway_json_validation")})
    ,{id:"ai_horde",configured:require("./lib/aksara-horde-queue").configured(env),features:{chat:feature(false,false,"queue_only"),imageGeneration:feature(true,require("./lib/aksara-horde-queue").configured(env)&&env.STUDIO_DISABLED!=="true","studio_queue_explicit_selection")}}
   ],
   shared:{nativeRead:f.researchEnabled&&f.toolExecutionEnabled,nativeCrawl:f.researchEnabled&&f.toolExecutionEnabled,calculator:f.toolExecutionEnabled,tavily:f.researchEnabled&&yes(env,"AKSARA_TAVILY_ENABLED")&&configured(env,"TAVILY_API_KEY"),brave:f.researchEnabled&&yes(env,"AKSARA_WEB_SEARCH_ENABLED")&&configured(env,"BRAVE_SEARCH_API_KEY"),geminiSlots:slots,workersRest:Cloudflare.readiness(env).enabled,freeModelCount:freeModels.length,primaryModel:model}};
@@ -78,7 +78,7 @@ function calculation(r,flags){if(!flags.toolExecutionEnabled||r.purpose!=="chat"
 const NVIDIA_EXTENDED_MODEL="nvidia/nemotron-3.5-super-vl-120b-a12b";
 function nvidiaExtended(env=process.env){return env.NVIDIA_FREE_CONFIRMED==="true"&&env.AKSARA_NVIDIA_EXTENDED_FREE_CONFIRMED==="true";}
 function nativeFunctionProvider(id,env=process.env){
- return ["gemini","groq","workers_ai","openrouter","typhoon","zai"].includes(id)||id==="nvidia"&&nvidiaExtended(env)||id==="sealion"&&Mesh.seaModel(env)===Mesh.SEA_INSTRUCT;
+ return ["gemini","groq","workers_ai","openrouter","typhoon","zai","crowllm"].includes(id)||id==="nvidia"&&nvidiaExtended(env)||id==="sealion"&&Mesh.seaModel(env)===Mesh.SEA_INSTRUCT;
 }
 function imageProvider(id,env=process.env){
  return id==="openrouter"||id==="nvidia"&&nvidiaExtended(env)||id==="groq"&&env.GROQ_FREE_CONFIRMED==="true"||id==="zai"&&configured(env,"ZAI_API_KEY");
