@@ -348,16 +348,22 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 val localCandidate=if(nativeEligible)
                     (if(nativeAgent)NativeRuntimePlanner.agentPlan(automaticAgent?.let{"/agent native: "+it}?:question) else NativeRuntimePlanner.plan(LiveExecutionIntent.nativeQuestion(question),previous)) else null
                 val localImage=localCandidate?.requests?.singleOrNull()?.takeIf{it.tool==NativeToolRouter.Tool.STUDIO_GENERATE}
+                val lastStudio=previous.lastOrNull()?.takeIf{it.role=="assistant"&&!it.incomplete&&it.studioImageId!=null&&it.toolsUsed.contains("studio.generate")}
+                val imageFollowUp=nativeEligible&&lastStudio!=null&&(
+                    StudioIntent.explicitRepeat(question)||Regex("""\b(?:buat versi|jana versi|hasilkan versi|versi lain|another version|new variation|buat satu lagi|jana lagi|generate another)\b""",RegexOption.IGNORE_CASE).containsMatchIn(question))
+                val priorImagePrompt=if(imageFollowUp)my.aksara.nativeapp.feature.studio.StudioHistoryStore(getApplication<Application>()).list().firstOrNull{it.id==lastStudio?.studioImageId}?.prompt.orEmpty() else ""
                 var semanticResolved=false
-                // Explicit Studio requests also use model reasoning and prompt enhancement; the local classifier is outage recovery.
-                val selected=if(localImage!=null&&!nativeAgent){
+                // Explicit Studio requests and clear variations use model reasoning; local matching is outage recovery.
+                val selected=if((localImage!=null||imageFollowUp&&priorImagePrompt.isNotBlank())&&!nativeAgent){
                     mutable.update{it.copy(responsePhase="semantic_intent")}
-                    val intentQuestion=if(StudioIntent.explicitRepeat(question))"jana imej: "+localImage.argument else question
-                    val decision=SemanticNativeActions.resolve(api,intentQuestion)
+                    val sharing=getApplication<Application>().getSharedPreferences("aksara_native_routing",android.content.Context.MODE_PRIVATE).getBoolean("context_fallback",true)
+                    val decision=SemanticNativeActions.resolve(api,question,priorImagePrompt,sharing)
                     ensureActive()
                     semanticResolved=decision!=null
-                    if(decision==null)localCandidate
-                    else if(decision.action=="studio.generate")SemanticNativeActions.plan(decision,intentQuestion)
+                    if(decision==null){
+                        if(StudioIntent.explicitRepeat(question)&&priorImagePrompt.isNotBlank())NativeRuntimePlanner.Plan(listOf(NativeToolRouter.Request(NativeToolRouter.Tool.STUDIO_GENERATE,priorImagePrompt)))
+                        else localCandidate
+                    }else if(decision.action=="studio.generate")SemanticNativeActions.plan(decision,question)
                     else null
                 }else localCandidate
                 val nativeRequest=selected?.let{NativeRuntimePlanner.adapt(it,savedContext)}
