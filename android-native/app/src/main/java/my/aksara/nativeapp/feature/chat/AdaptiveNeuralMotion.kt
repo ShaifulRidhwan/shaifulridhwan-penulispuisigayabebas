@@ -38,11 +38,11 @@ internal object AdaptiveOrbitMotion {
         ProviderConnectionStatus.expected.filter { statuses[it].equals("online", ignoreCase=true) }
 
     fun select(online: List<String>, random: Random): List<String> =
-        online.shuffled(random).take(random.nextInt(2,5).coerceAtMost(online.size))
+        online.shuffled(random).take(random.nextInt(3,7).coerceAtMost(online.size))
 
     fun excursion(progress: Float, index: Int): Float {
-        if(index !in 0..3) return 0f
-        val local = ((progress-index*.06f)/.76f).coerceIn(0f,1f)
+        if(index !in 0..5) return 0f
+        val local = ((progress-index*.04f)/.76f).coerceIn(0f,1f)
         if(local<=0f || local>=1f) return 0f
         return sin(local*Math.PI).toFloat().pow(2)
     }
