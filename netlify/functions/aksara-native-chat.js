@@ -478,6 +478,7 @@ async function handler(event){
   if(r.purpose==="chat"){recent.set(answer.provider,{at:Date.now(),model:answer.model});Potential.observe(answer.provider,"chat");if(r.format==="json"&&Potential.validJson(answer.reply))Potential.observe(answer.provider,"structuredOutput");if(answer.toolsUsed?.includes("native_function_calculator"))Potential.observe(answer.provider,"functionCalling");if(answer.toolsUsed?.some(t=>["code_execution","code_interpreter"].includes(t)))Potential.observe(answer.provider,"codeExecution");if(answer.toolsUsed?.includes("browser_search"))Potential.observe(answer.provider,"browserSearch");if(r.media.length||r.files.length)Potential.observe(answer.provider,"multimodal");}
   if(r.purpose==="summary")return response(200,{summary:answer.reply.slice(0,4000)});
   const sources=ctx.refs.map(({title,url})=>({title,url}));
+  for(const s of Array.isArray(answer.sources)?answer.sources:[]){if(Evidence.safeUrl(s.url)&&!sources.some(x=>x.url===s.url)&&sources.length<8)sources.push({title:s.title,url:s.url});}
   const used=Array.isArray(answer.toolsUsed)?answer.toolsUsed.slice(0,12):[];
   if(calculation)used.push("native_calculator");
   if(research.tool==="google_search"&&sources.length){used.push("google_search");Potential.observe("gemini","googleSearch");}
