@@ -60,7 +60,7 @@ function validate(p){
  const contextFallback=p.contextFallback===true&&n.contextFallback===true&&purpose==="chat"&&p.nativeSynthesis!==true&&!PRIVATE.test(q)&&!episode&&!doc&&!media.length&&!files.length;
  const safeContextFallback=p.contextFallback===true&&n.safeContextFallback===true&&purpose==="chat"&&p.nativeSynthesis!==true&&privateContext&&!contextFallback&&!PRIVATE.test(q)&&!episode&&!doc&&!media.length&&!files.length;
  const imageFallback=Potential.imageConsent({question:q,purpose,media,files,doc,episode,synthesis:p.nativeSynthesis===true,sensitive:PRIVATE.test(q),format:n.format});
- const providers=imageFallback?["gemini",...requested.filter(id=>id==="openrouter"||id==="nvidia"&&Potential.nvidiaExtended()),"openrouter"].filter((id,i,a)=>a.indexOf(id)===i):privateContext&&!contextFallback&&!safeContextFallback?["gemini"]:requested;
+ const providers=imageFallback?["gemini",...requested.filter(id=>id==="openrouter"||id==="nvidia"&&Potential.nvidiaExtended())].filter((id,i,a)=>a.indexOf(id)===i):privateContext&&!contextFallback&&!safeContextFallback?["gemini"]:requested;
  if(!providers.length)throw fail(400,"Tiada provider native dipilih.");
  const deny=/\b(jangan cari|tanpa carian|jangan guna web|tak perlu cari|jangan buka|no search|do not browse)\b/i.test(q);
  const publicMatch=q.match(/^cari sumber awam:\s*(.+)$/i);
@@ -258,7 +258,7 @@ async function semanticRank(p,signal,fetchFn=fetch){
   const data=await res.json(),v=data?.embeddings?.map(e=>e.values);
   if(!Array.isArray(v)||v.length!==requests.length||v.some(a=>!Array.isArray(a)||a.length!==256||a.some(n=>!Number.isFinite(n))))throw fail(502,"Embedding tidak sah.");
   const matches=topics.map((topic,i)=>({topic,similarity:cosine(v[0],v[i+1])})).filter(x=>x.similarity>=0.62).sort((a,b)=>b.similarity-a.similarity).slice(0,2);
-  return {model:"gemini-embedding-001",matches};
+  Potential.observe("gemini","embeddings");return {model:"gemini-embedding-001",matches};
  }finally{control.close();}
 }
 function cosine(a,b){
@@ -429,7 +429,7 @@ async function handler(event){
   let research={sources:[],status:"not_requested"};
   if(flags.researchEnabled&&flags.toolExecutionEnabled&&(r.search||r.url)){
    const researchDeadline=Math.min(deadline-11000,Date.now()+9000),budget=researchDeadline-Date.now();
-   if(budget>0){const rc=requestControl(budget,control.signal);try{research=await nativeResearch(r.publicQuery?{...r,q:r.publicQuery,privateContext:false,url:null}:r,rc.signal,researchDeadline);if(!r.url&&r.search&&researchDeadline-Date.now()>1200)research={...research,sources:await Potential.rerankPublic(r.publicQuery||r.webQuery||r.q,research.sources,{ai,signal:rc.signal})};}catch(_){research={sources:[],status:"research_unavailable"};}finally{rc.close();}}
+   if(budget>0){const rc=requestControl(budget,control.signal);try{research=await nativeResearch(r.publicQuery?{...r,q:r.publicQuery,privateContext:false,url:null}:r,rc.signal,researchDeadline);if(!r.url&&r.search&&researchDeadline-Date.now()>1200){const publicQuery=r.publicQuery||r.webQuery||r.q;let ranked=await Potential.rerankPublic(publicQuery,research.sources,{ai,signal:rc.signal});if(!ranked.some(s=>Number.isFinite(s.rerankScore))&&researchDeadline-Date.now()>1200)ranked=await Potential.embedPublic(publicQuery,ranked,{signal:rc.signal});research={...research,sources:ranked};}}catch(_){research={sources:[],status:"research_unavailable"};}finally{rc.close();}}
   }
   const ctx=contextFor(r,research);
   let question=ctx.question,system=systemFor(r);
@@ -475,13 +475,14 @@ async function handler(event){
    const failure=providerFailure(configured,attempted,lastStatus,Runtime);
    return response(failure.status,{error:(restricted?"Gemini sahaja dibenarkan oleh polisi privasi konteks. ":"Tiada provider Native berjaya. ")+(details?details+". ":failure.retryAfterSeconds?"Provider sedang cooldown. ":configured.length?"Provider tidak memberikan jawapan. ":"Provider tidak dikonfigurasi. ")+"Web Brain tidak digunakan.",attempts:attempted,recovery:Parity.recovery(failure.status,""),...(failure.retryAfterSeconds?{retryAfterSeconds:failure.retryAfterSeconds}:{})});
   }
-  if(r.purpose==="chat")recent.set(answer.provider,{at:Date.now(),model:answer.model});
+  if(r.purpose==="chat"){recent.set(answer.provider,{at:Date.now(),model:answer.model});Potential.observe(answer.provider,"chat");if(r.format==="json"&&Potential.validJson(answer.reply))Potential.observe(answer.provider,"structuredOutput");if(answer.toolsUsed?.includes("native_function_calculator"))Potential.observe(answer.provider,"functionCalling");if(answer.toolsUsed?.some(t=>["code_execution","code_interpreter"].includes(t)))Potential.observe(answer.provider,"codeExecution");if(answer.toolsUsed?.includes("browser_search"))Potential.observe(answer.provider,"browserSearch");if(r.media.length||r.files.length)Potential.observe(answer.provider,"multimodal");}
   if(r.purpose==="summary")return response(200,{summary:answer.reply.slice(0,4000)});
   const sources=ctx.refs.map(({title,url})=>({title,url}));
   const used=Array.isArray(answer.toolsUsed)?answer.toolsUsed.slice(0,12):[];
   if(calculation)used.push("native_calculator");
-  if(research.tool==="google_search"&&sources.length)used.push("google_search");
-  if(research.sources.some(s=>Number.isFinite(s.rerankScore)))used.push("workers_ai_rerank");
+  if(research.tool==="google_search"&&sources.length){used.push("google_search");Potential.observe("gemini","googleSearch");}
+  if(research.sources.some(s=>s.rerankProvider==="workers_ai")){used.push("workers_ai_rerank");Potential.observe("workers_ai","rerank");}
+  if(research.sources.some(s=>s.rerankProvider==="nvidia"))used.push("nvidia_public_embeddings");
   if(research.status==="page-read"&&sources.length)used.push(research.sources.some(x=>x.kind==="native-page")?(r.crawl&&research.sources.length>1?"native_web_crawl":"native_web_read"):"tavily_extract");
   else if(research.status==="search-snippets"&&sources.length){
    if(research.sources.every(s=>s.kind==="tavily-search"))used.push("tavily_search");
@@ -490,7 +491,7 @@ async function handler(event){
   }
   else if(research.status==="encyclopedia"&&sources.length)used.push("wikipedia_summary");
   const trace=r.url?Cap.urlTrace(answer.data,tools,r.url):null;
-  if(trace?.status==="success"){used.push("url_context");if(!sources.some(x=>x.url===r.url))sources.push({title:"Halaman dibaca melalui URL Context",url:r.url});}
+  if(trace?.status==="success"){Potential.observe("gemini","urlContext");used.push("url_context");if(!sources.some(x=>x.url===r.url))sources.push({title:"Halaman dibaca melalui URL Context",url:r.url});}
   let cross=null;
   if(r.verify&&flags.reviewEnabled&&deadline-Date.now()>3500&&!control.signal.aborted){
    cross=await Router.crossReview({question:r.q,reply:answer.reply,originalProvider:answer.provider,task:r.task==="critical"?"critique":r.task,timeoutMs:Math.min(3000,deadline-Date.now()),signal:control.signal});
