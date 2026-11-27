@@ -178,12 +178,32 @@ import java.util.Date
                         AksaraText("Slot Gemini · "+detail.slots.joinToString("  |  "){it.slot.toString()+": "+(it.http?.let{code->"HTTP $code"}?:healthLabel(it.status))},size=9f,line=13f,color=AksaraColors.muted)
                     }
                     if(expandedId=="openrouter"&&(snapshot?.catalogTotal?:0)>0) AksaraText("Katalog: "+snapshot!!.catalogTotal+" model disenaraikan",size=9f,line=13f,color=AksaraColors.muted)
+                    snapshot?.potential?.firstOrNull{it.id==expandedId}?.let{group->
+                        group.catalogCount?.let{AksaraText("Model metadata: $it",size=9f,line=12f,color=AksaraColors.muted)}
+                        AksaraText("CAPABILITY · "+group.features.count{it.configured}+"/"+group.features.size+" configured",size=10f,weight=650,color=AksaraColors.gold)
+                        group.features.chunked(2).forEach{pair->
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                                pair.forEach{feature->
+                                    Column(Modifier.weight(1f)){
+                                        AksaraText(capabilityLabel(feature.id),size=10f,line=13f)
+                                        AksaraText(when{feature.verified->"Verified";feature.configured->"Configured";feature.supported->"Available / not enabled";else->"Unsupported"},size=8.5f,line=11f,color=if(feature.verified)ProviderStatusPalette.online else if(feature.configured)AksaraColors.gold else AksaraColors.muted)
+                                        if(feature.execution=="shared_gateway_function")AksaraText("Gateway tool",size=8f,line=10f,color=AksaraColors.muted)
+                                    }
+                                }
+                                if(pair.size==1)Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+
                 }
             }
         }
         if(expandedId.isNotBlank()&&expandedId!="opencode") Spacer(Modifier.weight(1f))
         if(expandedId!="opencode") AksaraButton(if(state.providerRefreshing)"Refreshing…" else "Refresh",onRefresh,Modifier.fillMaxWidth(),height=36.dp,radius=12.dp,enabled=!state.providerRefreshing)
     }
+}
+internal fun capabilityLabel(id:String):String=when(id){
+    "chat"->"Chat";"reasoning"->"Reasoning";"urlContext"->"URL Context";"googleSearch"->"Google Search";"codeExecution"->"Code Execution";"structuredOutput"->"Structured Output";"multimodal"->"Vision / Media";"embeddings"->"Embeddings";"functionCalling"->"Function Calling";"browserSearch"->"Browser Search";"rerank"->"Reranking";"webFetch"->"Web Fetch";"paidSearch"->"Paid Search";"nativeRead"->"Native Web Read";"nativeCrawl"->"Native Crawl";"calculator"->"Calculator";"tavily"->"Tavily";"brave"->"Brave";"workersRest"->"Workers REST";else->id
 }
 private fun healthLabel(value:String):String=when(value.lowercase()){
     "online","connected"->"Online"
