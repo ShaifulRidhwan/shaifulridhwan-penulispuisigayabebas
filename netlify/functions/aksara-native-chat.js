@@ -515,6 +515,10 @@ async function handler(event){
   const functionTask=flags.toolExecutionEnabled?Potential.functionRequest(r):null;
   const configured=r.providers.filter(id=>id==="gemini"?Pool.configured().length>0:allowed.includes(id)).filter(id=>!functionTask||id!=="gemini"||process.env.AKSARA_GEMINI_FUNCTIONS_ENABLED!=="false");
   const order=Runtime.order(configured,r.effort,Date.now(),r.preferred,r.task).filter(id=>!functionTask||id==="gemini"||allowed.includes(id));
+  // A media fallback never outranks the primary Gemini route; explicit function
+  // requests prefer real provider tool execution over gateway-only calculation.
+  if(r.imageFallback)order.sort((a,b)=>Number(b==="gemini")-Number(a==="gemini"));
+  else if(functionTask)order.sort((a,b)=>Number(Potential.nativeFunctionProvider(b))-Number(Potential.nativeFunctionProvider(a)));
   for(const [index,provider] of order.entries()){
    const started=Date.now();
    if(control.signal.aborted||inferenceDeadline-Date.now()<800)break;
