@@ -500,7 +500,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
                                 Box(Modifier.matchParentSize().hazeSource(headerPaint).background(Brush.horizontalGradient(listOf(Color(20,18,21,64),Color(5,8,17,56)))))
                                 CompositionLocalProvider(LocalBackdropPaints provides listOf(headerPaint)) {
                                 Row(Modifier.fillMaxSize().padding(horizontal=if(compact)5.dp else 8.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(if(compact)3.dp else 4.dp)) {
-                                    ReactiveVoiceChip(voiceIndicator,compact) {open("voice-permission")}
+                                    ReactiveVoiceChip(voiceIndicator,compact,motionVisible=overlay==null) {open("voice-permission")}
                                     Spacer(Modifier.weight(1f))
                                     AksaraGlassSurface(Modifier.width(if(compact)151.dp else 167.dp).height(AksaraGlassTokens.capsuleHeight).clickable {open("connection")}.semantics {contentDescription="Connection"},radius=999.dp,blur=9.dp) {
                                         val connectionStatus = ProviderConnectionStatus.label(state.providers)
@@ -512,7 +512,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
                                         Row(Modifier.align(Alignment.Center),
                                             horizontalArrangement=Arrangement.spacedBy(5.dp),
                                             verticalAlignment=Alignment.CenterVertically) {
-                                            AksaraIcon("network",Modifier.size(15.dp),Color(0xffc1b393))
+                                            ReactiveAdaptiveIcon(active=state.providerRefreshing || state.busy,motionVisible=overlay==null,modifier=Modifier.size(15.dp))
                                             AksaraText("Adaptive AI",size=9.5f,line=12f,weight=600)
                                             AksaraText(compactStatus,size=if(compactStatus.length>10)8.5f else 9.5f,line=12f,weight=600,
                                                 color=ProviderStatusPalette.color(connectionStatus))

@@ -2,19 +2,25 @@ package my.aksara.nativeapp.feature.chat
 
 import android.animation.ValueAnimator
 import android.os.Build
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
@@ -93,7 +99,7 @@ internal fun ReactiveSendButton(enabled: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun ReactiveVoiceChip(status: VoiceLinkState, compact: Boolean, onClick: () -> Unit) {
+internal fun ReactiveVoiceChip(status: VoiceLinkState, compact: Boolean, motionVisible: Boolean = true, onClick: () -> Unit) {
     AksaraGlassSurface(
         Modifier.width(if(compact) 82.328.dp else 93.484.dp)
             .height(AksaraGlassTokens.capsuleHeight)
@@ -111,9 +117,69 @@ internal fun ReactiveVoiceChip(status: VoiceLinkState, compact: Boolean, onClick
             verticalAlignment=Alignment.CenterVertically
         ) {
             // Only the waveform changes tone; the capsule and its label stay neutral.
-            AksaraIcon("voice", Modifier.size(if(compact) 15.dp else 17.dp), status.tone)
+            ReactiveVoiceWave(status, Modifier.size(if(compact) 15.dp else 17.dp), motionVisible)
             AksaraText("Voice Chat",size=if(compact) 9f else 10f,
                 line=13f,weight=500,color=AksaraColors.text)
+        }
+    }
+}
+
+
+/** Draw-phase animation only: no per-frame layout or chat recomposition. */
+@Composable
+private fun iconPhase(enabled: Boolean, duration: Int): State<Float> {
+    val allowMotion = Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled()
+    if (!enabled || !allowMotion) return rememberUpdatedState(0f)
+    val transition = rememberInfiniteTransition(label = "aksara-icon-motion")
+    return transition.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(duration, easing = LinearEasing)),
+        label = "icon-phase"
+    )
+}
+
+@Composable
+private fun ReactiveVoiceWave(status: VoiceLinkState, modifier: Modifier, motionVisible: Boolean) {
+    val animated = motionVisible && status != VoiceLinkState.ERROR
+    val duration = when(status) {
+        VoiceLinkState.LIVE -> 800
+        VoiceLinkState.CONNECTING -> 1200
+        else -> 2600
+    }
+    val phase = iconPhase(animated, duration)
+    val amplitude = when(status) {
+        VoiceLinkState.LIVE -> .30f
+        VoiceLinkState.CONNECTING -> .20f
+        VoiceLinkState.IDLE -> .12f
+        VoiceLinkState.ERROR -> 0f
+    }
+    Canvas(modifier) {
+        val heights = listOf(.20f, .48f, .76f, .48f, .20f)
+        heights.forEachIndexed { index, base ->
+            val wave = kotlin.math.sin((phase.value * 2 * Math.PI + index * .85)).toFloat()
+            val half = size.height * base * (1f + amplitude * wave) / 2f
+            val x = size.width * (.13f + index * .185f)
+            drawLine(status.tone, Offset(x, center.y - half), Offset(x, center.y + half),
+                strokeWidth = size.width * .063f, cap = StrokeCap.Round)
+        }
+    }
+}
+
+@Composable
+internal fun ReactiveAdaptiveIcon(
+    active: Boolean, motionVisible: Boolean, modifier: Modifier = Modifier.size(15.dp)
+) {
+    val phase = iconPhase(motionVisible, if(active) 1300 else 5200)
+    Box(modifier) {
+        AksaraIcon("adaptive_ai", Modifier.fillMaxSize(), AksaraColors.gold)
+        Canvas(Modifier.fillMaxSize()) {
+            val angle = phase.value * 2 * Math.PI - Math.PI / 2
+            val radius = size.minDimension * .375f
+            val orbit = Offset(center.x + radius * kotlin.math.cos(angle).toFloat(),
+                center.y + radius * kotlin.math.sin(angle).toFloat())
+            drawCircle(AksaraColors.gold.copy(alpha = if(active) .23f else .12f),
+                radius = size.minDimension * .12f, center = orbit)
+            drawCircle(AksaraColors.gold, radius = size.minDimension * .056f, center = orbit)
         }
     }
 }
