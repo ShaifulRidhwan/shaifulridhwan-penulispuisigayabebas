@@ -38,7 +38,7 @@ const chapterQuestions = [
   "Apa Fungsi Studio dan Deep Research?",
   "Tentang Aksara A.I dan Shaiful Ridhwan"
 ];
-const chapterFingerprint = "2ca21737";
+const chapterFingerprint = "021eacc2";
 const fingerprint = str => {
   let hash = 0x811c9dc5;
   for(let index=0;index<str.length;index++) {
@@ -52,7 +52,7 @@ test("Android Journey retains revised V9 30 chapter titles, canonical answers an
   assert.equal(rows.length,40);
   assert.deepEqual(rows.slice(0,30).map(row=>row.question),chapterQuestions);
   assert.equal(fingerprint(JSON.stringify(rows.slice(2,30).map(row=>row.answer))),chapterFingerprint);
-  for(const row of rows) assert.ok(typeof row.answer === "string" && row.answer.length > 100, row.question);
+  for(const row of rows) assert.ok(typeof row.answer === "string" && row.answer.length > 250, row.question);
   assert.match(rows[0].answer,/Android/);
   assert.match(rows[1].answer,/Kernel Android/);
   assert.match(rows[23].answer,/100 core playbook/);
@@ -62,7 +62,10 @@ test("Android Journey retains revised V9 30 chapter titles, canonical answers an
   assert.match(rows[16].answer,/Aksara Memory/);
   assert.match(rows[17].answer,/ON secara lalai/);
   assert.match(rows[18].answer,/OpenCode.*Hermes Agent/);
-  assert.doesNotMatch(JSON.stringify(rows),/OpenClaw|Redmi 4X|Twister Kernel/i);
+  assert.doesNotMatch(JSON.stringify(rows),/OpenClaw|Redmi 4X|Twister Kernel|\bawan\b/i);
+  assert.match(rows[6].answer,/shaifulridhwan-penulispuisigayabebas\.netlify\.app/);
+  assert.match(rows[14].answer,/Maximum Thinking/);
+  assert.match(rows[28].answer,/Web Intelligence/);
   assert.equal(rows[39].question,"Macam Mana Aksara Ingat Pilihan Lama?");
 });
 
