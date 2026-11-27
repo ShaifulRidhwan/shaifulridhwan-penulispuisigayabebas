@@ -9,6 +9,8 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -147,7 +149,9 @@ internal object AksaraTechRegistry {
             else -> onBack()
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val rootScroll=rememberScrollState()
+    val detailScroll=key(group,moduleId){rememberScrollState()}
+    Column(Modifier.fillMaxWidth().verticalScroll(if(group.isBlank()&&moduleId.isBlank())rootScroll else detailScroll),verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if(selected!=null || group.isNotBlank()){
             AksaraButton("‹ Kembali",{
                 when{selected!=null->moduleId="";else->group=""}
