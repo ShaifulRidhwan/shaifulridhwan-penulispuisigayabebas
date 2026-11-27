@@ -27,14 +27,8 @@ internal object NativeCognitivePlan {
         val budget=when{format(q) in setOf("concise","one_sentence","two_sentences","three_sentences")->1000;effort=="high"->4400;effort=="medium"->2500;else->1600}
         return Strategy(continuity,correcting,budget,publicQuery,reasoning)
     }
-    /** Explicit format remains stronger than complexity; effort never expands tool permission. */
-    fun adaptiveEffort(question:String,task:String,depth:String,format:String,mode:String):String {
-        if(format in setOf("concise","one_sentence","two_sentences","three_sentences"))return if(task in setOf("research","technical","critical"))"medium" else "low"
-        if(depth=="deep"||deep.containsMatchIn(normalizeIntent(question))||Regex("""\b(andaian|bagaimana jika|what if|jika benar|komprehensif|step by step)\b""",RegexOption.IGNORE_CASE).containsMatchIn(question))return "high"
-        if(task in setOf("research","technical","critical")&&(question.length>100||mode=="gelap"))return "high"
-        if(mode=="gelap"&&Regex("""\b(jelaskan|terangkan|huraikan|mengapa|kenapa|bagaimana|implikasi|sebab|risiko|explain)\b""",RegexOption.IGNORE_CASE).containsMatchIn(question))return "medium"
-        return if(task in setOf("technical","critical","creative","research"))"medium" else "low"
-    }
+    /** Maximum chat quality; explicit response format still controls visible length. */
+    fun adaptiveEffort(question:String,task:String,depth:String,format:String,mode:String):String = "high"
     fun normalizeIntent(question:String):String = question.trim().replace(Regex("""\b(?:tlg|tolg)\b""",RegexOption.IGNORE_CASE),"tolong")
         .replace(Regex("""\b(?:camne|cane|cmne|mcm mana)\b""",RegexOption.IGNORE_CASE),"macam mana")
         .replace(Regex("""\b(?:sambg|smbung)\b""",RegexOption.IGNORE_CASE),"sambung")
