@@ -58,7 +58,7 @@ function create({env=process.env,fetchFn=globalThis.fetch}={}){
    if(model!==MODEL)throw Object.assign(new Error("Workers AI model not allowed"),{status:400});
    const payload={messages:Array.isArray(input?.messages)?input.messages:[],
      temperature:Number.isFinite(input?.temperature)?input.temperature:0.35,
-     max_completion_tokens:Math.min(1700,Math.max(128,Number(input?.max_completion_tokens)||650)),
+     max_completion_tokens:Math.min(input?.chat_template_kwargs?.enable_thinking===true?4400:1700,Math.max(128,Number(input?.max_completion_tokens)||650)),
      stream:input?.stream===true,
      chat_template_kwargs:input?.chat_template_kwargs||{enable_thinking:false,clear_thinking:true},
      store:false};
