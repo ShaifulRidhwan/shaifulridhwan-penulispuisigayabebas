@@ -26,7 +26,7 @@ function settings(value){
  if(hasSeed&&(typeof value.seed!=='number'||!Number.isInteger(value.seed)||value.seed<0||value.seed>2147483647))throw Error('Seed mesti nombor bulat antara 0 hingga 2147483647.');
  if((model==='schnell'||model==='ovh'||model==='horde')&&(ratio!=='1:1'||hasSeed))throw Error('Model ini hanya menyokong 1:1 tanpa seed. Pilih FLUX.2 Klein untuk nisbah lain atau kawalan seed.');
  const level=qualities.indexOf(quality),[width,height]=model==='klein'?ratios[ratio][level]:model==='horde'?[512,512]:[1024,1024];
- const steps=model==='klein'?4:model==='ovh'?null:[2,4,8][level];
+ const steps=model==='klein'?4:model==='ovh'?null:model==='horde'?20:[2,4,8][level];
  return {prompt:prompt.trim(),style,model,ratio,quality,seed:hasSeed?value.seed:null,width,height,steps};
 }
 function compose(s){return [s.prompt,presets[s.style].prompt].filter(Boolean).join(', ');}

@@ -118,7 +118,8 @@ async function discoverModels({env=process.env,providers=[],signal,fetchFn=fetch
  const specs=[
   {id:"gemini",key:env.GEMINI_API_KEY||env.GEMINI_API_KEY_2||env.GEMINI_API_KEY_3||env.GEMINI_API_KEY_4,url:"https://generativelanguage.googleapis.com/v1beta/models?pageSize=100"},
   {id:"groq",key:enabled("groq")?env.GROQ_API_KEY:null,url:"https://api.groq.com/openai/v1/models"},
-  {id:"nvidia",key:enabled("nvidia")?env.NVIDIA_API_KEY:null,url:"https://integrate.api.nvidia.com/v1/models"}
+  {id:"nvidia",key:enabled("nvidia")?env.NVIDIA_API_KEY:null,url:"https://integrate.api.nvidia.com/v1/models"},
+  ...require("./aksara-adaptive-mesh").NEW_PROVIDERS.map(p=>({id:p.id,key:enabled(p.id)?env[p.key]:null,url:p.url.replace(/\/chat\/completions$/,"/models")}))
  ];
  return Promise.all(specs.filter(s=>s.key).map(async spec=>{
   const old=catalogCache.get(spec.id);
@@ -129,7 +130,7 @@ async function discoverModels({env=process.env,providers=[],signal,fetchFn=fetch
    if(!response.ok)return {id:spec.id,status:"metadata_rejected",http:response.status,models:[]};
    const data=await response.json(),list=spec.id==="gemini"?data.models:data.data;
    if(!Array.isArray(list))throw Error("catalog");
-   const models=list.map(m=>({id:String(m.name&&spec.id==="gemini"?m.name.replace(/^models\//,""):m.id||"").slice(0,160),contextLength:Number(m.inputTokenLimit||m.context_window)||null,outputLimit:Number(m.outputTokenLimit)||null,methods:Array.isArray(m.supportedGenerationMethods)?m.supportedGenerationMethods.filter(x=>typeof x==="string").slice(0,12):[]})).filter(m=>/^[a-z0-9@._/-]+$/i.test(m.id)).slice(0,150);
+   const models=list.map(m=>({id:String(m.name&&spec.id==="gemini"?m.name.replace(/^models\//,""):m.id||"").slice(0,160),contextLength:Number(m.inputTokenLimit||m.context_window)||null,outputLimit:Number(m.outputTokenLimit)||null,methods:Array.isArray(m.supportedGenerationMethods)?m.supportedGenerationMethods.filter(x=>typeof x==="string").slice(0,12):[]})).filter(m=>/^[a-z0-9@._/:-]+$/i.test(m.id)).slice(0,150);
    const row={id:spec.id,status:"metadata_ready",models,checkedAt:now};catalogCache.set(spec.id,row);return row;
   }catch(_){return old?{...old,status:"metadata_stale"}:{id:spec.id,status:"metadata_unavailable",models:[]};}
  }));

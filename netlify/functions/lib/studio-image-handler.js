@@ -10,6 +10,7 @@ function createHandler({fetchImpl=fetch,reserve=Quota.reserve,env=process.env,ti
   try{
    const data=input(event);
    if(data.hordeAction!==undefined){
+    if(env.STUDIO_DISABLED==='true')return response(503,{error:'Studio direhatkan sementara.'});
     if(Object.keys(data).some(k=>!['hordeAction','ticket'].includes(k))||!['status','cancel'].includes(data.hordeAction))return response(400,{error:'Arahan Horde tidak sah.'});
     if(!Horde.configured(env))return response(503,{error:'AI Horde belum dikonfigurasi.'});
     const id=Horde.verify(data.ticket,env),signal=AbortSignal.timeout(10000),options={env,fetchFn:fetchImpl,signal};

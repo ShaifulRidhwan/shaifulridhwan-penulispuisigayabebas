@@ -189,7 +189,7 @@ async function gemini(r,system,question,tools,{signal,onDelta,deadline,firstBudg
  const functionTask=tools.some(t=>t.functionDeclarations)?Potential.functionRequest(r):null;
  let functionExecuted=false;
  const body={systemInstruction:{parts:[{text:system}]},contents,
-  generationConfig:{maxOutputTokens:r.purpose==="reflection"?500:r.purpose==="summary"?1400:r.purpose==="chat"?4400:r.outputBudget||2500,
+  generationConfig:{maxOutputTokens:r.purpose==="reflection"?500:r.purpose==="summary"?1400:r.outputBudget||2500,
   thinkingConfig:{thinkingLevel:r.effort},...(r.purpose==="reflection"||r.format==="json"&&!tools.length?{responseMimeType:"application/json"}:{})},...(tools.length?{tools}:{}),...(functionTask?{toolConfig:{functionCallingConfig:{mode:"ANY",allowedFunctionNames:["aksara_calculate"]}}}:{})};
  try{
   const call=()=>fetchFn("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+(onDelta&&!functionTask?":streamGenerateContent?alt=sse":":generateContent"),{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify(body),signal:control.signal});
@@ -402,7 +402,7 @@ async function probeProviders(ai){
 async function resolveIntent(r,ai,signal,deadline,{avoid="",recovery=false}={}){
  if(!Intent.eligible(r.q)||r.purpose!=="chat"||r.episode||r.doc||r.media.length||r.files.length)return null;
  const available=r.providers.filter(id=>id==="gemini"?Pool.configured().length>0:Router.configured(ai).some(p=>p.id===id));
- const ranked=Runtime.order(available,"high",Date.now(),"","general");
+ const ranked=Runtime.order(available,"low",Date.now(),"","general");
  const order=avoid?[...ranked.filter(id=>id!==avoid),...ranked.filter(id=>id===avoid)]:ranked;
  const reduced={...r,purpose:"intent",history:[],media:[],files:[],format:"json",effort:"low",outputBudget:1000};
  // Only bounded user-authored context permitted by the selected provider policy. No saved notes, observations or attachments.
@@ -509,7 +509,7 @@ async function handler(event){
   const inferenceDeadline=recoveryEligible&&!r.url&&!r.search?Math.max(Date.now()+1000,deadline-4000):deadline;
   const functionTask=flags.toolExecutionEnabled?Potential.functionRequest(r):null;
   const configured=r.providers.filter(id=>id==="gemini"?Pool.configured().length>0:allowed.includes(id)).filter(id=>!functionTask||id!=="gemini"||process.env.AKSARA_GEMINI_FUNCTIONS_ENABLED!=="false");
-  const order=Runtime.order(configured,r.effort,Date.now(),r.preferred,r.task);
+  const order=Runtime.order(configured,r.effort,Date.now(),r.preferred,r.task).filter(id=>!functionTask||id==="gemini"||allowed.includes(id));
   for(const [index,provider] of order.entries()){
    const started=Date.now();
    if(control.signal.aborted||inferenceDeadline-Date.now()<800)break;

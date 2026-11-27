@@ -50,7 +50,7 @@ async function auditPickers(page,calls){
  for(const value of Object.keys(C.models)){
   await pick(page,'imageModel',value);
   assert.equal(await page.locator('#imageRatio + button span').textContent(),await page.locator('#imageRatio option:checked').textContent(),'Automatic ratio reset updates the caption');
-  assert.equal(await page.locator('#imageQuality + button').isDisabled(),value==='ovh');
+  assert.equal(await page.locator('#imageQuality + button').isDisabled(),['ovh','horde'].includes(value));
  }
  assert.equal(calls.length,0,'Choosing settings must never generate an image');
 }

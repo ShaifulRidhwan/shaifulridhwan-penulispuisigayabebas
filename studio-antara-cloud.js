@@ -29,11 +29,12 @@ function count(){text(ui.count,ui.prompt.value.length+' / 1200');}
 function cooldownFor(model){
  const now=Date.now(),shared=cooldownUntil.studio;
  if(D.remaining(shared,now))return {scope:'studio',seconds:D.remaining(shared,now)};
- const provider=model==='ovh'?'ovh':'cloudflare',seconds=D.remaining(cooldownUntil[provider],now);
+ const provider=model==='ovh'?'ovh':model==='horde'?'horde':'cloudflare',seconds=D.remaining(cooldownUntil[provider],now);
  return seconds?{scope:provider,seconds}:null;
 }
 function cooldownCopy(wait){
  const duration=D.format(wait.seconds);
+ if(wait.scope==='horde')return 'AI Horde terhad. Cuba lagi dalam '+duration+'. Model lain masih boleh dipilih.';
  if(wait.scope==='ovh')return 'OVHcloud Beta terhad. Boleh cuba lagi dalam '+duration+'. Klein dan Schnell masih boleh digunakan.';
  if(wait.scope==='cloudflare')return 'Cloudflare terhad. Boleh cuba lagi dalam '+duration+'. OVHcloud Beta masih boleh dipilih.';
  return 'Had Studio dicapai. Boleh cuba menjana lagi dalam '+duration+'. Kira detik kekal selepas refresh.';
@@ -75,12 +76,12 @@ window.addEventListener('storage',event=>{
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshCountdown();});
 function selected(){return C.settings({prompt:ui.prompt.value,style:ui.style.value,ratio:ui.ratio.value,quality:ui.quality.value,model:ui.model.value,seed:ui.seed.value===''?null:Number(ui.seed.value)});}
 function describe(){
- const klein=ui.model.value==='klein',ovh=ui.model.value==='ovh';
- ui.seed.disabled=busy||!klein;ui.quality.disabled=busy||ovh;
+ const klein=ui.model.value==='klein',ovh=ui.model.value==='ovh',horde=ui.model.value==='horde';
+ ui.seed.disabled=busy||!klein;ui.quality.disabled=busy||ovh||horde;
  if(!klein){ui.ratio.value='1:1';ui.seed.value='';}
  $('modelBetaInfo').hidden=!ovh;
- text($('quotaContext'),ovh?'OVHcloud menggunakan had API awam tersendiri, bukan kuota Neurons Cloudflare. Keberkesanan sambungan tanpa token belum disahkan.':'Bajet ini untuk Studio sahaja. Kuota akaun Cloudflare dikongsi, dan had percuma sebenar bergantung pada pelan akaun.');
- try{const s=C.settings({prompt:'Contoh visual',style:ui.style.value,ratio:ui.ratio.value,model:ui.model.value,quality:ui.quality.value,seed:null});text($('quotaEstimate'),ovh?'OVHcloud SDXL (Beta) · 1024 × 1024 px · 0 Neurons Cloudflare · API mungkin gagal atau terhad.':C.models[s.model].name+' · '+(klein?s.width+' × '+s.height+' px':'saiz sebenar disahkan selepas siap')+' · '+s.steps+' langkah. Rizab bajet konservatif: '+C.estimate(s)+' Neurons / percubaan.');}catch(_){}
+ text($('quotaContext'),horde?'AI Horde menggunakan worker sukarelawan. Prompt dihantar ke rangkaian pihak ketiga; jangan masukkan data sensitif. Queue mungkin mengambil beberapa minit.':ovh?'OVHcloud menggunakan had API awam tersendiri, bukan kuota Neurons Cloudflare. Keberkesanan sambungan tanpa token belum disahkan.':'Bajet ini untuk Studio sahaja. Kuota akaun Cloudflare dikongsi, dan had percuma sebenar bergantung pada pelan akaun.');
+ try{const s=C.settings({prompt:'Contoh visual',style:ui.style.value,ratio:ui.ratio.value,model:ui.model.value,quality:ui.quality.value,seed:null});text($('quotaEstimate'),horde?'AI Horde · 512 × 512 px · 20 langkah · 0 Neurons Cloudflare.':ovh?'OVHcloud SDXL (Beta) · 1024 × 1024 px · 0 Neurons Cloudflare · API mungkin gagal atau terhad.':C.models[s.model].name+' · '+(klein?s.width+' × '+s.height+' px':'saiz sebenar disahkan selepas siap')+' · '+s.steps+' langkah. Rizab bajet konservatif: '+C.estimate(s)+' Neurons / percubaan.');}catch(_){}
  updateCooldown();
 }
 for(const [id,preset] of Object.entries(C.presets)){const option=document.createElement('option');option.value=id;option.textContent=preset.name;ui.style.append(option);}ui.style.value='antara';
@@ -102,7 +103,7 @@ function setBusy(value,mode='image'){
 }
 ui.stop.addEventListener('click',()=>controller?.abort());
 function imageBlob(encoded,mime){
- if(!['image/jpeg','image/png'].includes(mime)||typeof encoded!=='string'||encoded.length>4700000||!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded))throw Error('Data imej tak sah.');
+ if(!['image/jpeg','image/png','image/webp'].includes(mime)||typeof encoded!=='string'||encoded.length>4700000||!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded))throw Error('Data imej tak sah.');
  const parts=[];for(let i=0;i<encoded.length;i+=32768){const binary=atob(encoded.slice(i,i+32768)),bytes=new Uint8Array(binary.length);for(let j=0;j<binary.length;j++)bytes[j]=binary.charCodeAt(j);parts.push(bytes);}
  const blob=new Blob(parts,{type:mime});if(blob.size>3500000||blob.size<100)throw Error('Saiz hasil tak disokong.');return blob;
 }
@@ -112,7 +113,7 @@ async function render(meta,blob,signal){
  if(imageUrl)URL.revokeObjectURL(imageUrl);imageUrl=url;current={...meta,blob};
  ui.result.src=url;ui.result.alt='Imej AI: '+meta.settings.prompt.slice(0,180);ui.result.hidden=false;ui.empty.hidden=true;
  ui.meta.hidden=false;text(ui.meta,meta.modelName+' · '+img.naturalWidth+' × '+img.naturalHeight+' px · '+C.presets[meta.settings.style].name+' · '+(meta.settings.seed===null?'Seed automatik tanpa kawalan':('Seed '+meta.settings.seed))+' · '+(meta.durationMs/1000).toFixed(1)+' saat');
- ui.download.href=url;ui.download.download='studio-antara-'+meta.id+(blob.type==='image/png'?'.png':'.jpg');$('resultActions').hidden=false;$('variationNote').hidden=false;$('usedPromptPanel').hidden=false;
+ ui.download.href=url;ui.download.download='studio-antara-'+meta.id+(blob.type==='image/png'?'.png':blob.type==='image/webp'?'.webp':'.jpg');$('resultActions').hidden=false;$('variationNote').hidden=false;$('usedPromptPanel').hidden=false;
  $('variationImage').disabled=busy||meta.settings.model!=='klein';text($('usedPrompt'),meta.promptUsed+'\n\n'+new Date(meta.createdAt).toLocaleString('ms-MY')+' · '+meta.settings.ratio+' · '+qualityName(meta.settings.quality)+' · '+(meta.settings.model==='ovh'?'SDXL Beta':meta.settings.steps+' langkah'));
  text(ui.indicator,'SIAP');ui.indicator.classList.remove('is-waiting');
  return img;
@@ -123,10 +124,20 @@ async function generate(settings){
  const waiting=cooldownFor(settings.model);
  if(waiting){updateCooldown();statusEvent('terhad',settings.model);announce(cooldownCopy(waiting),true);return;}
  if(!navigator.onLine){statusEvent('gagal',settings.model);announce('Internet terputus. Prompt kau masih ada; cuba bila dah online.',true);return;}
- const startedAt=Date.now(),ctrl=new AbortController();controller=ctrl;const timer=setTimeout(()=>ctrl.abort(),55000);setBusy(true);statusEvent('mula',settings.model);announce(settings.model==='ovh'?'OVHcloud SDXL Beta sedang dicuba. Sambungan mungkin gagal atau lambat.':'Cloudflare sedang menjana imej. Setiap percubaan menggunakan kuota.');
+ const startedAt=Date.now(),ctrl=new AbortController();controller=ctrl;const timer=setTimeout(()=>ctrl.abort(),settings.model==='horde'?240000:55000);let ticket=null,finished=false;setBusy(true);statusEvent('mula',settings.model);announce(settings.model==='horde'?'AI Horde sedang memasukkan permintaan ke queue. Jangan tutup Studio.':settings.model==='ovh'?'OVHcloud SDXL Beta sedang dicuba. Sambungan mungkin gagal atau lambat.':'Cloudflare sedang menjana imej. Setiap percubaan menggunakan kuota.');
  try{
-  const res=await fetch('/.netlify/functions/studio-image',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:settings.prompt,style:settings.style,model:settings.model,quality:settings.quality,ratio:settings.ratio,seed:settings.seed}),signal:ctrl.signal});
-  const data=await readStudioJSON(res);if(!res.ok){if(res.status===429)rememberRateLimit(res,data);const err=Error(data.error||'Penjanaan gagal. Cuba lagi nanti.');err.http=res.status;throw err;}if(!data.ok||!data.settings)throw Error('Respons pelayan tak lengkap.');
+  let res=await fetch('/.netlify/functions/studio-image',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:settings.prompt,style:settings.style,model:settings.model,quality:settings.quality,ratio:settings.ratio,seed:settings.seed}),signal:ctrl.signal});
+  let data=await readStudioJSON(res);
+  if(settings.model==='horde'&&res.status===202&&data.pending){
+   ticket=data.ticket;if(typeof ticket!=='string'||ticket.length>160)throw Error('Tiket queue tidak sah.');
+   while(res.status===202){
+    await new Promise((resolve,reject)=>{if(ctrl.signal.aborted){reject(new DOMException('Henti','AbortError'));return;}const done=()=>{ctrl.signal.removeEventListener('abort',abort);resolve();};const abort=()=>{clearTimeout(t);reject(new DOMException('Henti','AbortError'));};const t=setTimeout(done,5000);ctrl.signal.addEventListener('abort',abort,{once:true});});
+    res=await fetch('/.netlify/functions/studio-image',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({hordeAction:'status',ticket}),signal:ctrl.signal});data=await readStudioJSON(res);
+    if(res.status===202)announce('AI Horde · Queue '+(data.queuePosition||'menunggu')+' · Anggaran '+(data.waitSeconds||0)+' saat');
+   }
+   if(res.ok&&data.ok){data.settings=settings;data.promptUsed=C.compose(settings);finished=true;}
+  }
+  if(!res.ok){if(res.status===429)rememberRateLimit(res,data);const err=Error(data.error||'Penjanaan gagal. Cuba lagi nanti.');err.http=res.status;throw err;}if(!data.ok||!data.settings)throw Error('Respons pelayan tak lengkap.');
   const blob=imageBlob(data.image,data.mime),meta={id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),createdAt:Date.now(),settings:data.settings,promptUsed:data.promptUsed,modelName:data.modelName,durationMs:Date.now()-startedAt,cloudMs:data.durationMs};
   const img=await render(meta,blob,ctrl.signal);statusEvent('siap',settings.model,{durationMs:meta.durationMs});ui.stop.hidden=true;clearTimeout(timer);if(matchMedia('(max-width:680px)').matches)$('resultStage').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'});let saved=true;
   try{await H.put(meta,blob,await thumbnail(img));}catch(_){saved=false;}
@@ -134,7 +145,7 @@ async function generate(settings){
   announce('Imej dah siap dalam '+(meta.durationMs/1000).toFixed(1)+' saat.'+(saved?' Disimpan pada peranti ini.':' Sejarah tak dapat disimpan (storan penuh atau tak tersedia). Simpan imej sekarang.'));
   if($('historyPanel').open)await refreshHistory();
  }catch(error){statusEvent(error.name==='AbortError'?'dihentikan':error.http===429?'terhad':'gagal',settings.model);announce(error.name==='AbortError'?'Permintaan dihentikan atau masa menunggu tamat. Kuota untuk permintaan yang dah dihantar mungkin tetap digunakan.':error.message||'Sambungan gagal. Prompt kau masih ada.',true);}
- finally{clearTimeout(timer);if(controller===ctrl)controller=null;setBusy(false);}
+ finally{clearTimeout(timer);if(ticket&&!finished){try{await fetch('/.netlify/functions/studio-image',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({hordeAction:'cancel',ticket}),signal:AbortSignal.timeout(10000)});}catch(_){}}if(controller===ctrl)controller=null;setBusy(false);}
 }
 form.addEventListener('submit',e=>{e.preventDefault();if(busy)return;try{generate(selected());}catch(error){announce(error.message,true);}});
 $('regenerateImage').addEventListener('click',()=>{if(current)generate({...current.settings});});
@@ -189,7 +200,7 @@ $('historyGrid').addEventListener('click',async event=>{
   if(busy){announce('Tunggu penjanaan selesai dulu.');return;}
   const saved=await H.get(meta.id);if(!saved?.blob)throw Error('Imej tak ditemui dalam storan.');
   if(action==='view'){await render(meta,saved.blob);$('variationImage').disabled=meta.settings.model!=='klein';updateCooldown();$('resultStage').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'});}
-  if(action==='save'){const url=URL.createObjectURL(saved.blob),a=document.createElement('a');a.href=url;a.download='studio-antara-'+meta.id+(saved.blob.type==='image/png'?'.png':'.jpg');document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+  if(action==='save'){const url=URL.createObjectURL(saved.blob),a=document.createElement('a');a.href=url;a.download='studio-antara-'+meta.id+(saved.blob.type==='image/png'?'.png':blob.type==='image/webp'?'.webp':'.jpg');document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
  }catch(error){text($('historyStatus'),error.message||'Tak dapat buka hasil ini.');}
 });
 window.addEventListener('offline',()=>announce('Internet terputus. Prompt dan hasil semasa masih ada.',true));

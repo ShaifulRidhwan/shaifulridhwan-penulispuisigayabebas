@@ -9,8 +9,8 @@
  if(root?.document){root.StudioStatusV2=api;api.mount(root);}
 })(typeof window!=="undefined"?window:null,function(){
  "use strict";
- const MODELS=Object.freeze(["schnell","klein","ovh"]);
- const NAMES=Object.freeze({schnell:"FLUX.1 Schnell",klein:"FLUX.2 Klein",ovh:"OVHcloud SDXL Beta"});
+ const MODELS=Object.freeze(["schnell","klein","ovh","horde"]);
+ const NAMES=Object.freeze({schnell:"FLUX.1 Schnell",klein:"FLUX.2 Klein",ovh:"OVHcloud SDXL Beta",horde:"AI Horde Queue Beta"});
  const TTL=600000;
  function create(clock=()=>Date.now()){
   const histories=new Map(),savedByModel=new Map();let selected="schnell",current=null;
