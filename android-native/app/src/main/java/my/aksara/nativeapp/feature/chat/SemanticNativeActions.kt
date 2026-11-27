@@ -9,7 +9,7 @@ import org.json.JSONObject
 
 /** Model selects intent; the app retains authority over typed execution and permissions. */
 internal object SemanticNativeActions {
-    private val veto=Regex("""^\s*(?:jangan|don't|do not|stop|cancel|batalkan|bukan nak|tak nak|cara|how to|tutorial|apa itu|what is|terangkan|explain|tulis prompt|buat prompt|write a prompt|write code|tulis kod|ubah imej|edit (?:the )?image|cari gambar|find (?:an? )?image)\b""",RegexOption.IGNORE_CASE)
+    private val veto=Regex("""^\s*(?:(?:tolong|please|boleh kau)\s+)?(?:jangan|don't|do not|stop|cancel|batalkan|bukan nak|tak nak|cara|how to|tutorial|apa itu|what is|terangkan|explain|tulis prompt|buat prompt|write a prompt|write code|tulis kod|ubah imej|edit (?:the )?image|cari gambar|find (?:an? )?image)\b""",RegexOption.IGNORE_CASE)
     fun plan(action:NativeActionDirective,question:String):NativeRuntimePlanner.Plan?{
         if(question.isBlank()||question.length>1200||question.trimStart().startsWith("/")||veto.containsMatchIn(question))return null
         val tool=when(action.action){
