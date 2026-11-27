@@ -1,6 +1,10 @@
 package my.aksara.nativeapp.feature.chat
 
+import android.animation.ValueAnimator
+import android.os.Build
 import android.content.Intent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.keyframes
 import android.net.Uri
 
 import androidx.compose.foundation.*
@@ -87,7 +91,7 @@ import my.aksara.nativeapp.feature.tools.*
         val height=when(kind){"external-home"->245.dp;"response-details"->375.dp;"context-status"->345.dp;"connection"->minOf(if(expandedProviderId.isBlank()) 520.dp else if(expandedProviderId=="opencode") 440.dp else 315.dp,h-36.dp);"code"->minOf(740.dp,h-28.dp);"terminal"->minOf(650.dp,h*.82f);"game-hub"->minOf(300.dp,h-32.dp);"literary-notice"->minOf(500.dp,h-32.dp);"thinking"->minOf(if(state.nativeTrace==null)370.dp else 470.dp,h-36.dp);"attachments"->394.dp;"voice-permission"->280.594.dp;"studio"->minOf(800.dp,h-24.dp);"library"->minOf(710.dp,h-32.dp);"novel"->minOf(750.dp,h-32.dp);"knowledge"->minOf(550.dp,h-36.dp);"metrics"->minOf(640.dp,h-36.dp);"security"->minOf(540.dp,h-36.dp);"engines"->minOf(520.dp,h-36.dp);else->minOf(650.dp,h-60.dp)}
         val side=when(kind){"terminal"->14.dp;"voice-permission"->15.dp;else->17.dp}+4.dp
         CompositionLocalProvider(LocalBackdrop provides modalBackdrop) {
-        AksaraGlassSurface(Modifier.align(Alignment.Center).padding(horizontal=side).widthIn(max=680.dp).fillMaxWidth().heightIn(max=h-maxOf(28.dp,margins.top+margins.bottom+16.dp)).then(if(wrapModal) Modifier.wrapContentHeight() else Modifier.height(height)).aksaraModalEntrance().testTag("aksara-glass-modal").clickable(enabled=false){},
+        AksaraGlassSurface(Modifier.align(Alignment.Center).padding(horizontal=side).widthIn(max=680.dp).fillMaxWidth().heightIn(max=h-maxOf(28.dp,margins.top+margins.bottom+16.dp)).then(if(wrapModal) Modifier.wrapContentHeight() else Modifier.height(height)).then(if(compactConnection && expandedProviderId.isBlank()) Modifier.adaptiveOverviewEntrance() else Modifier.aksaraModalEntrance()).testTag("aksara-glass-modal").clickable(enabled=false){},
             radius=if(kind=="voice-permission")24.dp else AksaraModalStyle.radius,blur=if(kind=="voice-permission")27.dp else AksaraModalStyle.blur,
             brush=when(kind){"voice-permission"->Brush.linearGradient(listOf(Color(29,39,53,97),Color(10,17,30,77),Color(25,38,54,102)));else->DialogGradient},
             border=AksaraModalStyle.border) {
@@ -386,3 +390,24 @@ import my.aksara.nativeapp.feature.tools.*
     Spacer(Modifier.height(8.dp));AksaraButton("Enter",{run("shell",command)},Modifier.fillMaxWidth())
 }
 @Composable private fun <T> rememberSaveableCompat(calculation:()->T):T = remember(calculation=calculation)
+
+
+/** Fast, spring-style entrance scoped to the Adaptive AI overview only. */
+@Composable
+private fun Modifier.adaptiveOverviewEntrance(): Modifier {
+    val allowMotion = Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled()
+    if(!allowMotion) return this
+    val scale = remember { Animatable(.94f) }
+    LaunchedEffect(Unit) {
+        scale.animateTo(1f, keyframes {
+            durationMillis = 220
+            1.012f at 145
+            1f at 220
+        })
+    }
+    return graphicsLayer {
+        scaleX = scale.value
+        scaleY = scale.value
+        alpha = ((scale.value - .94f) / .06f).coerceIn(.65f, 1f)
+    }
+}
