@@ -130,7 +130,7 @@ function contextFor(r,research){
  const docProfile=Analysis.document(r.q,r.doc);
  const literary=r.domain==="literature"?(r.doc?Analysis.literary(r.doc):null):null;
  const table=r.doc&&(/\.(?:csv|tsv)\b/i.test(r.documentName||"")||/\b(?:csv|tsv|jadual data|dataset)\b/i.test(r.q))?Analysis.table(r.doc):null;
- const content=[r.url?Security.wrapUntrusted("PUBLIC_TARGET_URL",r.url,1800):"",r.episode?Security.wrapUntrusted("NATIVE_EPISODIC",r.episode,4500):"",table?Security.wrapUntrusted("NATIVE_TABLE_PROFILE",JSON.stringify(table),6000):"",decisions.length?Security.wrapUntrusted("NATIVE_DECISIONS",JSON.stringify(decisions),1800):"",docProfile.characters?Security.wrapUntrusted("DOCUMENT_OFFSETS",JSON.stringify(docProfile),1500):"",literary?Security.wrapUntrusted("LITERARY_PROFILE",JSON.stringify(literary),1500):"",Security.wrapUntrusted("NATIVE_MEMORY",r.notes),Security.wrapUntrusted("NATIVE_SUMMARY",r.summary,4000),Security.wrapUntrusted("NATIVE_IDEAS",r.ideas.join("\n"),1500),Security.wrapUntrusted("DOCUMENT",r.doc,40000),Security.wrapUntrusted("PUBLIC_REFERENCES",JSON.stringify(refs),10000),Security.wrapUntrusted("GOOGLE_GROUNDED_SYNTHESIS",research?.groundedSummary,4000)].filter(Boolean).join("\n");
+ const content=[r.url?Security.wrapUntrusted("PUBLIC_TARGET_URL",r.url,1800):"",r.episode?Security.wrapUntrusted("NATIVE_EPISODIC",r.episode,4500):"",table?Security.wrapUntrusted("NATIVE_TABLE_PROFILE",JSON.stringify(table),6000):"",decisions.length?Security.wrapUntrusted("NATIVE_DECISIONS",JSON.stringify(decisions),1800):"",docProfile.characters?Security.wrapUntrusted("DOCUMENT_OFFSETS",JSON.stringify(docProfile),1500):"",literary?Security.wrapUntrusted("LITERARY_PROFILE",JSON.stringify(literary),1500):"",Security.wrapUntrusted("NATIVE_MEMORY",r.notes),Security.wrapUntrusted("NATIVE_SUMMARY",r.summary,4000),Security.wrapUntrusted("NATIVE_IDEAS",r.ideas.join("\n"),1500),Security.wrapUntrusted("DOCUMENT",r.doc,40000),Security.wrapUntrusted("PUBLIC_REFERENCES",JSON.stringify(refs),24000),Security.wrapUntrusted("WEB_READ_REPORT",research?.webReadReport?JSON.stringify(research.webReadReport):"",16000),Security.wrapUntrusted("GOOGLE_GROUNDED_SYNTHESIS",research?.groundedSummary,4000)].filter(Boolean).join("\n");
  return {question:r.q+content,refs,docProfile,literary,table,decisionCount:decisions.length};
 }
 // Never forward protected notes, summaries, thought ledger or archived context to
@@ -277,7 +277,8 @@ async function nativeResearch(r,signal,deadline){
   publicResearchCache.delete(key);
  }
  let result=r.url?await WebReader.read(r.url,{crawl:r.crawl,signal}):{sources:[],status:"not_requested"};
- if(!result.sources.length){
+ const webReadReport=result.webReadReport;
+ if(!result.sources.length&&!r.crawl){
   const reserveGoogle=r.search&&!r.url&&process.env.AKSARA_GOOGLE_SEARCH_GROUNDING==="true"&&!!process.env.GEMINI_API_KEY;
   const primarySignal=reserveGoogle?AbortSignal.any([signal,AbortSignal.timeout(Math.max(1,Math.min(4500,deadline-Date.now()-2500)))]):signal;
   try{result=await Research.research(r.url||r.webQuery||r.q,{search:r.search,hasLink:!!r.url,sensitive:false},{signal:primarySignal});}catch(_){result={sources:[],status:"research_unavailable"};}
@@ -291,6 +292,7 @@ async function nativeResearch(r,signal,deadline){
   const fallback=await Potential.googleFallback(r.publicQuery||r.webQuery||r.q,{signal,deadline:Math.min(deadline,Date.now()+5000)});
   if(fallback)result=fallback;
  }
+ if(webReadReport)result={...result,webReadReport};
  if(key&&result.sources.length){if(publicResearchCache.size>=32)publicResearchCache.delete(publicResearchCache.keys().next().value);publicResearchCache.set(key,{at:now,result});}
  return result;
 }
@@ -432,6 +434,7 @@ async function handler(event){
    const researchDeadline=Math.min(deadline-11000,Date.now()+9000),budget=researchDeadline-Date.now();
    if(budget>0){const rc=requestControl(budget,control.signal);try{research=await nativeResearch(r.publicQuery?{...r,q:r.publicQuery,privateContext:false,url:null}:r,rc.signal,researchDeadline);if(!r.url&&r.search&&researchDeadline-Date.now()>1200){const publicQuery=r.publicQuery||r.webQuery||r.q;let ranked=await Potential.rerankPublic(publicQuery,research.sources,{ai,signal:rc.signal});if(!ranked.some(s=>Number.isFinite(s.rerankScore))&&researchDeadline-Date.now()>1200)ranked=await Potential.embedPublic(publicQuery,ranked,{signal:rc.signal});research={...research,sources:ranked};}}catch(_){research={sources:[],status:"research_unavailable"};}finally{rc.close();}}
   }
+  if(r.crawl&&research.webReadReport&&!research.sources.length){const report=research.webReadReport;const output={reply:WebReader.reportText(report),provider:"aksara_local",model:"native-web-crawler-v2",sources:[],toolsUsed:[],researchStatus:research.status,webReadReport:report,reviewApplied:false};return response(200,{...output,evidenceProfile:Evidence.summarize(output)});}
   const ctx=contextFor(r,research);
   let question=ctx.question,system=systemFor(r);
   if(calculation)question+=Security.wrapUntrusted("NATIVE_CALCULATOR_RESULT",JSON.stringify(calculation),300);
@@ -460,7 +463,7 @@ async function handler(event){
     if(provider==="gemini")answer=await gemini(actual,system,question,tools,{signal:control.signal,onDelta:emit,deadline,firstBudget:providerWindow(deadline-Date.now(),order.length-index-1)});
     else if(allowed.includes(provider)){
      const reduced=r.imageFallback?{...r,history:[],notes:"",summary:"",ideas:[],episode:"",doc:"",documentName:"",files:[],url:null,search:false,publicQuery:null,verify:false}:r.safeContextFallback?safeFallbackContext(r):r;
-     const fallbackQuestion=r.imageFallback?r.q.replace(/^izin fallback imej:\s*/i,""):r.safeContextFallback?contextFor(reduced,{sources:[]}).question:question;
+     const fallbackQuestion=r.imageFallback?r.q.replace(/^izin fallback imej:\s*/i,""):r.safeContextFallback?contextFor(reduced,research).question:question;
      const fallbackSystem=r.imageFallback?systemFor(reduced)+"\nAnalisis imej yang dilampirkan sahaja. Sejarah dan memori tidak dihantar.":r.safeContextFallback?systemFor(reduced)+"\nSebahagian konteks tidak tersedia pada laluan ini. Jangan reka ingatan; jawab soalan semasa setakat maklumat tersedia.":system;
      answer=await Router.complete({cloudflareAI:ai,system:fallbackSystem,history:reduced.history,question:fallbackQuestion,mediaImages:r.imageFallback?r.media:[],maxTokens:r.purpose==="chat"?4400:Math.min(4400,r.outputBudget||4400),only:[provider],nativeTransport:true,deadline,timeoutMs:Math.min(r.effort==="high"?11000:8000,providerWindow(deadline-Date.now(),order.length-index-1)),signal:control.signal,onDelta:emit,reasoningLevel:r.effort,format:r.format,functionTask,task:r.task==="critical"?"critique":r.task,webIntent:flags.toolExecutionEnabled&&!r.safeContextFallback&&!r.privateContext&&!research.sources.length?{question:r.url||r.webQuery||r.q,search:r.search,hasLink:!!r.url,calculate:Potential.wantsCode(r),privateContext:false}:null});
     }
@@ -485,7 +488,7 @@ async function handler(event){
   if(research.tool==="google_search"&&sources.length){used.push("google_search");Potential.observe("gemini","googleSearch");}
   if(research.sources.some(s=>s.rerankProvider==="workers_ai")){used.push("workers_ai_rerank");Potential.observe("workers_ai","rerank");}
   if(research.sources.some(s=>s.rerankProvider==="nvidia"))used.push("nvidia_public_embeddings");
-  if(research.status==="page-read"&&sources.length)used.push(research.sources.some(x=>x.kind==="native-page")?(r.crawl&&research.sources.length>1?"native_web_crawl":"native_web_read"):"tavily_extract");
+  if(research.status==="page-read"&&sources.length)used.push(research.sources.some(x=>x.kind==="native-page")?(r.crawl?"native_web_crawl":"native_web_read"):"tavily_extract");
   else if(research.status==="search-snippets"&&sources.length){
    if(research.sources.every(s=>s.kind==="tavily-search"))used.push("tavily_search");
    else if(research.sources.every(s=>s.kind==="search-snippet"))used.push("brave_search");
@@ -498,9 +501,10 @@ async function handler(event){
   if(r.verify&&flags.reviewEnabled&&deadline-Date.now()>3500&&!control.signal.aborted){
    cross=await Router.crossReview({question:r.q,reply:answer.reply,originalProvider:answer.provider,task:r.task==="critical"?"critique":r.task,timeoutMs:Math.min(3000,deadline-Date.now()),signal:control.signal});
   }
-  const output={reply:answer.reply,provider:answer.provider,model:answer.model,routing:{order,attempts:attempted,contextMode:r.imageFallback&&answer.provider!=="gemini"?"consented_image_only":r.safeContextFallback&&answer.provider!=="gemini"?"reduced_private":"full",elapsedMs:Date.now()-routeStarted,skipped:configured.filter(id=>!order.includes(id)).map(id=>({provider:id,reason:"cooldown",status:Runtime.get(id).status||0}))},acceptedCoreSkills:r.coreSkills,sources,toolsUsed:[...new Set(used)],researchStatus:research.status,researchCacheHit:research.cacheHit===true,researchGapRetry:research.gapRetry===true,reasoningRequested:r.effort,...(answer.reasoningParameterSent!==undefined?{reasoningParameterSent:answer.reasoningParameterSent}:{}),reviewApplied:cross?.checked===true,...(cross?.checked?{crossReview:{reviewer:cross.reviewer,flagged:!!cross.flag,scope:"internal_consistency_not_fact_verification"}}:{}),...(trace?{urlTrace:trace}:{})};
+  const output={reply:answer.reply,provider:answer.provider,model:answer.model,routing:{order,attempts:attempted,contextMode:r.imageFallback&&answer.provider!=="gemini"?"consented_image_only":r.safeContextFallback&&answer.provider!=="gemini"?"reduced_private":"full",elapsedMs:Date.now()-routeStarted,skipped:configured.filter(id=>!order.includes(id)).map(id=>({provider:id,reason:"cooldown",status:Runtime.get(id).status||0}))},acceptedCoreSkills:r.coreSkills,sources,toolsUsed:[...new Set(used)],researchStatus:research.status,...(research.webReadReport?{webReadReport:research.webReadReport}:{}),researchCacheHit:research.cacheHit===true,researchGapRetry:research.gapRetry===true,reasoningRequested:r.effort,...(answer.reasoningParameterSent!==undefined?{reasoningParameterSent:answer.reasoningParameterSent}:{}),reviewApplied:cross?.checked===true,...(cross?.checked?{crossReview:{reviewer:cross.reviewer,flagged:!!cross.flag,scope:"internal_consistency_not_fact_verification"}}:{}),...(trace?{urlTrace:trace}:{})};
   if(r.url&&research.status!=="page-read"&&trace?.status!=="success")output.reply="Aku cuba membaca "+r.url+" tetapi kandungan belum berjaya disahkan ("+research.status+"). Aku tidak akan mereka hasil audit halaman.";
   else if(r.search&&!sources.length)output.reply="Carian belum memberikan sumber yang boleh disahkan. Maklumat semasa belum dapat dipastikan.";
+  if(research.webReadReport&&r.crawl)output.reply+="\n\n"+WebReader.reportText(research.webReadReport);
   if(Potential.functionRequest(r)&&!used.some(t=>["native_function_calculator","gateway_function_calculator"].includes(t)))output.reply="Function calling belum berjaya disahkan. Aku tidak akan mendakwa fungsi dijalankan.";
   else if(Potential.wantsCode(r)&&!used.some(x=>["code_execution","code_interpreter"].includes(x)))output.reply+="\n\n*Pelaksanaan kod belum dapat disahkan oleh metadata tool.*";
   if(r.imageFallback&&answer.provider!=="gemini")output.reply+="\n\n*Fallback imej dengan izin: imej dan soalan semasa dihantar kepada "+answer.provider+". Sejarah, nota memori dan dokumen tidak dihantar.*";
