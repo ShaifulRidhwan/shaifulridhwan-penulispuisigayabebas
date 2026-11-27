@@ -667,14 +667,14 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 val newsFallbackEligible=!BuildConfig.NATIVE_CORE_ENABLED&&effective==null&&documentText.isBlank()&&AksaraPublicNews.eligible(question)
                 val news=if(newsFallbackEligible)AksaraPublicNews.fetch()else null
                 val events=if(news!=null)kotlinx.coroutines.flow.flowOf<ChatEvent>(news)else api.chat(payload)
-                withTimeout(120_000L){ events.collect { incoming ->
-                    if (activeRequestId != requestId) return@collect
+                suspend fun consumeEvent(incoming:ChatEvent){
+                    if (activeRequestId != requestId) return
                     // The gateway returns a typed handoff before streaming text; execute once in this turn.
                     val directive=(incoming as? ChatEvent.Done)?.nativeAction
                     val event:ChatEvent=if(directive!=null){
                         val plan=if(nativeEligible&&!sawFirstDelta&&finishedEvent==null&&episode==null)
                             SemanticNativeActions.plan(directive,question) else null
-                        if(plan==null)incoming.copy(reply="Laluan modul tidak dapat disahkan untuk permintaan ini. Tiada tindakan dijalankan.",nativeAction=null)
+                        if(plan==null)(incoming as ChatEvent.Done).copy(reply="Laluan modul tidak dapat disahkan untuk permintaan ini. Tiada tindakan dijalankan.",nativeAction=null)
                         else {
                             val tool=plan.requests.single().tool
                             mutable.update{it.copy(responsePhase="native_tool",executionTools=mapOf(tool.id to "queued"))}
@@ -690,7 +690,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                                     "aksara_local",emptyList(),model="native-system-bridge-v6",researchStatus=if(snapshot==null)"native_unavailable" else "native_observation",toolsUsed=listOf(tool.id),evidenceLevel=if(snapshot==null)"no_external_evidence" else "native_observation")
                             }else nativeBridge.executePlan(plan,progress)
                             ensureActive()
-                            if(activeRequestId!=requestId)return@collect
+                            if(activeRequestId!=requestId)return
                             actual
                         }
                     }else incoming
@@ -700,7 +700,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                             mutable.update { it.copy(responsePhase = "streaming",lastFirstTokenMs=android.os.SystemClock.elapsedRealtime()-inferenceStarted) }
                         }
                         pending.append(event.text)
-                        return@collect
+                        return
                     }
                     pending.flush()
 
@@ -735,7 +735,15 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         lastRequestMs = if(event is ChatEvent.Done) android.os.SystemClock.elapsedRealtime()-inferenceStarted else value.lastRequestMs,
                         responsePhase = if(event is ChatEvent.Done) "finalizing" else value.responsePhase) }
                 }
+                // Release the shared inference scheduler before the native bridge makes any further network calls.
+                var handoffEvent:ChatEvent.Done?=null
+                withTimeout(120_000L){
+                    events.collect { incoming ->
+                        if(incoming is ChatEvent.Done && incoming.nativeAction!=null)handoffEvent=incoming
+                        else consumeEvent(incoming)
+                    }
                 }
+                handoffEvent?.let{consumeEvent(it)}
                 val finished=finishedEvent
                 // Native summary is maintenance, never a prerequisite for the visible answer.
                 if(BuildConfig.NATIVE_CORE_ENABLED && !isolatedContext && finished!=null && window!=null && contextReadable && NativeResourceGovernor.allowExtraWork(getApplication<Application>())) {
