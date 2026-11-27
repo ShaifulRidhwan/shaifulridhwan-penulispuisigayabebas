@@ -111,7 +111,7 @@ internal object ProviderHealthParser {
                 val key=item.string("key",80)
                 val value=item.string("value",80)
                 val source=item.string("source",16)
-                if(!key.matches(Regex("[A-Z][A-Z0-9_]{2,79}"))||Regex("KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|SALT|URL|OWNER_ID|ACCOUNT_ID").containsMatchIn(key.replace("ENABLE_URL_CONTEXT","URL_CONTEXT_SAFE").replace("URL_CONTEXT_SAFE","CONTEXT_SAFE"))||value !in safeValues||source !in setOf("explicit","default","invalid"))return@row null
+                if(!key.matches(Regex("[A-Z][A-Z0-9_]{2,79}"))||(key!="ENABLE_URL_CONTEXT"&&Regex("KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|SALT|URL|OWNER_ID|ACCOUNT_ID").containsMatchIn(key))||(value !in safeValues&&!(key in setOf("AKSARA_TAVILY_MONTHLY_CREDITS","AKSARA_CHAT_DAILY_REQUESTS","AKSARA_TELEGRAM_PUBLIC_DAILY","AKSARA_TELEGRAM_PUBLIC_USER_DAILY")&&value.matches(Regex("[0-9]{1,6}"))&&value.toIntOrNull()?.let{it in 0..100000}==true))||source !in setOf("explicit","default","invalid"))return@row null
                 NetlifyEnvironmentEntry(item.string("group",60),key,item.string("scope",40),item.string("description",160),value,source)
             }.distinctBy{it.key}
             NetlifyEnvironmentSnapshot(root.number("checkedAt",4_102_444_800_000),envRows)
