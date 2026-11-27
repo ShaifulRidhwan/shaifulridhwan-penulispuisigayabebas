@@ -49,4 +49,21 @@ class AdaptiveMotionEvidenceTest {
             assertTrue(46f+radius*dy in 7.99f..84.01f)
         }
     }
+    @Test fun tenNodesFollowTheirActualTiltedEllipses() {
+        val indices = (0 until 10).toList()
+        assertEquals(listOf(4,3,3),(0..2).map { ring -> indices.count { AdaptiveOrbitMotion.ring(it)==ring } })
+        for(index in indices) {
+            val tilt = AdaptiveOrbitMotion.tilt(index)
+            val rotation = tilt*Math.PI/180.0
+            fun point(phase:Float) = AdaptiveOrbitMotion.ellipsePoint(36.8f,16.56f,tilt,AdaptiveOrbitMotion.nodeAngle(index,phase))
+            assertTrue((point(0f)-point(.25f)).getDistance()>10f)
+            assertTrue((point(0f)-point(1f)).getDistance()<.001f)
+            for(step in 0..100) {
+                val p=point(step/100f)
+                val x=p.x*cos(rotation)+p.y*sin(rotation)
+                val y=-p.x*sin(rotation)+p.y*cos(rotation)
+                assertEquals(1.0,(x/36.8).pow(2)+(y/16.56).pow(2),.0001)
+            }
+        }
+    }
 }
