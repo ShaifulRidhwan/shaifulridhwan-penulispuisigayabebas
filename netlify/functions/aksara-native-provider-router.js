@@ -190,7 +190,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
    }
    const extendedNvidia=provider.id==="nvidia"&&Potential.nvidiaExtended()&&(!!functionTask||images.length>0);
    const model=extendedNvidia?Potential.NVIDIA_EXTENDED_MODEL:provider.model;
-   const localFunction=!!functionTask&&(["groq","workers_ai","openrouter","typhoon"].includes(provider.id)||extendedNvidia||provider.id==="sealion"&&model===Mesh.SEA_INSTRUCT)&&format!=="json";
+   const localFunction=!!functionTask&&(["groq","workers_ai","openrouter","typhoon","zai"].includes(provider.id)||extendedNvidia||provider.id==="sealion"&&model===Mesh.SEA_INSTRUCT)&&format!=="json";
    const sharedFunction=!!functionTask&&!localFunction?Potential.executeFunction("aksara_calculate",functionTask,functionTask):null;
    if(sharedFunction)providerMessages=[...providerMessages,{role:"user",content:"Gateway telah menjalankan fungsi kalkulator yang diminta. Gunakan hasil ini, bukan rekaan: "+JSON.stringify(sharedFunction)}];
    let functionExecuted=false;
@@ -208,9 +208,9 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
      // Buffered result carries executed_tools metadata; SSE deltas do not.
      delete body.stream;
    }
-   if(localFunction)body.tool_choice=["typhoon","sealion"].includes(provider.id)?"auto":"required";
+   if(localFunction)body.tool_choice=["typhoon","sealion","zai"].includes(provider.id)?"auto":"required";
    if(provider.id==="groq"&&builtTools.some(t=>t.type==="browser_search"||t.type==="code_interpreter"))body.tool_choice="required";
-   if(format==="json"&&!builtTools.length){delete body.stream;if(["groq","openrouter","workers_ai"].includes(provider.id))body.response_format={type:"json_object"};}
+   if(format==="json"&&!builtTools.length){delete body.stream;if(["groq","openrouter","workers_ai","zai"].includes(provider.id))body.response_format={type:"json_object"};}
    if(provider.id==="openrouter")openRouterBody(body,["low","medium","high"].includes(reasoningLevel)?reasoningLevel:"low");
    // Groq GPT-OSS 120B supports bounded effort. Never return hidden reasoning to visitors.
    if(provider.id==="groq"){
@@ -218,7 +218,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
      body.include_reasoning=false;
    }
    if(provider.id==="nvidia"&&reasoningLevel==="high"&&!synthetic){if(extendedNvidia)body.reasoning_effort="high";else body.reasoning_budget=Math.max(512,outputLimit-1000);}
-   Mesh.applyBody(provider.id,body,synthetic?"low":reasoningLevel);
+   Mesh.applyBody(provider.id,body,synthetic||localFunction||format==="json"?"low":reasoningLevel);
    const send=()=>provider.id==="workers_ai"?runWorkersAI(cloudflareAI,provider.model,{...body,reasoning_effort:simple?"low":reasoningLevel},control.signal):fetch(provider.url,{method:"POST",headers,body:JSON.stringify(body),signal:control.signal});
    if(provider.id==="crowllm"&&!await Mesh.crowFree(model,{signal:control.signal}))throw Object.assign(Error("CrowLLM zero price not verified"),{status:503,reason:"free_price_unverified",retryAfterSeconds:60});
    const res=await send();
@@ -277,7 +277,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
     if(!result||control.signal.aborted||deadline-Date.now()<1000)throw Object.assign(new Error("Invalid function call"),{status:502,reason:"invalid_function_call"});
     if(provider.id==="openrouter"){const chosen=String(data.model||"");if(!/^[a-z0-9._/-]+:free$/i.test(chosen))throw Object.assign(new Error("Free tool model could not be pinned"),{status:502,reason:"free_model_unverified"});body.model=chosen;}
     body.messages=[...body.messages,{role:"assistant",content:message.content||null,tool_calls:calls,...(message.reasoning_details?{reasoning_details:message.reasoning_details}:{})},{role:"tool",tool_call_id:call.id,content:JSON.stringify(result)}];
-    body.tool_choice="none";
+    if(["zai","typhoon","sealion"].includes(provider.id)){delete body.tool_choice;delete body.tools;}else body.tool_choice="none";
     const second=await send();if(!second.ok)throw Object.assign(new Error("Function response failed"),{status:second.status,reason:"function_response_failed"});
     data=await second.json();functionExecuted=true;
    }
