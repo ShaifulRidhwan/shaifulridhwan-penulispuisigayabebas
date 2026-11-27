@@ -112,4 +112,12 @@ class NativeGatewayContractTest {
         assertFalse(plan.getBoolean("search"))
         assertEquals(1,plan.getJSONArray("providers").length())
     }
+    @Test fun highestEffortAndContextualUrl(){
+        val history=org.json.JSONArray().put(JSONObject().put("role","user").put("content","https://example.org/"))
+        for(question in listOf("hai","terangkan ringkas","masuk web tu","crawl pun tak boleh ke")){
+            val plan=NativeRequestPolicy.prepare(JSONObject().put("question",question).put("history",history).put("contextFallback",true)).getJSONObject("nativePlan")
+            assertEquals("high",plan.getString("effort"))
+            if(question.contains("web")||question.contains("crawl"))assertTrue(plan.getBoolean("url"))
+        }
+    }
 }
