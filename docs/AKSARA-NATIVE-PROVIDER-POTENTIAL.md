@@ -32,3 +32,7 @@ Existing text routing requires no additional variable. Optional switches, only a
 - Provider capabilities distinguish configuration from recent successful tool evidence. Verification is per feature in the current warm function instance, expires after 30 minutes, and never asserts reasoning depth or factual accuracy. Manual model discovery is metadata, not inference verification.
 
 Regression and live inference testing deliberately deferred for owner acceptance. Do not interpret implementation as verified availability. No paid search automatically enabled.
+
+## Advanced Settings · Netlify Environment
+
+Android adds a fourth read-only destination in Advanced Settings. The Native Gateway health response includes a 48-entry allowlisted catalogue (feature switches, model selections and bounded daily/monthly budgets). Rows indicate explicit, default or invalid configuration, with native/web/agent/Telegram scope and the Function snapshot time. This is not a listing of the Netlify account or every deployment context; Web-specific settings are shown only as seen by this Function. Unknown variables and arbitrary strings are never returned. API keys, tokens, credentials, account/owner IDs, internal URLs and security-sensitive rate thresholds are excluded entirely. Refresh uses the existing provider health flow; no Netlify administrative API or secret is introduced. The root Advanced Settings page stays fixed and the entered catalogue uses existing detail scrolling. Regression and physical UI verification remain deferred.
