@@ -1,6 +1,6 @@
 "use strict";
 /* Evidence levels describe tool evidence, NOT objective truth or a confidence score. */
-const PAGE_TOOLS=new Set(["owned_page_html","tavily_extract"]);
+const PAGE_TOOLS=new Set(["owned_page_html","tavily_extract","native_web_read","native_web_crawl"]);
 const SEARCH_TOOLS=new Set(["google_search","browser_search","groq_browser_search","tavily_search","publisher_rss","wikipedia_summary"]);
 function safeUrl(value){
  try{const u=new URL(value);return u.protocol==="https:"&&!u.username&&!u.password?u.href:"";}
