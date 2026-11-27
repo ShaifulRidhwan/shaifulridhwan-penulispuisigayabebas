@@ -19,13 +19,27 @@ import my.aksara.nativeapp.core.storage.ThoughtEntry
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
+/** Validated server decision; never a shell command, URL or permission grant. */
+data class NativeActionDirective(val action:String,val prompt:String,val provider:String,val model:String){
+    companion object {
+        private val actions=setOf("chat","studio.generate","studio.history","system.monitor","linux.inventory","explorer.list","provider.health","deep_research","web.read","web.crawl","web.search")
+        fun parse(json:JSONObject?):NativeActionDirective?{
+            if(json==null)return null
+            val action=json.optString("action")
+            val prompt=(json.opt("prompt") as? String)?.trim()?:return null
+            if(action !in actions || prompt.length>850 || prompt.any{it.isISOControl()})return null
+            if((action in setOf("studio.generate","deep_research"))!=prompt.isNotBlank())return null
+            return NativeActionDirective(action,prompt,json.optString("provider").take(64),json.optString("model").take(100))
+        }
+    }
+}
 sealed interface ChatEvent {
     data class Delta(val text: String) : ChatEvent
     data class Done(val reply: String, val provider: String, val sources: List<Pair<String, String>>,
         val model: String = "", val researchStatus: String = "", val toolsUsed: List<String> = emptyList(),
         val evidenceLevel: String = "no_external_evidence", val outputFormat: String = "",
         val thoughtLedger: List<ThoughtEntry> = emptyList(),
-        val reviewApplied: Boolean? = null, val nativeAudit: Map<String,String> = emptyMap(), val evidenceLinks: List<NativeEvidenceLink> = emptyList(), val studioImageId:String?=null, val acceptedCoreSkills:List<String>?=null) : ChatEvent
+        val reviewApplied: Boolean? = null, val nativeAudit: Map<String,String> = emptyMap(), val evidenceLinks: List<NativeEvidenceLink> = emptyList(), val studioImageId:String?=null, val acceptedCoreSkills:List<String>?=null, val nativeAction:NativeActionDirective?=null) : ChatEvent
 }
 class ApiFailure(val status: Int, message: String, val retryAfter: String? = null) : IOException(message)
 object Ndjson {
@@ -59,6 +73,7 @@ object Ndjson {
                         toolNames,urls.size),
                     outputFormat = item.optString("outputFormat").take(30),
                     nativeAudit = NativeResponseAudit.parse(item),
+                    nativeAction = NativeActionDirective.parse(item.optJSONObject("nativeAction")),
                     acceptedCoreSkills = item.optJSONArray("acceptedCoreSkills")?.let{a->(0 until minOf(a.length(),4)).mapNotNull{i->a.optString(i).takeIf{id->NativeSkillRegistryV9.catalogue.any{it.id==id}}}.distinct()},
                     evidenceLinks = NativeEvidenceLinks.parse(item),
                     reviewApplied = if(item.has("reviewApplied") && !item.isNull("reviewApplied"))
