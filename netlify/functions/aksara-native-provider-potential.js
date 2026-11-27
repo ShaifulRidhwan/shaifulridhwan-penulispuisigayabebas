@@ -24,11 +24,11 @@ function manifest({env=process.env,providers=[],model="",freeModels=[]}={}){
    row("workers_ai",{reasoning:feature(true,enabled("workers_ai"),"adaptive_chat"),functionCalling:feature(true,enabled("workers_ai")&&f.toolExecutionEnabled,"bounded_calculator"),rerank:feature(true,enabled("workers_ai")&&f.toolExecutionEnabled&&yes(env,"AKSARA_WORKERS_RERANK_ENABLED"),"public_only")}),
    row("nvidia",{reasoning:feature(true,enabled("nvidia"),"adaptive_chat"),functionCalling:feature(true,enabled("nvidia")&&f.toolExecutionEnabled,nvidiaExtended(env)?"bounded_calculator":"shared_gateway_function"),embeddings:feature(true,enabled("nvidia")&&yes(env,"AKSARA_NVIDIA_EMBEDDINGS_ENABLED"),"public_query_only"),multimodal:feature(true,enabled("nvidia")&&nvidiaExtended(env),"explicit_image_consent")}),
    row("openrouter",{reasoning:feature(true,enabled("openrouter"),"free_model_dependent"),multimodal:feature(true,enabled("openrouter"),"explicit_image_consent_free_model"),webFetch:feature(true,enabled("openrouter")&&f.toolExecutionEnabled&&yes(env,"AKSARA_OPENROUTER_FETCH_ENABLED",true),"model_dependent"),paidSearch:feature(true,enabled("openrouter")&&f.toolExecutionEnabled&&yes(env,"AKSARA_OPENROUTER_PAID_SEARCH_ENABLED"),"explicit_owner_opt_in"),structuredOutput:feature(true,enabled("openrouter"),"json_object_model_dependent"),functionCalling:feature(true,enabled("openrouter")&&f.toolExecutionEnabled,"bounded_calculator_model_dependent")})
-   ,row("zai",{reasoning:feature(true,enabled("zai"),"adaptive")})
+   ,row("zai",{reasoning:feature(true,enabled("zai"),"adaptive"),functionCalling:feature(true,enabled("zai")&&f.toolExecutionEnabled,"bounded_calculator"),structuredOutput:feature(true,enabled("zai"),"json_object")})
    ,row("typhoon",{functionCalling:feature(true,enabled("typhoon")&&f.toolExecutionEnabled,"bounded_calculator")})
    ,row("sealion",{reasoning:feature(true,enabled("sealion")&&Mesh.seaModel(env)===Mesh.SEA_REASONING,"adaptive"),functionCalling:feature(true,enabled("sealion")&&f.toolExecutionEnabled&&Mesh.seaModel(env)===Mesh.SEA_INSTRUCT,"bounded_calculator")})
    ,row("crowllm",{})
-   ,{id:"ai_horde",configured:require("./lib/aksara-horde-queue").configured(env),features:{chat:feature(false,false,"queue_only"),imageGeneration:feature(true,false,"queue_adapter_studio_pending")}}
+   ,{id:"ai_horde",configured:require("./lib/aksara-horde-queue").configured(env),features:{chat:feature(false,false,"queue_only"),imageGeneration:feature(true,require("./lib/aksara-horde-queue").configured(env)&&env.STUDIO_DISABLED!=="true","studio_queue_explicit_selection")}}
   ],
   shared:{nativeRead:f.researchEnabled&&f.toolExecutionEnabled,nativeCrawl:f.researchEnabled&&f.toolExecutionEnabled,calculator:f.toolExecutionEnabled,tavily:f.researchEnabled&&yes(env,"AKSARA_TAVILY_ENABLED")&&configured(env,"TAVILY_API_KEY"),brave:f.researchEnabled&&yes(env,"AKSARA_WEB_SEARCH_ENABLED")&&configured(env,"BRAVE_SEARCH_API_KEY"),geminiSlots:slots,workersRest:Cloudflare.readiness(env).enabled,freeModelCount:freeModels.length,primaryModel:model}};
 }
@@ -127,7 +127,7 @@ async function discoverModels({env=process.env,providers=[],signal,fetchFn=fetch
   if(old&&now-old.checkedAt<600000)return old;
   const timeout=signal?AbortSignal.any([signal,AbortSignal.timeout(3000)]):AbortSignal.timeout(3000);
   try{
-   const response=await fetchFn(spec.url,{headers:spec.id==="gemini"?{"x-goog-api-key":spec.key}:{Authorization:"Bearer "+spec.key},signal:timeout,redirect:"error",cache:"no-store"});
+   const response=await fetchFn(spec.url,{headers:spec.id==="gemini"?{"x-goog-api-key":spec.key}:{Authorization:"Bearer "+String(spec.key).trim()},signal:timeout,redirect:"error",cache:"no-store"});
    if(!response.ok)return {id:spec.id,status:"metadata_rejected",http:response.status,models:[]};
    const data=await response.json(),list=spec.id==="gemini"?data.models:data.data;
    if(!Array.isArray(list))throw Error("catalog");
