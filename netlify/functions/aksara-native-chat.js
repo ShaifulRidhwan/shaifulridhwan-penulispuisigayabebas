@@ -534,6 +534,23 @@ async function handler(event){
    const recovered=await resolveIntent(r,ai,control.signal,Math.min(deadline,Date.now()+3800),{avoid:intentDecision?.provider||answer.provider,recovery:true}).catch(()=>null);
    if(recovered&&nativeHandoff.has(recovered.action))return response(200,handoff(recovered));
    if(recovered&&["web.read","web.crawl"].includes(recovered.action)&&Intent.publicWebAllowed(r,r.q,p)&&flags.researchEnabled)return response(200,{reply:"Aku perlukan URL HTTPS awam yang tepat untuk baca atau crawl laman itu. Tiada halaman dibuka lagi.",provider:"aksara_local",model:"native-intent-router",researchStatus:"target_missing",sources:[],toolsUsed:[]});
+   if(recovered?.action==="web.search"&&Intent.publicWebAllowed(r,r.q,p)&&flags.researchEnabled&&deadline-Date.now()>1200){
+    const retryRoute={...r,search:true,webQuery:r.q.slice(0,180)};
+    const rc=requestControl(Math.max(1,deadline-Date.now()-250),control.signal);
+    try{
+     const found=await nativeResearch(retryRoute,rc.signal,deadline-250);
+     const refs=(found.sources||[]).filter(x=>Evidence.safeUrl(x.url)).slice(0,5);
+     if(refs.length){
+      const sources=refs.map(x=>({title:boundedText(x.title,140),url:Evidence.safeUrl(x.url)}));
+      const output={reply:"Carian berjaya dipulihkan. Berikut petikan sumber yang benar-benar diperoleh:\n\n"+refs.map((x,i)=>"**"+(i+1)+". "+boundedText(x.title,140)+"**\n"+boundedText(x.extract,700)).join("\n\n"),provider:"aksara_local",model:"native-intent-recovery",sources,toolsUsed:[],researchStatus:found.status,reviewApplied:false};
+      if(found.tool==="google_search")output.toolsUsed.push("google_search");
+      else if(refs.every(x=>x.kind==="tavily-search"))output.toolsUsed.push("tavily_search");
+      else if(refs.every(x=>x.kind==="search-snippet"))output.toolsUsed.push("brave_search");
+      return response(200,{...output,evidenceProfile:Evidence.summarize(output)});
+     }
+    }catch(_){}finally{rc.close();}
+    return response(200,{reply:"Carian web dikenal pasti, tetapi cubaan pemulihan belum memperoleh sumber yang boleh disahkan.",provider:"aksara_local",model:"native-intent-recovery",sources:[],toolsUsed:[],researchStatus:"research_unavailable"});
+   }
   }
   if(r.purpose==="chat"){recent.set(answer.provider,{at:Date.now(),model:answer.model});Potential.observe(answer.provider,"chat");if(r.format==="json"&&Potential.validJson(answer.reply))Potential.observe(answer.provider,"structuredOutput");if(answer.toolsUsed?.includes("native_function_calculator"))Potential.observe(answer.provider,"functionCalling");if(answer.toolsUsed?.some(t=>["code_execution","code_interpreter"].includes(t)))Potential.observe(answer.provider,"codeExecution");if(answer.toolsUsed?.includes("browser_search"))Potential.observe(answer.provider,"browserSearch");if(r.media.length||r.files.length)Potential.observe(answer.provider,"multimodal");}
   if(r.purpose==="summary")return response(200,{summary:answer.reply.slice(0,4000)});
