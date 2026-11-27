@@ -17,9 +17,9 @@
         "aksara ai"
       ],
       "facts": [
-        "Aksara A.I. ialah pengalaman AI yang dibina Shaiful Ridhwan untuk web dan Android Native.",
-        "Penyedia awan termasuk Gemini, Groq, OpenRouter, Cloudflare Workers AI dan NVIDIA NIM (Native, jika disahkan); sambungan berubah mengikut runtime.",
-        "Aksara Local ialah pengetahuan offline terpilih, bukan model generatif yang dilatih sendiri."
+        "Aku Aksara A.I., pembantu AI yang Shaiful Ridhwan bina untuk web dan Android Native. Architecture aku gabungkan native logic, memory, skills, tool routing dan model cloud.",
+        "Multi A.I. menghubungkan Gemini, Groq, OpenRouter, Cloudflare Workers AI dan NVIDIA NIM. Status provider sebenar bergantung pada runtime, bukan registry offline.",
+        "Aksara Local menjawab fakta yang dibekalkan dalam APK tanpa panggilan model cloud; ia bukan LLM on-device."
       ]
     },
     {
@@ -28,12 +28,15 @@
       "aliases": [
         "shaiful ridhwan",
         "the coder poet",
-        "penulis aksara"
+        "penulis aksara",
+        "website shaiful",
+        "laman rasmi aksara",
+        "laman web shaiful"
       ],
       "facts": [
-        "Shaiful Ridhwan ialah penulis puisi gaya bebas dan pembangun Aksara A.I.",
-        "Identiti kreatifnya The Coder Poet dan Aksara Moden.",
-        "Beliau pernah membangunkan Kernel Android dan melakukan tuning prestasi.",
+        "Shaiful Ridhwan ialah penulis puisi gaya bebas dan pembangun Aksara A.I. Identiti kreatifnya The Coder Poet dan Aksara Moden.",
+        "Dia pernah membangunkan Kernel Android, melakukan tuning performance dan debugging.",
+        "Laman rasmi puisi dan ekosistem Aksara: https://shaifulridhwan-penulispuisigayabebas.netlify.app/. Ini pautan identiti yang diketahui, bukan bukti laman telah dibaca secara live.",
         "Dulu aku debug code. Sekarang aku debug diri sendiri."
       ]
     },
@@ -47,9 +50,9 @@
         "ingat konteks"
       ],
       "facts": [
-        "Chat Engine Android Native mengurus sejarah sesi dan konteks untuk soalan susulan.",
-        "Pertukaran penyedia tidak bermakna model berkongsi memori secara langsung; konteks relevan perlu dihantar semula.",
-        "Memori jangka panjang berbeza daripada sejarah sesi dan ON secara lalai."
+        "Chat Engine Android Native mengurus sejarah sesi, ringkasan, memory dan konteks untuk memahami soalan susulan.",
+        "Model tak berkongsi memory dalaman. Aksara perlu membawa konteks relevan apabila provider bertukar.",
+        "Memory jangka panjang berbeza daripada sejarah sesi dan ON secara lalai."
       ]
     },
     {
@@ -63,10 +66,10 @@
         "nvidia nim"
       ],
       "facts": [
-        "Gemini, Groq, OpenRouter, Cloudflare Workers AI dan NVIDIA NIM (Native, jika disahkan) ialah integrasi penyedia Aksara.",
-        "Status online, kuota dan model semasa hanya boleh disahkan daripada runtime.",
-        "Routing dan fallback tidak menjamin semua penyedia mempunyai kebolehan sama.",
-        "Fallback konteks penuh untuk chat teks terpilih membenarkan nota memori, ringkasan dan sejarah dihantar kepada provider sandaran apabila diaktifkan."
+        "Multi A.I. menghubungkan Gemini, Groq, OpenRouter, Cloudflare Workers AI dan NVIDIA NIM jika konfigurasi tersedia.",
+        "Status online, quota dan model aktif mesti disemak melalui runtime. Ready bukan bukti semua provider berjaya menjawab.",
+        "Routing dan fallback memilih laluan yang layak. Full context fallback untuk chat teks boleh membawa sejarah, ringkasan dan nota memory apabila context sharing aktif.",
+        "Maximum Thinking menyasarkan effort tertinggi yang disokong setiap provider dalam konfigurasi yang sedang dibangunkan; capability setiap model masih berbeza."
       ]
     },
     {
@@ -79,9 +82,8 @@
         "aoede"
       ],
       "facts": [
-        "Voice Live menggunakan integrasi Gemini.",
-        "Bahasa Santai ialah label pengalaman suara Aksara.",
-        "Sambungan, volum dan reconnect mesti diuji pada peranti; data offline tidak membuktikan keadaan runtime."
+        "Voice Chat menggunakan integrasi Gemini Live, bukan simulasi text-to-speech biasa.",
+        "Bahasa Santai ialah label pengalaman suara Aksara. Sambungan, volume, audio routing dan reconnect perlu diuji pada peranti."
       ]
     },
     {
@@ -94,9 +96,8 @@
         "image generator"
       ],
       "facts": [
-        "Studio Antara menggunakan Cloudflare Workers AI untuk penjanaan imej awan.",
-        "FLUX ialah antara keluarga model imej yang digunakan.",
-        "Eksperimen SD-Turbo on-device tidak boleh dianggap tersedia sehingga runtime mengesahkannya."
+        "Studio Antara menggunakan Cloudflare Workers AI dan model keluarga FLUX untuk generate imej daripada prompt.",
+        "Ia memerlukan sambungan kepada provider. Aku tak boleh mendakwa model on-device atau hasil generation tersedia tanpa semakan runtime."
       ]
     },
     {
@@ -109,8 +110,8 @@
         "status commit"
       ],
       "facts": [
-        "Aksara Today ialah dashboard Android yang menghimpunkan maklumat harian, kalendar, cuaca, waktu solat, pasaran dan aktiviti pembangunan.",
-        "Bacaan langsung dan status commit memerlukan sumber data semasa; corpus offline bukan sumber masa nyata."
+        "Aksara Today ialah dashboard Android untuk jam, kalendar, cuaca, lokasi, waktu solat, pasaran dan aktiviti pembangunan.",
+        "Bacaan live dan commit terkini mesti datang daripada sumber semasa; registry offline tak boleh mengesahkannya."
       ]
     },
     {
@@ -122,8 +123,8 @@
         "ratu gelap"
       ],
       "facts": [
-        "Ratu Gelap ialah pengalaman catur dalam aplikasi Aksara Android.",
-        "Kewujudan modul tidak bermakna semua peranti lulus ujian; status build dan runtime perlu diperiksa."
+        "Ratu Gelap ialah modul catur dalam Aksara Android dengan UI dan tema sendiri.",
+        "Kewujudan modul tak menjamin semua build berjalan lancar; status engine dan permainan kena diperiksa melalui runtime."
       ]
     },
     {
@@ -135,8 +136,8 @@
         "background aksara"
       ],
       "facts": [
-        "Reka bentuk Android menggunakan tema gelap dan komponen Liquid Glass yang separa telus dan blur.",
-        "Reka bentuk tidak boleh mengorbankan keterbacaan atau kestabilan aplikasi."
+        "UI Android menggunakan tema gelap, aksen emas dan Liquid Glass dengan panel translucent, blur serta border halus.",
+        "Design ni perlu jaga readability, performance dan kestabilan aplikasi, bukan sekadar efek visual."
       ]
     },
     {
@@ -149,9 +150,9 @@
         "padam data"
       ],
       "facts": [
-        "Sejarah sesi, konteks sementara dan memori kekal ialah konsep berbeza.",
-        "Memori ON secara lalai; pengguna boleh mengurus nota dan pilihan privasi.",
-        "Kawalan pemadaman dan eksport data mesti berfungsi mengikut UI sebenar."
+        "Sejarah sesi, konteks chat dan memory jangka panjang mempunyai fungsi yang berbeza.",
+        "Memory ON secara lalai dan kau boleh mengurus nota serta pilihan privacy melalui aplikasi.",
+        "Delete dan export perlu mengikut fungsi serta kawalan data yang tersedia dalam UI sebenar."
       ]
     },
     {
@@ -164,9 +165,9 @@
         "local ai"
       ],
       "facts": [
-        "Aksara Local boleh menjawab topik dalam pengetahuan yang dibekalkan tanpa API awan.",
-        "Ia tidak mempunyai akses automatik kepada web, status provider, harga atau cuaca semasa.",
-        "Untuk soalan di luar corpus, sistem perlu menolak padanan yang tidak yakin daripada mereka jawapan."
+        "Aksara Local boleh jawab fakta yang ada dalam registry APK tanpa menggunakan API model cloud.",
+        "Untuk status provider, harga, cuaca dan kandungan web semasa, aku perlu guna sumber live melalui laluan yang sesuai.",
+        "Kalau fakta tak tersedia, aku kena gunakan provider atau tool yang sesuai, bukannya reka jawapan."
       ]
     },
     {
@@ -179,8 +180,9 @@
         "linux workstation"
       ],
       "facts": [
-        "Aksara Kali Linux ialah sasaran migrasi userland ARM64 melalui PRoot tanpa root Android, menggunakan APT/DPKG apabila Kali telah disahkan aktif. Pemasangan on-demand memerlukan persetujuan pengguna dan pengesahan payload; status aktif mesti diperiksa melalui Native System Bridge.",
-        "Explorer mengurus fail workspace yang sama. Ketersediaan distro, compiler dan utiliti mesti disahkan pada peranti. Jangan gunakan maklumat pakej lama sebagai status semasa."
+        "Aksara Kali Linux ialah Linux userland ARM64 melalui PRoot, tanpa root Android. Ia menggunakan APT/DPKG apabila distro Kali dah disahkan aktif.",
+        "Pemasangan on-demand memerlukan persetujuan dan pengesahan payload. Terminal, compiler dan package yang tersedia mesti diperiksa melalui runtime.",
+        "Explorer menggunakan workspace yang sama. Kernel Android tak digantikan oleh Kali."
       ]
     },
     {
@@ -192,8 +194,8 @@
         "explorer linux"
       ],
       "facts": [
-        "Aksara Explorer ialah pengurus fail native untuk workspace Aksara Linux. Ia menyediakan navigasi, carian, preview, copy, move, rename, delete, import/export melalui SAF, ZIP dan checksum.",
-        "Ia bukan terminal atau runtime Linux; operasi fail terhad kepada workspace dan dokumen yang dipilih pengguna."
+        "Aksara Explorer ialah file manager native untuk workspace Linux. Ia menyediakan navigasi, search, preview, copy, move, rename, delete, import/export melalui SAF, ZIP dan checksum.",
+        "Ia bukan terminal. Operasi fail terhad kepada workspace dan dokumen yang kau pilih."
       ]
     },
     {
@@ -205,8 +207,8 @@
         "monitor ram"
       ],
       "facts": [
-        "System Monitor melaporkan metrik OS, proses aplikasi, statistik sesi PTY yang didaftarkan dan masa round-trip backend yang diukur.",
-        "Ia bukan pemantau semua proses telefon atau pengukur CPU seluruh telefon."
+        "System Monitor membaca metrik OS, proses aplikasi, sesi PTY yang didaftarkan dan round-trip latency backend yang diukur.",
+        "Ia bukan akses kepada semua proses telefon atau ukuran CPU seluruh telefon."
       ]
     },
     {
@@ -218,8 +220,8 @@
         "penyelidikan aksara"
       ],
       "facts": [
-        "Kod Deep Research menyusun kajian berbilang sudut melalui backend, dengan sintesis, metadata sumber, stop, retry dan eksport Markdown.",
-        "Sumber dan tahap bukti bergantung pada alat backend sebenar. Pautan dan domain berlainan bukan jaminan kebenaran."
+        "Deep Research menyusun kajian dari beberapa sudut melalui backend, kemudian menghasilkan sintesis bersama metadata sumber. Ia menyokong stop, retry dan export Markdown.",
+        "Web Intelligence yang sedang dibangunkan menambah pembacaan URL dan crawl terkawal. Bukti sebenar bergantung pada hasil tool, bukan semata-mata jumlah link."
       ]
     },
     {
@@ -230,8 +232,8 @@
         "ffmpeg media"
       ],
       "facts": [
-        "Media Engine menggunakan FFmpeg dalam runtime Linux yang disahkan untuk ekstrak WAV dan klip MP4 daripada media dipilih pengguna, tanpa upload.",
-        "Codec, had input dan ketersediaan FFmpeg menentukan kejayaan operasi."
+        "Media Engine menggunakan FFmpeg dalam runtime Linux untuk ekstrak WAV atau klip MP4 daripada media yang kau pilih, tanpa upload.",
+        "Codec, had input dan pemasangan FFmpeg menentukan sama ada operasi boleh berjalan."
       ]
     },
     {
@@ -243,8 +245,8 @@
         "aksara memory"
       ],
       "facts": [
-        "Aksara Memory memaparkan nota pengguna sebenar mengikut kategori, dengan edit dan pembelajaran setempat daripada kenyataan yang jelas.",
-        "Nota disimpan melalui stor tersulit Android; tiada sintesis automatik seluruh arkib atau panggilan API tambahan untuk pembelajaran setempat."
+        "Aksara Memory memaparkan nota pengguna mengikut kategori. Kau boleh edit nota dan sistem boleh belajar daripada kenyataan yang jelas.",
+        "Nota disimpan dalam stor Android yang dienkripsi. Ia bukan ringkasan automatik seluruh arkib dan tak memerlukan panggilan API tambahan untuk pembelajaran setempat."
       ]
     },
     {
@@ -259,10 +261,24 @@
         "python-deps"
       ],
       "facts": [
-        "Agentic AI menyediakan dua ejen sahaja: OpenCode untuk coding, debugging dan analisis repository; Hermes Agent untuk tugasan berasaskan tools, memori peribadi dan skill yang boleh digunakan semula.",
-        "Kedua-duanya berjalan dalam Kali Linux ARM64 PRoot melalui PTY khusus. Model, konfigurasi provider dan API key ejen berasingan daripada Native Gateway Aksara.",
-        "Hermes menggunakan installer berpandu dengan shallow fetch, checkpoint dan retry; python-deps ialah fasa pemasangan dependencies Python, bukan bukti kegagalan.",
-        "Native System Bridge boleh membaca launcher, checkpoint dan sesi PTY melalui status Agentic AI; status inferens tidak boleh dianggap aktif hanya kerana sesi terbuka. Memori Hermes tidak disalin automatik ke Aksara Memory."
+        "Agentic AI menyediakan OpenCode untuk coding, debugging dan analisis repository, serta Hermes Agent untuk tugasan berasaskan tools, memory dan reusable skills.",
+        "Kedua-duanya berjalan dalam Kali Linux ARM64 PRoot melalui PTY khusus dengan konfigurasi provider masing-masing.",
+        "Hermes menggunakan installer dengan shallow fetch, checkpoint dan retry. python-deps ialah peringkat memasang dependencies Python, bukan bukti installer gagal.",
+        "Native Bridge boleh semak launcher, checkpoint dan sesi PTY. Sesi yang terbuka tak membuktikan inference berjaya. Memory Hermes tak sync secara automatik dengan Aksara Memory."
+      ]
+    },
+    {
+      "id": "web-intelligence",
+      "title": "Aksara Web Intelligence",
+      "aliases": [
+        "web intelligence",
+        "web reader",
+        "web crawler"
+      ],
+      "facts": [
+        "Web Intelligence ialah laluan yang sedang dibangunkan untuk membaca kandungan HTTPS awam, menyelesaikan URL daripada konteks chat dan melakukan crawl terkawal dalam domain yang sama.",
+        "Kandungan yang berjaya dibaca boleh dihantar sebagai bukti kepada provider yang menjawab. Pembaca HTML bukan browser yang menjalankan JavaScript.",
+        "Status akses web sebenar mesti disahkan melalui hasil tool. Jangan anggap PR atau nama feature sebagai bukti deployment berjaya."
       ]
     }
   ]
