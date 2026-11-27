@@ -25,19 +25,29 @@ class AdaptiveMotionEvidenceTest {
         assertEquals(setOf("groq","nvidia","openrouter","typhoon"),online.toSet())
         repeat(100) { seed ->
             val selected = AdaptiveOrbitMotion.select(online,Random(seed))
-            assertTrue(selected.size in 2..4)
+            assertTrue(selected.size in 3..4)
             assertEquals(selected.size,selected.toSet().size)
             assertTrue(selected.all { it in online })
         }
+        val fullOnline = (0 until 8).map { "provider-$it" }
+        val groupSizes = (0 until 100).map { seed ->
+            val group = AdaptiveOrbitMotion.select(fullOnline,Random(seed))
+            assertTrue(group.size in 3..6)
+            assertEquals(group.size,group.toSet().size)
+            assertTrue(group.all { it in fullOnline })
+            group.size
+        }.toSet()
+        assertEquals(setOf(3,4,5,6),groupSizes)
+        assertEquals(2,AdaptiveOrbitMotion.select(listOf("groq","nvidia"),Random(1)).size)
         assertTrue(AdaptiveOrbitMotion.select(emptyList(),Random(1)).isEmpty())
         assertEquals(listOf("groq"),AdaptiveOrbitMotion.select(listOf("groq"),Random(1)))
     }
     @Test fun excursionsRecoverAndStayInsideCanvas() {
         assertEquals(0f,AdaptiveOrbitMotion.excursion(.5f,-1),0f)
-        for(index in 0..3) {
+        for(index in 0..5) {
             assertEquals(0f,AdaptiveOrbitMotion.excursion(0f,index),0f)
             assertEquals(0f,AdaptiveOrbitMotion.excursion(1f,index),0f)
-            assertTrue(AdaptiveOrbitMotion.excursion(index*.06f+.38f,index)>.99f)
+            assertTrue(AdaptiveOrbitMotion.excursion(index*.04f+.38f,index)>.99f)
         }
         for(x in listOf(54f,74f,94f)) for(degrees in 0..359) {
             val angle=degrees*Math.PI/180
