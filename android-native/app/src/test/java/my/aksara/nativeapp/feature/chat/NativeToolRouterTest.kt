@@ -55,6 +55,16 @@ class NativeToolRouterTest {
         )
         assertEquals(listOf("u2","a2"),NativeEpisodicMemory.cloudHistory(rows).map{it.id})
     }
+    @Test fun dualAgentStatusRoutesToReadOnlyLinuxObservation(){
+        for((question,subject) in mapOf("status Agentic AI" to "all","OpenCode dah dipasang ke?" to "opencode","status Hermes Agent" to "hermes","refresh hermes" to "hermes")){
+            val request=NativeToolRouter.explicit(question)
+            assertEquals(question,NativeToolRouter.Tool.LINUX,request?.tool)
+            assertEquals(question,"agents:"+subject,request?.argument)
+        }
+        assertNull(NativeToolRouter.explicit("apa itu Hermes Agent"))
+        assertNull(NativeToolRouter.explicit("jalankan Hermes Agent"))
+        assertNull(NativeToolRouter.explicit("status OpenClaw"))
+    }
     @Test fun pagedInventoryAndProviderDiagnostics(){
         assertEquals("all:1",NativeToolRouter.explicit("senarai semua pakej Linux")?.argument)
         assertEquals("all:2",NativeToolRouter.explicit("pakej Linux halaman 2")?.argument)

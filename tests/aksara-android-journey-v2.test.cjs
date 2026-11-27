@@ -9,14 +9,14 @@ const vmPath = path.join(__dirname, "../android-native/app/src/main/java/my/aksa
 const chapterQuestions = [
   "Siapa Aku?",
   "The Coder Poet",
-  "Apa Target Shaiful?",
+  "Apa Matlamat Aksara?",
   "Macam Mana Shaiful Mula Coding?",
-  "Apa Cerita Twister Kernel?",
-  "Kenapa Dia Beralih ke Puisi?",
+  "Apa Itu Kernel Android?",
+  "Apa Hubungan Kod dan Sastera?",
   "Apa Itu Aksara Moden?",
-  "Macam Mana Dia Menulis Puisi?",
-  "Kenapa Dia Suka Falsafah?",
-  "Macam Mana Cara Dia Berfikir?",
+  "Apa Identiti Penulisan Shaiful?",
+  "Apa Peranan Falsafah dalam Aksara?",
+  "Apa Prinsip Pembangunan Aksara?",
   "Apa Itu Bilik Antara?",
   "Macam Mana Otak Aksara Berfungsi?",
   "Apa Itu Multi A.I. Native?",
@@ -26,19 +26,19 @@ const chapterQuestions = [
   "Apa Itu Aksara Memory?",
   "Macam Mana Memori Aksara Kekal?",
   "Apa Itu Agentic AI?",
-  "Apa Beza OpenCode, OpenClaw dan Hermes?",
+  "Apa Beza OpenCode dan Hermes?",
   "Apa Itu Aksara Kali Linux?",
   "Apa Boleh Buat Dalam Terminal?",
-  "Macam Mana Aksara Hubungkan Sistem Native?",
+  "Macam Mana Native Bridge Berfungsi?",
   "Apa Itu Aksara Intelligence V9?",
   "Macam Mana Skill Dipilih?",
   "Aksara Boleh Belajar Skill Baru?",
   "Apa Beza Core Skill Dengan Learned Skill?",
   "Macam Mana Nak Semak Otak Aksara?",
   "Apa Fungsi Studio dan Deep Research?",
-  "Apa Kesimpulan Tentang Aksara?"
+  "Tentang Aksara A.I dan Shaiful Ridhwan"
 ];
-const chapterFingerprint = "df934fa6";
+const chapterFingerprint = "2ca21737";
 const fingerprint = str => {
   let hash = 0x811c9dc5;
   for(let index=0;index<str.length;index++) {
@@ -54,14 +54,15 @@ test("Android Journey retains revised V9 30 chapter titles, canonical answers an
   assert.equal(fingerprint(JSON.stringify(rows.slice(2,30).map(row=>row.answer))),chapterFingerprint);
   for(const row of rows) assert.ok(typeof row.answer === "string" && row.answer.length > 100, row.question);
   assert.match(rows[0].answer,/Android/);
-  assert.match(rows[1].answer,/Twister Kernel/);
+  assert.match(rows[1].answer,/Kernel Android/);
   assert.match(rows[23].answer,/100 core playbook/);
-  assert.match(rows[29].answer,/Tamat · Kenali Shaiful \(30\/30\)/);
+  assert.match(rows[29].answer,/Tamat · Tentang Aksara A\.I dan Shaiful Ridhwan \(30\/30\)/);
   assert.equal(rows[30].question,"Apa Itu Aksara Local?");
   assert.equal(new Set(rows.map(row=>row.question.toLowerCase())).size,40);
   assert.match(rows[16].answer,/Aksara Memory/);
   assert.match(rows[17].answer,/ON secara lalai/);
-  assert.match(rows[18].answer,/OpenCode, OpenClaw dan Hermes Agent/);
+  assert.match(rows[18].answer,/OpenCode.*Hermes Agent/);
+  assert.doesNotMatch(JSON.stringify(rows),/OpenClaw|Redmi 4X|Twister Kernel/i);
   assert.equal(rows[39].question,"Macam Mana Aksara Ingat Pilihan Lama?");
 });
 

@@ -117,14 +117,14 @@ import java.util.Date
                 val pending=id=="hermes"&&hermesEvidence in setOf("Install pending","Setup required")
                 val pulse=if(active){
                     val transition=rememberInfiniteTransition(label="agent-pulse")
-                    val opacity by transition.animateFloat(initialValue=.35f,targetValue=1f,animationSpec=infiniteRepeatable(tween(1000),RepeatMode.Reverse),label="agent-icon")
+                    val opacity by transition.animateFloat(initialValue=.55f,targetValue=1f,animationSpec=infiniteRepeatable(tween(420),RepeatMode.Reverse),label="agent-icon")
                     opacity
                 }else 1f
                 AksaraGlassSurface(Modifier.fillMaxWidth(),radius=16.dp,blur=8.dp){
                     Column(Modifier.fillMaxWidth().background(accent.copy(alpha=.055f)).padding(9.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
                         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
-                            Box(Modifier.size(36.dp).background(accent.copy(alpha=.12f),androidx.compose.foundation.shape.RoundedCornerShape(11.dp)).border(1.dp,accent.copy(alpha=.55f*pulse),androidx.compose.foundation.shape.RoundedCornerShape(11.dp)),contentAlignment=Alignment.Center){
-                                AksaraIcon(if(id=="opencode")"code" else "brain",Modifier.size(24.dp),accent.copy(alpha=pulse))
+                            Box(Modifier.size(36.dp).background(accent.copy(alpha=.12f+.13f*pulse),androidx.compose.foundation.shape.RoundedCornerShape(11.dp)).border(1.5.dp,accent.copy(alpha=.85f*pulse),androidx.compose.foundation.shape.RoundedCornerShape(11.dp)),contentAlignment=Alignment.Center){
+                                AksaraIcon(if(id=="opencode")"code" else "brain",Modifier.size(24.dp),accent.copy(alpha=.75f+.25f*pulse))
                             }
                             Column(Modifier.weight(1f)){
                                 AksaraText(name,size=15f,line=19f,weight=700,color=accent)
@@ -142,16 +142,14 @@ import java.util.Date
                                 }
                             }
                         }
-                        if(id=="hermes"&&hermesEvidence=="Install pending"&&hermesPhase.isNotBlank()) AksaraText(hermesPhase,size=9f,line=12f,color=accent)
-                        AksaraButton(if(active)"Open "+name else if(id=="hermes"&&hermesEvidence=="Install pending")"Resume Setup" else if(installed && !pending)"Launch "+name else "First Setup · "+name,{
+                        if(id=="hermes"&&hermesEvidence=="Install pending"&&hermesPhase.isNotBlank()) AksaraText(when(hermesPhase){"Installing: python-deps"->"Installing Python dependencies";"Installing: venv"->"Preparing Python environment";"Installing: products"->"Installing Hermes runtime";"Installing: config"->"Preparing configuration";else->hermesPhase},size=9f,line=12f,color=accent)
+                        AksaraButton(if(id=="hermes")"Launch Hermes" else if(active)"Open "+name else if(installed && !pending)"Launch "+name else "First Setup · "+name,{
                             AksaraLinuxRuntime.requestAgent(id)
                             onOpenLinux()
                         },Modifier.fillMaxWidth(),height=34.dp,radius=10.dp,size=11f)
                     }
                 }
             }
-            AksaraButton("Open Kali Linux Distro",onOpenLinux,Modifier.fillMaxWidth(),height=36.dp,size=11f)
-            AksaraText("Aksara Agent Bootstrap V1 · ARM64 / Rootless",size=9f,color=AksaraColors.muted)
         }else{
             val detail=snapshot?.providers?.firstOrNull{it.id==expandedId}
             val normalized=state.providers.firstOrNull{it.first==expandedId}?.second?:"Unverified"
