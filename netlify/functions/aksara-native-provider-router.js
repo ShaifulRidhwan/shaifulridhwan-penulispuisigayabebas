@@ -220,6 +220,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
    if(provider.id==="nvidia"&&reasoningLevel==="high"&&!synthetic){if(extendedNvidia)body.reasoning_effort="high";else body.reasoning_budget=Math.max(512,outputLimit-1000);}
    Mesh.applyBody(provider.id,body,synthetic?"low":reasoningLevel);
    const send=()=>provider.id==="workers_ai"?runWorkersAI(cloudflareAI,provider.model,{...body,reasoning_effort:simple?"low":reasoningLevel},control.signal):fetch(provider.url,{method:"POST",headers,body:JSON.stringify(body),signal:control.signal});
+   if(provider.id==="crowllm"&&!await Mesh.crowFree(model,{signal:control.signal}))throw Object.assign(Error("CrowLLM zero price not verified"),{status:503,reason:"free_price_unverified",retryAfterSeconds:60});
    const res=await send();
    if(!res.ok){
     const e=new Error("Provider HTTP "+res.status);e.status=res.status;
@@ -346,6 +347,7 @@ async function crossReview({question,reply,originalProvider,task="general",timeo
   const body={model:reviewer.model,messages,max_tokens:350,temperature:0};
   if(reviewer.id==="openrouter")openRouterBody(body);
   if(reviewer.id==="groq"){body.reasoning_effort="low";body.include_reasoning=false;}
+  if(reviewer.id==="crowllm"&&!await Mesh.crowFree(reviewer.model,{signal:ctrl.signal}))return null;
   const response=await fetch(reviewer.url,{method:"POST",headers,body:JSON.stringify(body),signal:ctrl.signal});
   if(!response.ok)return null;
   const data=await response.json(),raw=data?.choices?.[0]?.message?.content;
@@ -436,6 +438,7 @@ async function checkStatus(cloudflareAI=null){
     if(provider.id==="openrouter")openRouterBody(probeBody);
     if(provider.id==="groq"){probeBody.reasoning_effort="low";probeBody.include_reasoning=false;}
     Mesh.applyBody(provider.id,probeBody,"low");
+    if(provider.id==="crowllm"&&!await Mesh.crowFree(provider.model,{signal:ctrl.signal}))return {id:provider.id,status:"ready",reason:"free_price_unverified"};
     const response=await fetch(provider.url,{method:"POST",headers,body:JSON.stringify(probeBody),signal:ctrl.signal});
     if(!response.ok){
      // A daily quota is not a transient five-second outage. Respect its reset.

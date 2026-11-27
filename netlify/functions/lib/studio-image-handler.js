@@ -15,10 +15,11 @@ function createHandler({fetchImpl=fetch,reserve=Quota.reserve,env=process.env,ti
     if(!Horde.configured(env))return response(503,{error:'AI Horde belum dikonfigurasi.'});
     const id=Horde.verify(data.ticket,env),signal=AbortSignal.timeout(10000),options={env,fetchFn:fetchImpl,signal};
     if(data.hordeAction==='cancel'){await Horde.cancel(id,options);return response(200,{ok:true,cancelled:true});}
-    const job=await Horde.status(id,options);
+    const job=await Horde.check(id,options);
     if(job.faulted||job.is_possible===false)return response(502,{error:'AI Horde tidak dapat menyiapkan tugasan.'});
     if(!job.done)return response(202,{ok:true,pending:true,queuePosition:Number(job.queue_position)||0,waitSeconds:Number(job.wait_time)||0});
-    const result=job.generations?.find(x=>!x.censored&&typeof x.img==='string');
+    const final=await Horde.status(id,options);
+    const result=final.generations?.find(x=>!x.censored&&typeof x.img==='string');
     const encoded=result?.img||'';if(encoded.length>4700000||! /^[A-Za-z0-9+/]+={0,2}$/.test(encoded))return response(502,{error:'AI Horde tidak memulangkan imej sah.'});
     const bytes=Buffer.from(encoded,'base64'),info=imageInfo(bytes);if(info.width!==512||info.height!==512)return response(502,{error:'Saiz imej Horde tidak sepadan.'});
     return response(200,{ok:true,image:bytes.toString('base64'),...info,modelName:'AI Horde · '+String(result.model||'Queue').slice(0,80)});

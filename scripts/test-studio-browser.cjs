@@ -65,6 +65,9 @@ async function main(){
    const data=route.request().postDataJSON();calls.push({url:route.request().url(),...data});
    if(route.request().url().includes('enhance')&&data.prompt.includes('invalidEnhance'))return route.fulfill({json:{ok:true,prompt:17,note:'Malformed mocked draft'}});
    if(route.request().url().includes('enhance'))return data.prompt.includes('enhance503')?route.fulfill({status:503,json:{error:'AI mock unavailable'}}):route.fulfill({json:{ok:true,prompt:data.prompt+', clear visual composition',method:'ai',note:'Draf ujian. Semak dulu.'}});
+   if(data.hordeAction==='status')return route.fulfill({json:{ok:true,image:png(512,512).toString('base64'),mime:'image/png',modelName:'AI Horde Mock'}});
+   if(data.hordeAction==='cancel')return route.fulfill({json:{ok:true,cancelled:true}});
+   if(data.model==='horde')return route.fulfill({status:202,json:{ok:true,pending:true,ticket:'test-ticket'}});
    if(data.prompt.includes('gateway503'))return route.fulfill({status:503,contentType:'text/html',body:'<html>Upstream unavailable</html>'});
    if(data.prompt.includes('fail429'))return route.fulfill({status:429,json:{error:'Had ujian dicapai.'}});
    if(data.prompt.includes('limit429'))return route.fulfill({status:429,headers:{'Retry-After':'75'},json:{error:'Had 8 percubaan dalam 10 minit dah dicapai.',scope:'studio'}});

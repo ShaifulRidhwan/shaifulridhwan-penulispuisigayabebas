@@ -20,6 +20,7 @@ async function submitImage(prompt,options={}){
  const data=await request("/generate/async",{...options,method:"POST",body:{prompt,params:{n:1,width:512,height:512,steps:20},nsfw:false,censor_nsfw:true,shared:false,r2:false}});
  idPath(data.id);return {id:data.id};
 }
+const check=(id,options)=>request("/generate/check/"+idPath(id),options);
 const status=(id,options)=>request("/generate/status/"+idPath(id),options);
 const cancel=(id,options)=>request("/generate/status/"+idPath(id),{...options,method:"DELETE"});
 // Signed short-lived job receipt, no provider secret or arbitrary URL on the client.
@@ -36,4 +37,4 @@ function verify(ticket,env=process.env,now=Date.now()){
  if(!timingSafeEqual(Buffer.from(signature),Buffer.from(expected)))throw Object.assign(Error("Invalid Horde receipt"),{status:403});
  idPath(id);return id;
 }
-module.exports={configured,probe,submitImage,status,cancel,issue,verify};
+module.exports={configured,probe,submitImage,check,status,cancel,issue,verify};

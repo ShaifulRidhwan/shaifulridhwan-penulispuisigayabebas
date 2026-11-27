@@ -5,7 +5,7 @@ const NEW_PROVIDERS=Object.freeze([
  {id:"zai",key:"ZAI_API_KEY",allow:null,url:"https://api.z.ai/api/paas/v4/chat/completions",model:"glm-4.7-flash"},
  {id:"typhoon",key:"TYPHOON_API_KEY",allow:null,url:"https://api.opentyphoon.ai/v1/chat/completions",model:"typhoon-v2.5-30b-a3b-instruct"},
  {id:"sealion",key:"SEALION_API_KEY",allow:null,url:"https://api.sea-lion.ai/v1/chat/completions",model:"aisingapore/Llama-SEA-LION-v3.5-70B-R"},
- {id:"crowllm",key:"CROWLLM_API_KEY",allow:null,url:"https://crowllm.com/v1/chat/completions",model:"mimo-v2.6-flash:free"}
+ {id:"crowllm",key:"CROWLLM_API_KEY",allow:null,url:"https://crowllm.com/v1/chat/completions",model:"solar-mini4:free"}
 ]);
 function effort(q,n={},purpose="chat"){
  if(purpose!=="chat")return n.effort||"low";
@@ -28,4 +28,26 @@ function prior(id,level,task){
  const table=level==="high"?["gemini","zai","groq","nvidia","workers_ai","sealion","typhoon","crowllm","openrouter"]:level==="medium"?["gemini","groq","zai","typhoon","sealion","nvidia","workers_ai","crowllm","openrouter"]:["groq","typhoon","gemini","sealion","zai","workers_ai","nvidia","crowllm","openrouter"];
  const i=table.indexOf(id);return (i<0?table.length:i)*4+(task==="technical"&&id==="typhoon"?5:0);
 }
-module.exports={CHAT_PROVIDERS,NEW_PROVIDERS,effort,budget,applyBody,prior};
+// A :free suffix alone is not evidence of a zero price. Fail closed on unknown
+// metadata, nonzero token ratios, fixed-price models or inaccessible pricing.
+let priceCache={at:0,allowed:false};
+function crowZeroPrice(payload,model){
+ const list=Array.isArray(payload)?payload:Array.isArray(payload?.data)?payload.data:Array.isArray(payload?.data?.models)?payload.data.models:[];
+ const row=list.find(r=>(r.model_name||r.model||r.id)===model);
+ if(!row||!model.endsWith(":free"))return false;
+ const numericZero=x=>x!==undefined&&x!==null&&x!==""&&Number(x)===0;
+ if(row.quota_type!==undefined&&Number(row.quota_type)!==0)return false;
+ if(row.model_price!==undefined&&Number(row.model_price)>0)return false;
+ return numericZero(row.model_ratio);
+}
+async function crowFree(model,{fetchFn=fetch,signal,now=Date.now()}={}){
+ if(model!==NEW_PROVIDERS.find(p=>p.id==="crowllm").model)return false;
+ if(priceCache.at&&now-priceCache.at<60000)return priceCache.allowed;
+ let allowed=false;
+ try{
+  const response=await fetchFn("https://crowllm.com/api/pricing",{signal:signal?AbortSignal.any([signal,AbortSignal.timeout(2500)]):AbortSignal.timeout(2500),redirect:"error"});
+  if(response.ok)allowed=crowZeroPrice(await response.json(),model);
+ }catch(_){}
+ priceCache={at:now,allowed};return allowed;
+}
+module.exports={CHAT_PROVIDERS,NEW_PROVIDERS,effort,budget,applyBody,prior,crowZeroPrice,crowFree};
