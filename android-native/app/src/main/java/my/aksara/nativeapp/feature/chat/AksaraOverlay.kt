@@ -125,7 +125,7 @@ import my.aksara.nativeapp.feature.tools.*
                                     AksaraText(title,size=16f,line=20.8f,weight=700,tracking=.4f)
                                 }
                             }else AksaraText(title,size=16f,line=20.8f,weight=700,tracking=.4f)
-                            val subtitle=when(kind){"connection"->if(expandedProviderId.isBlank()) "10 AI · 1 Intelligence. Routing ikut tugasan, latency dan kemampuan." else "";"code"->"Lima runtime untuk menjalankan kod termasuk C++20. Pratonton HTML/CSS diasingkan dalam sandbox. Runtime lain hanya disahkan selepas kod berjaya dijalankan.";"terminal"->"Terminal native dalam proses berasingan. Shell Android, bukan shell server.";"thinking"->"Strategi kognitif dan jejak permintaan sebenar.";"attachments"->"Pilih bahan untuk dihantar bersama mesej.";"game-hub"->"Pilih permainan";else->""}
+                            val subtitle=when(kind){"connection"->if(expandedProviderId.isBlank()) "Unified Intelligence · Adaptive Routing · Neural Core." else "";"code"->"Lima runtime untuk menjalankan kod termasuk C++20. Pratonton HTML/CSS diasingkan dalam sandbox. Runtime lain hanya disahkan selepas kod berjaya dijalankan.";"terminal"->"Terminal native dalam proses berasingan. Shell Android, bukan shell server.";"thinking"->"Strategi kognitif dan jejak permintaan sebenar.";"attachments"->"Pilih bahan untuk dihantar bersama mesej.";"game-hub"->"Pilih permainan";else->""}
                             if(subtitle.isNotEmpty()){Spacer(Modifier.height(8.dp));AksaraText(subtitle,size=if(kind=="code")11.5f else 12f,line=18.6f,color=Color(0xffc4bfba))}
                         }
                         AksaraButton("×",onClose,Modifier.width(36.dp),size=22f,height=37.dp,radius=10.dp)
