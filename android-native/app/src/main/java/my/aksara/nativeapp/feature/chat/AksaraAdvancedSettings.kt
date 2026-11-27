@@ -241,6 +241,9 @@ internal object AksaraTechRegistry {
                         size=10f,line=15f,color=AksaraColors.muted)
                 }
             }
+            group=="Netlify Environment" -> {
+                AksaraNetlifyEnvironment(state,onRefresh)
+            }
             group.isNotBlank() -> {
                 AksaraText(group,size=16f,weight=700,family=AksaraTypography.heading)
                 AksaraTechRegistry.presentationModules(group).forEach { module ->
@@ -252,6 +255,7 @@ internal object AksaraTechRegistry {
                 AksaraTechRegistry.groups.forEach { (name,icon,description) ->
                     AdvancedCard(icon,name,description){group=name}
                 }
+                AdvancedCard("settings","Netlify Environment","Katalog konfigurasi · status dan nilai bukan rahsia"){group="Netlify Environment"}
             }
         }
     }
