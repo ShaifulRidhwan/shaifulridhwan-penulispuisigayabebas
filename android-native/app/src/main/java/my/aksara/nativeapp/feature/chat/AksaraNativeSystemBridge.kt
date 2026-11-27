@@ -324,7 +324,7 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
     }
     private suspend fun generateStudio(r:NativeToolRouter.Request):ChatEvent.Done{
         if(!NativeResourceGovernor.allowExtraWork(context))return unavailable(r,"sumber peranti tidak mengizinkan penjanaan Studio")
-        val prompt=my.aksara.nativeapp.feature.studio.StudioRules.prompt(r.argument)
+        val prompt=my.aksara.nativeapp.feature.studio.StudioRules.prompt(StudioIntent.visualPrompt(r.argument))
         val result=my.aksara.nativeapp.feature.studio.StudioGateway.generate(prompt,"schnell","none","balanced","1:1")
         try{
             val row=my.aksara.nativeapp.feature.studio.StudioHistoryStore(context).save(result.bitmap,"CLOUD",result.model,prompt,result.elapsed,null,"1:1","balanced","none")
