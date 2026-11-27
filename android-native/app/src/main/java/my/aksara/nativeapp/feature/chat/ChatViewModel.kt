@@ -42,6 +42,7 @@ internal object ChatResponseLifecycle {
         "context" -> "Menyediakan konteks"
         "recall" -> "Mencari ingatan sesi setempat"
         "native_tool" -> "Menyemak modul native"
+        "semantic_intent" -> "Memahami niat · Semantic Routing"
         "connecting" -> "Menghubungi backend"
         "streaming" -> "Menjana respons"
         "finalizing" -> "Menyimpan jawapan"
@@ -343,8 +344,23 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 val explicitAgent=!publicOnly&&question.trim().startsWith("/agent native:",ignoreCase=true)
                 val automaticAgent=if(!publicOnly&&BuildConfig.NATIVE_CORE_ENABLED&&effective==null&&documentText.isBlank())LiveExecutionIntent.agentObjective(question)else null
                 val nativeAgent=explicitAgent || automaticAgent!=null
-                val nativeRequest=if(!publicOnly&&BuildConfig.NATIVE_CORE_ENABLED&&effective==null&&documentText.isBlank())
-                    (if(nativeAgent)NativeRuntimePlanner.agentPlan(automaticAgent?.let{"/agent native: "+it}?:question) else NativeRuntimePlanner.plan(LiveExecutionIntent.nativeQuestion(question),previous))?.let{NativeRuntimePlanner.adapt(it,savedContext)} else null
+                val nativeEligible=!publicOnly&&BuildConfig.NATIVE_CORE_ENABLED&&effective==null&&documentText.isBlank()
+                val localCandidate=if(nativeEligible)
+                    (if(nativeAgent)NativeRuntimePlanner.agentPlan(automaticAgent?.let{"/agent native: "+it}?:question) else NativeRuntimePlanner.plan(LiveExecutionIntent.nativeQuestion(question),previous)) else null
+                val localImage=localCandidate?.requests?.singleOrNull()?.takeIf{it.tool==NativeToolRouter.Tool.STUDIO_GENERATE}
+                var semanticResolved=false
+                // Explicit Studio requests also use model reasoning and prompt enhancement; the local classifier is outage recovery.
+                val selected=if(localImage!=null&&!nativeAgent){
+                    mutable.update{it.copy(responsePhase="semantic_intent")}
+                    val intentQuestion=if(StudioIntent.explicitRepeat(question))"jana imej: "+localImage.argument else question
+                    val decision=SemanticNativeActions.resolve(api,intentQuestion)
+                    ensureActive()
+                    semanticResolved=decision!=null
+                    if(decision==null)localCandidate
+                    else if(decision.action=="studio.generate")SemanticNativeActions.plan(decision,intentQuestion)
+                    else null
+                }else localCandidate
+                val nativeRequest=selected?.let{NativeRuntimePlanner.adapt(it,savedContext)}
                 if(nativeRequest!=null||nativeAgent){
                     mutable.update{it.copy(responsePhase="native_tool",executionTools=nativeRequest?.requests?.associate{r->r.tool.id to "queued"}?:emptyMap())}
                     val progress:(String,String)->Unit={tool,status->
@@ -590,6 +606,10 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     learningLedger=savedContext.learning,semanticTopics=semanticTopics
                 )
                 if(BuildConfig.NATIVE_CORE_ENABLED){
+                    if(nativeEligible&&episode==null){
+                        payload.put("nativeIntentRouting",true)
+                        if(semanticResolved)payload.put("nativeIntentResolved",true)
+                    }
                     if(!publicOnly&&episode?.cloud==true&&recalled.isNotEmpty())payload.put("episodicContext",NativeEpisodicMemory.context(recalled))
                     payload.put("contextFallback",getApplication<Application>().getSharedPreferences("aksara_native_routing",android.content.Context.MODE_PRIVATE).getBoolean("context_fallback",true))
                     completed.lastOrNull{it.role=="assistant"&&!it.incomplete}?.provider?.let{payload.put("preferredProvider",it)}
@@ -647,8 +667,33 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 val newsFallbackEligible=!BuildConfig.NATIVE_CORE_ENABLED&&effective==null&&documentText.isBlank()&&AksaraPublicNews.eligible(question)
                 val news=if(newsFallbackEligible)AksaraPublicNews.fetch()else null
                 val events=if(news!=null)kotlinx.coroutines.flow.flowOf<ChatEvent>(news)else api.chat(payload)
-                withTimeout(120_000L){ events.collect { event ->
+                withTimeout(120_000L){ events.collect { incoming ->
                     if (activeRequestId != requestId) return@collect
+                    // The gateway returns a typed handoff before streaming text; execute once in this turn.
+                    val directive=(incoming as? ChatEvent.Done)?.nativeAction
+                    val event:ChatEvent=if(directive!=null){
+                        val plan=if(nativeEligible&&!sawFirstDelta&&finishedEvent==null&&episode==null)
+                            SemanticNativeActions.plan(directive,question) else null
+                        if(plan==null)incoming.copy(reply="Laluan modul tidak dapat disahkan untuk permintaan ini. Tiada tindakan dijalankan.",nativeAction=null)
+                        else {
+                            val tool=plan.requests.single().tool
+                            mutable.update{it.copy(responsePhase="native_tool",executionTools=mapOf(tool.id to "queued"))}
+                            val progress:(String,String)->Unit={id,status->
+                                if(activeRequestId==requestId)mutable.update{it.copy(executionTools=it.executionTools+(id to status))}
+                            }
+                            val actual=if(tool==NativeToolRouter.Tool.PROVIDER_HEALTH){
+                                progress(tool.id,"running")
+                                refreshProviders(false).join()
+                                val snapshot=state.value.providerHealth
+                                progress(tool.id,if(snapshot==null)"unavailable" else "returned")
+                                ChatEvent.Done(if(snapshot==null)"Diagnostik provider belum tersedia." else "**Diagnostik Multi A.I.**\n\n"+state.value.providers.joinToString("\n"){(id,status)->"$id · $status"},
+                                    "aksara_local",emptyList(),model="native-system-bridge-v6",researchStatus=if(snapshot==null)"native_unavailable" else "native_observation",toolsUsed=listOf(tool.id),evidenceLevel=if(snapshot==null)"no_external_evidence" else "native_observation")
+                            }else nativeBridge.executePlan(plan,progress)
+                            ensureActive()
+                            if(activeRequestId!=requestId)return@collect
+                            actual
+                        }
+                    }else incoming
                     if (event is ChatEvent.Delta) {
                         if (!sawFirstDelta) {
                             sawFirstDelta = true
@@ -673,6 +718,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                                 model = event.model.takeIf { it.isNotBlank() },
                                 researchStatus = event.researchStatus.takeIf { it.isNotBlank() },
                                 toolsUsed = event.toolsUsed.take(12),
+                                studioImageId = event.studioImageId,
                                 evidenceLevel = event.evidenceLevel,
                                 reviewApplied = event.reviewApplied)
                         }
