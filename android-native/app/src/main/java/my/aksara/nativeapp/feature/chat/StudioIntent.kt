@@ -17,6 +17,15 @@ internal object StudioIntent {
         """^(?:prompt|arahan|tutorial|panduan|cara|how to|code|kod|skrip|script|command|perintah|semula|again|tadi|tersebut|itu|tu|ini|this|that|the same|daripada (?:fail|lampiran)|from (?:the )?(?:file|attachment))(?:\s|:|$)""",
         RegexOption.IGNORE_CASE
     )
+    fun explicitRepeat(question: String): Boolean =
+        Regex("""^(?:jana semula|hasilkan semula|buat semula|regenerate|generate again)(?:\s+(?:imej|image|gambar|picture))?(?:\s+(?:tadi|tu|itu|again))?[!.]?$""",RegexOption.IGNORE_CASE).matches(question.trim()) &&
+            Regex("""\b(?:imej|image|gambar|picture)\b""",RegexOption.IGNORE_CASE).containsMatchIn(question)
+    /** Non-destructive visual guidance. Keep the original request; respect explicit framing. */
+    fun visualPrompt(prompt: String): String {
+        val garment = Regex("""\b(?:bergaun|gaun|dress|gown|pakaian|outfit)\b""",RegexOption.IGNORE_CASE).containsMatchIn(prompt)
+        val framing = Regex("""\b(?:close.up|headshot|portrait|potret|wajah|muka|full.body|full.length|seluruh badan|separuh badan|pinggang|waist)\b""",RegexOption.IGNORE_CASE).containsMatchIn(prompt)
+        return if(garment && !framing && prompt.length <= 400) prompt + ". Show the requested garment clearly, with enough framing to see its design." else prompt
+    }
     fun prompt(question: String): String? {
         val text = question.trim()
         if(text.length !in 1..500 || text.contains('\n') || text.contains('\r')) return null
