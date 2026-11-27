@@ -402,8 +402,8 @@ async function handler(event){
     try{await GlobalGuard.reserve({ip,purpose:"health",signal:event.signal});}catch(_){probe=false;}
    }
   }
-  const [freeModels,rows]=await Promise.all([catalog,probe?probeProviders(ai):Promise.resolve(cached?healthProbes.rows:[])]);
-  return response(200,{...statusSnapshot(ai,freeModels,rows),probeStatus:p.probe!==true?"not_requested":!probe?"restricted_or_rate_limited":rows.length?"completed":"no_eligible_provider"});
+  const [freeModels,rows,providerCatalog]=await Promise.all([catalog,probe?probeProviders(ai):Promise.resolve(cached?healthProbes.rows:[]),probe?Potential.discoverModels({providers:Router.configured(ai),signal:event.signal}):Promise.resolve([])]);
+  return response(200,{...statusSnapshot(ai,freeModels,rows),providerCatalog,probeStatus:p.probe!==true?"not_requested":!probe?"restricted_or_rate_limited":rows.length?"completed":"no_eligible_provider"});
  }
  if(!flags.aiEnabled)return response(503,{error:"Native Gateway dalam penyelenggaraan."});
  const ip=String(event.headers?.["x-nf-client-connection-ip"]||"unknown").split(",")[0];
