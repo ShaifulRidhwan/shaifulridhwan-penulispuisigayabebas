@@ -519,3 +519,12 @@ test("web reader V2 sitemap only accepts safe same-origin URLs",()=>{
  assert.equal(W.robotsPolicy("User-agent: *\nDisallow: /private\nAllow: /private/public").allow("https://example.org/private/public"),true);
  assert.equal(W.robotsPolicy("User-agent: *\nDisallow: /private").allow("https://example.org/private/hidden"),false);
 });
+
+
+test("all native provider prompts distinguish app tools from text inference",()=>{
+ const s=G.systemFor(G.validate(req({question:"jana image wanita bergaun ayu"})));
+ assert.match(s,/Studio Antara menjana imej melalui Cloud FLUX/);
+ assert.match(s,/Provider fallback tidak menghapuskan keupayaan aplikasi/);
+ assert.match(s,/laluan Studio belum dilaksanakan/);
+ assert.match(s,/tanpa bukti runtime/);
+});
