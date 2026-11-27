@@ -70,7 +70,7 @@ internal fun AksaraSettings(
     fun back(){notice="";when{privacyPage->privacyPage=false;intelligencePage->intelligencePage=false;advancedPage->advancedPage=false;expanded.isNotBlank()->expanded="";else->onClose()}}
     androidx.activity.compose.BackHandler(expanded.isNotBlank()||advancedPage||privacyPage||intelligencePage){back()}
     AksaraGlassModal(onClose = onClose,
-        preferredHeight = when { advancedPage&&!advancedDetail->392.dp; intelligencePage&&!intelligenceDetail->665.dp; expanded.isBlank()&&!advancedPage&&!privacyPage&&!intelligencePage->630.dp; else->665.dp }) {
+        preferredHeight = when { advancedPage->665.dp; intelligencePage&&!intelligenceDetail->665.dp; expanded.isBlank()&&!advancedPage&&!privacyPage&&!intelligencePage->630.dp; else->665.dp }) {
         Column(Modifier.fillMaxSize().padding(16.dp)) {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                     if((expanded.isNotBlank()||advancedPage||privacyPage||intelligencePage)&&!(advancedPage&&advancedDetail)&&!(intelligencePage&&intelligenceDetail)){
@@ -86,7 +86,7 @@ internal fun AksaraSettings(
                 }
                 Spacer(Modifier.height(10.dp))
                 key(expanded,privacyPage,advancedPage,intelligencePage) {
-                AksaraModalPages(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp), enabled=privacyPage || expanded.isNotBlank() || (advancedPage && advancedDetail) || (intelligencePage && intelligenceDetail)) {
+                AksaraModalPages(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp), enabled=privacyPage || expanded.isNotBlank() || advancedPage || (intelligencePage && intelligenceDetail)) {
                     if(privacyPage) {
                         AksaraPrivacyDataControl(onBack={privacyPage=false},onExport=onExport,onErase=onErase)
                     } else if(advancedPage) {
