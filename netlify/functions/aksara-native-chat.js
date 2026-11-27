@@ -66,11 +66,12 @@ function validate(p){
  // Only a public URL is extracted from user-authored turns; never forward the history to the reader.
  const webAllowed=purpose==="chat"&&!deny&&!PRIVATE.test(q)&&!episode&&!doc&&!media.length&&!files.length;
  const directUrl=webAllowed?Cap.safePublicUrl(q):null;
- const followUrl=webAllowed&&!directUrl?Research.followUpUrl(q,history):null;
+ const officialHistory=history.slice(-8).map(m=>m.role==="assistant"&&m.content.includes(ORIGIN+"/")?{role:"user",content:ORIGIN+"/"}:m);
+ const followUrl=webAllowed&&!directUrl?Research.followUpUrl(q,history)||Research.followUpUrl(q,officialHistory):null;
  const crawl=webAllowed&&/\b(crawl|crawler|merayap|rayap|teroka)\b/i.test(q);
- const crawlUrl=crawl&&!directUrl&&!followUrl?history.slice(-18).reverse().filter(m=>m.role==="user").map(m=>Cap.safePublicUrl(m.content)).find(Boolean):null;
+ const crawlUrl=crawl&&!directUrl&&!followUrl?history.slice(-18).reverse().filter(m=>m.role==="user").map(m=>Cap.safePublicUrl(m.content)).find(Boolean)||officialHistory.slice().reverse().filter(m=>m.role==="user").map(m=>Cap.safePublicUrl(m.content)).find(Boolean):null;
  const url=directUrl||followUrl||crawlUrl||null;
- const explicitWebSearch=webAllowed&&!url&&n.task==="research"&&/\b(cari|carian|search|google|berita|terkini|latest|semak fakta|research|penyelidikan|kajian)\b/i.test(q);
+ const explicitWebSearch=webAllowed&&(!privateContext||contextFallback)&&!url&&n.task==="research"&&/\b(cari|carian|search|google|berita|terkini|latest|semak fakta|research|penyelidikan|kajian)\b/i.test(q);
  const search=webAllowed&&(!!publicQuery||n.search===true&&!privateContext||explicitWebSearch);
  const previousTopic=search&&/\b(tu|itu|tadi|tersebut|dia|lagi)\b/i.test(q)?history.slice(-18).reverse().find(m=>m.role==="user"&&m.content.length<=100&&!PRIVATE.test(m.content)&&!Cap.safePublicUrl(m.content)&&!/@|https?:/i.test(m.content))?.content:"";
  const webQuery=publicQuery||((previousTopic?previousTopic+" "+q:q).slice(0,180));
@@ -176,7 +177,7 @@ async function gemini(r,system,question,tools,{signal,onDelta,deadline,firstBudg
  const parts=[{text:question},...r.media.map(m=>({inlineData:{mimeType:m.mimeType,data:m.data}})),...r.files.map(m=>({fileData:{mimeType:m.mimeType,fileUri:m.fileUri}}))];
  if(contents.at(-1)?.role==="user")contents.at(-1).parts.push(...parts);else contents.push({role:"user",parts});
  const body={systemInstruction:{parts:[{text:system}]},contents,
-  generationConfig:{maxOutputTokens:r.purpose==="reflection"?500:r.purpose==="summary"?1400:r.outputBudget||2500,
+  generationConfig:{maxOutputTokens:r.purpose==="reflection"?500:r.purpose==="summary"?1400:r.purpose==="chat"?4400:r.outputBudget||2500,
   thinkingConfig:{thinkingLevel:r.effort},...(r.purpose==="reflection"?{responseMimeType:"application/json"}:{})},...(tools.length?{tools}:{})};
  try{
   const call=()=>fetchFn("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+(onDelta?":streamGenerateContent?alt=sse":":generateContent"),{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify(body),signal:control.signal});
@@ -423,7 +424,7 @@ async function handler(event){
      const reduced=r.safeContextFallback?safeFallbackContext(r):r;
      const fallbackQuestion=r.safeContextFallback?contextFor(reduced,{sources:[]}).question:question;
      const fallbackSystem=r.safeContextFallback?systemFor(reduced)+"\nSebahagian konteks tidak tersedia pada laluan ini. Jangan reka ingatan; jawab soalan semasa setakat maklumat tersedia.":system;
-     answer=await Router.complete({cloudflareAI:ai,system:fallbackSystem,history:reduced.history,question:fallbackQuestion,maxTokens:Math.min(4400,r.outputBudget||4400),only:[provider],nativeTransport:true,deadline,timeoutMs:Math.min(r.effort==="high"?11000:8000,providerWindow(deadline-Date.now(),order.length-index-1)),signal:control.signal,onDelta:emit,reasoningLevel:r.effort,task:r.task==="critical"?"critique":r.task,webIntent:flags.toolExecutionEnabled&&!r.safeContextFallback&&!r.privateContext&&!research.sources.length?{question:r.url||r.webQuery||r.q,search:r.search,hasLink:!!r.url,privateContext:false}:null});
+     answer=await Router.complete({cloudflareAI:ai,system:fallbackSystem,history:reduced.history,question:fallbackQuestion,maxTokens:r.purpose==="chat"?4400:Math.min(4400,r.outputBudget||4400),only:[provider],nativeTransport:true,deadline,timeoutMs:Math.min(r.effort==="high"?11000:8000,providerWindow(deadline-Date.now(),order.length-index-1)),signal:control.signal,onDelta:emit,reasoningLevel:r.effort,task:r.task==="critical"?"critique":r.task,webIntent:flags.toolExecutionEnabled&&!r.safeContextFallback&&!r.privateContext&&!research.sources.length?{question:r.url||r.webQuery||r.q,search:r.search,hasLink:!!r.url,privateContext:false}:null});
     }
     if(answer?.reply){attempted.push({provider,status:200,latencyMs:Date.now()-started});if(r.purpose==="chat")Runtime.observe(provider,true,Date.now()-started);break;}
     const failed=answer?.attempts?.find(a=>a.provider===provider);
