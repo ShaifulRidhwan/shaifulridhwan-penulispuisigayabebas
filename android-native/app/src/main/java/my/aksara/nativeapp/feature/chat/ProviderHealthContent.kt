@@ -179,7 +179,7 @@ import java.util.Date
                     }
                     if(expandedId=="openrouter"&&(snapshot?.catalogTotal?:0)>0) AksaraText("Katalog: "+snapshot!!.catalogTotal+" model disenaraikan",size=9f,line=13f,color=AksaraColors.muted)
                     snapshot?.potential?.firstOrNull{it.id==expandedId}?.let{group->
-                        group.catalogCount?.takeUnless{expandedId=="openrouter"&&(snapshot?.catalogTotal?:0)>0}?.let{AksaraText("Model metadata: $it",size=9f,line=12f,color=AksaraColors.muted)}
+                        group.catalogCount?.let{AksaraText("Model metadata: $it",size=9f,line=12f,color=AksaraColors.muted)}
                         AksaraText("CAPABILITY · "+group.features.count{it.configured}+"/"+group.features.size+" configured",size=10f,weight=650,color=AksaraColors.gold)
                         group.features.chunked(2).forEach{pair->
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
