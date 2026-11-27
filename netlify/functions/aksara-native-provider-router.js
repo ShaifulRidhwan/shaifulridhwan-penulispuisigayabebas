@@ -9,6 +9,7 @@ const {boundedHistory,boundedText,requestControl,readSSE}=require("./lib/aksara-
 const Registry=require("./aksara-native-model-registry-v5");
 const CircuitV7=require("./aksara-circuit-breaker-v7").create();
 const Capabilities=require("./aksara-capabilities");
+const Potential=require("./aksara-native-provider-potential");
 const cooldown=new Map();
 const freeQuotaFailures=new Map(); // 402: real upstream free-quota exhaustion, not a 15-second outage.
 const FREE_QUOTA_RECHECK_MS=15*60*1000;
@@ -75,7 +76,7 @@ async function runWorkersAI(ai,model,body,signal){
   // Cloudflare GLM model schema: enable_thinking, not reasoning_effort,
   // is the authoritative switch. Avoid hidden reasoning on lightweight turns.
   chat_template_kwargs:{enable_thinking:effort==="high",clear_thinking:true},
-  store:false},{signal});}
+  store:false,...(body.tools?{tools:body.tools,tool_choice:body.tool_choice,parallel_tool_calls:false}:{}),...(body.response_format?{response_format:body.response_format}:{})},{signal});}
  catch(err){
   // Only a bounded classification, never provider raw errors, prompts or API keys.
   const message=String(err?.message||"").toLowerCase();
@@ -128,7 +129,7 @@ function blockedClassifierPrefix(text){
 function errorToCooldown(status){
  return status===429?60000:status>=500||status===408?20000:status===401||status===403||status===404?300000:15000;
 }
-async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,bufferedTimeoutMs=timeoutMs,deadline=Date.now()+15000,signal,onDelta,skip=[],only=null,reasoningLevel="medium",task="general",prefer="",reaction=false,firstResponseDeadline=deadline,systemPrefix="",mediaImages=[],cloudflareAI=null,webIntent=null,nativeTransport=true,synthetic=false,format="default"}){
+async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,bufferedTimeoutMs=timeoutMs,deadline=Date.now()+15000,signal,onDelta,skip=[],only=null,reasoningLevel="medium",task="general",prefer="",reaction=false,firstResponseDeadline=deadline,systemPrefix="",mediaImages=[],cloudflareAI=null,webIntent=null,nativeTransport=true,synthetic=false,format="default",functionTask=null}){
  const images=Array.isArray(mediaImages)?mediaImages.slice(0,3).filter(x=>
    x&&["image/jpeg","image/png","image/webp"].includes(x.mimeType)&&
    typeof x.data==="string"&&x.data.length<=4800000&&/^[A-Za-z0-9+/]+={0,2}$/.test(x.data)):[];
@@ -183,7 +184,9 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
    if(!nativeTransport&&(provider.id==="openrouter"||provider.id==="workers_ai")){
     providerMessages=[{...providerMessages[0],content:providerMessages[0].content+freeQuality(task,reasoningLevel)},...providerMessages.slice(1)];
    }
-   const builtTools=format==="json"?[]:Capabilities.offered(provider.id,webIntent||{});
+   const localFunction=!!functionTask&&["groq","workers_ai","openrouter"].includes(provider.id)&&format!=="json";
+   let functionExecuted=false;
+   const builtTools=localFunction?[Potential.functionTool()]:format==="json"?[]:Capabilities.offered(provider.id,webIntent||{});
    if(builtTools.length){
      // Older fallback prompt claimed web tools were absent. Correct it for this request.
      providerMessages=providerMessages.map((m,i)=>m.role==="system"
@@ -197,8 +200,9 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
      // Buffered result carries executed_tools metadata; SSE deltas do not.
      delete body.stream;
    }
+   if(localFunction)body.tool_choice="required";
    if(provider.id==="groq"&&builtTools.some(t=>t.type==="browser_search"||t.type==="code_interpreter"))body.tool_choice="required";
-   if(format==="json"&&!builtTools.length){delete body.stream;if(["groq","openrouter"].includes(provider.id))body.response_format={type:"json_object"};}
+   if(format==="json"&&!builtTools.length){delete body.stream;if(["groq","openrouter","workers_ai"].includes(provider.id))body.response_format={type:"json_object"};}
    if(provider.id==="openrouter")openRouterBody(body,["low","medium","high"].includes(reasoningLevel)?reasoningLevel:"low");
    // Groq GPT-OSS 120B supports bounded effort. Never return hidden reasoning to visitors.
    if(provider.id==="groq"){
@@ -206,7 +210,8 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
      body.include_reasoning=false;
    }
    if(provider.id==="nvidia"&&reasoningLevel==="high"&&!synthetic)body.chat_template_kwargs={enable_thinking:true};
-   const res=provider.id==="workers_ai"?await runWorkersAI(cloudflareAI,provider.model,{...body,reasoning_effort:simple?"low":reasoningLevel},control.signal):await fetch(provider.url,{method:"POST",headers,body:JSON.stringify(body),signal:control.signal});
+   const send=()=>provider.id==="workers_ai"?runWorkersAI(cloudflareAI,provider.model,{...body,reasoning_effort:simple?"low":reasoningLevel},control.signal):fetch(provider.url,{method:"POST",headers,body:JSON.stringify(body),signal:control.signal});
+   const res=await send();
    if(!res.ok){
     const e=new Error("Provider HTTP "+res.status);e.status=res.status;
     const details=await res.json().catch(()=>({}));
@@ -254,6 +259,17 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
     control.extend(Math.min(bufferedTimeoutMs,firstResponseDeadline-Date.now()));
     data=await res.json();
    }
+   if(localFunction&&!data?.error){
+    const message=data?.choices?.[0]?.message;
+    const calls=message?.tool_calls;
+    const call=Array.isArray(calls)&&calls.length===1?calls[0]:null;
+    const result=call?.type==="function"&&typeof call.id==="string"&&call.id.length<=200?Potential.executeFunction(call.function?.name,call.function?.arguments,functionTask):null;
+    if(!result||control.signal.aborted||deadline-Date.now()<1000)throw Object.assign(new Error("Invalid function call"),{status:502,reason:"invalid_function_call"});
+    body.messages=[...body.messages,{role:"assistant",content:message.content||null,tool_calls:calls,...(message.reasoning_details?{reasoning_details:message.reasoning_details}:{})},{role:"tool",tool_call_id:call.id,content:JSON.stringify(result)}];
+    body.tool_choice="none";
+    const second=await send();if(!second.ok)throw Object.assign(new Error("Function response failed"),{status:second.status,reason:"function_response_failed"});
+    data=await second.json();functionExecuted=true;
+   }
    if(data?.error)throw Object.assign(new Error("Provider gateway error"),{status:Number(data.error.code)||502,reason:"gateway_error"});
    const reply=data?.choices?.[0]?.message?.content;
    const text=typeof reply==="string"?reply:Array.isArray(reply)?reply.filter(p=>p.type==="text").map(p=>p.text).join(""):"";
@@ -276,7 +292,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
    }
    const finishReason=String(data?.choices?.[0]?.finish_reason||"");
    return {reply:text.trim().slice(0,40000),provider:provider.id,model:data.model||provider.model,usage:data.usage||null,partial:finishReason==="length"||text.length>40000,task,attempts,elapsedMs:Date.now()-attemptStarted,
-     reasoningRequested:reasoningLevel,reasoningParameterSent:provider.id==="groq"||provider.id==="workers_ai"||!!body.reasoning||!!body.chat_template_kwargs,toolsOffered:builtTools.map(t=>t.type),toolsUsed:Capabilities.executed(provider.id,data)};
+     reasoningRequested:reasoningLevel,reasoningParameterSent:provider.id==="groq"||provider.id==="workers_ai"||!!body.reasoning||!!body.chat_template_kwargs,toolsOffered:builtTools.map(t=>t.type),toolsUsed:[...Capabilities.executed(provider.id,data),...(functionExecuted?["native_function_calculator"]:[])]};
   }catch(err){
    if(signal?.aborted)throw err;
    if(emitted){
