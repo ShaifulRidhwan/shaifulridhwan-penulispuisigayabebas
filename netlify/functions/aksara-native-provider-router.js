@@ -150,9 +150,9 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
  const available=configured(cloudflareAI);
  // Prefer the provider that recently completed a real answer. Preserve default order otherwise.
  const ordered=rankProviders(available,task,prefer,reasoningLevel==="high").filter(p=>
-  (!images.length||p.id==="openrouter"||p.id==="nvidia"&&Potential.nvidiaExtended())&&
+  (!images.length||Potential.imageProvider(p.id))&&
   (!Array.isArray(only)||only.includes(p.id)));
- // Explicit image consent is OpenRouter-only; never pass images to provider.
+ // Only explicitly consented images reach allowlisted vision providers.
  for(const provider of ordered){
   if(skip.includes(provider.id)||Date.now()<(cooldown.get(provider.id)||0)||!CircuitV7.canAttempt(provider.id))continue;
   if(signal?.aborted)throw new DOMException("Dihentikan","AbortError");
@@ -169,7 +169,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
   const control=requestControl(Math.min(attemptBudget,Math.max(500,remaining-backupReserve)),signal);
   let emitted=false;
   try{
-   const headers={"Content-Type":"application/json",...(provider.key?{"Authorization":"Bearer "+process.env[provider.key]}:{})};
+   const headers={"Content-Type":"application/json",...(provider.key?{"Authorization":"Bearer "+String(process.env[provider.key]||"").trim()}:{})};
    
    if(provider.id==="openrouter"){headers["HTTP-Referer"]="https://shaifulridhwan-penulispuisigayabebas.netlify.app";headers["X-Title"]="Aksara A.I.";}
    // Preserve medium reasoning for concept and follow-up questions. Only genuine
@@ -189,8 +189,10 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
     providerMessages=[{...providerMessages[0],content:providerMessages[0].content+freeQuality(task,reasoningLevel)},...providerMessages.slice(1)];
    }
    const extendedNvidia=provider.id==="nvidia"&&Potential.nvidiaExtended()&&(!!functionTask||images.length>0);
-   const model=extendedNvidia?Potential.NVIDIA_EXTENDED_MODEL:provider.model;
-   const localFunction=!!functionTask&&(["groq","workers_ai","openrouter"].includes(provider.id)||extendedNvidia)&&format!=="json";
+   const groqVision=provider.id==="groq"&&images.length>0;
+   const crowTool=provider.id==="crowllm"&&!!functionTask&&format!=="json"&&await Mesh.crowFree(Mesh.CROW_TOOL_MODEL,{signal:control.signal});
+   const model=crowTool?Mesh.CROW_TOOL_MODEL:provider.id==="zai"&&images.length?"glm-4.6v-flash":groqVision?"qwen/qwen3.8-27b":extendedNvidia?Potential.NVIDIA_EXTENDED_MODEL:provider.model;
+   const localFunction=!!functionTask&&(["groq","workers_ai","openrouter","typhoon","zai"].includes(provider.id)||extendedNvidia||crowTool||provider.id==="sealion"&&model===Mesh.SEA_INSTRUCT)&&format!=="json";
    const sharedFunction=!!functionTask&&!localFunction?Potential.executeFunction("aksara_calculate",functionTask,functionTask):null;
    if(sharedFunction)providerMessages=[...providerMessages,{role:"user",content:"Gateway telah menjalankan fungsi kalkulator yang diminta. Gunakan hasil ini, bukan rekaan: "+JSON.stringify(sharedFunction)}];
    let functionExecuted=false;
@@ -208,17 +210,17 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
      // Buffered result carries executed_tools metadata; SSE deltas do not.
      delete body.stream;
    }
-   if(localFunction)body.tool_choice="required";
+   if(localFunction)body.tool_choice=["typhoon","sealion","zai","crowllm"].includes(provider.id)?"auto":"required";
    if(provider.id==="groq"&&builtTools.some(t=>t.type==="browser_search"||t.type==="code_interpreter"))body.tool_choice="required";
-   if(format==="json"&&!builtTools.length){delete body.stream;if(["groq","openrouter","workers_ai"].includes(provider.id))body.response_format={type:"json_object"};}
+   if(format==="json"&&!builtTools.length){delete body.stream;if(["groq","openrouter","workers_ai","zai"].includes(provider.id))body.response_format={type:"json_object"};}
    if(provider.id==="openrouter")openRouterBody(body,["low","medium","high"].includes(reasoningLevel)?reasoningLevel:"low");
    // Groq GPT-OSS 120B supports bounded effort. Never return hidden reasoning to visitors.
-   if(provider.id==="groq"){
+   if(provider.id==="groq"&&!groqVision){
      body.reasoning_effort=simple?"low":["low","medium","high"].includes(reasoningLevel)?reasoningLevel:"medium";
      body.include_reasoning=false;
    }
    if(provider.id==="nvidia"&&reasoningLevel==="high"&&!synthetic){if(extendedNvidia)body.reasoning_effort="high";else body.reasoning_budget=Math.max(512,outputLimit-1000);}
-   Mesh.applyBody(provider.id,body,synthetic?"low":reasoningLevel);
+   if(!(provider.id==="zai"&&images.length))Mesh.applyBody(provider.id,body,synthetic||localFunction||format==="json"?"low":reasoningLevel);
    const send=()=>provider.id==="workers_ai"?runWorkersAI(cloudflareAI,provider.model,{...body,reasoning_effort:simple?"low":reasoningLevel},control.signal):fetch(provider.url,{method:"POST",headers,body:JSON.stringify(body),signal:control.signal});
    if(provider.id==="crowllm"&&!await Mesh.crowFree(model,{signal:control.signal}))throw Object.assign(Error("CrowLLM zero price not verified"),{status:503,reason:"free_price_unverified",retryAfterSeconds:60});
    const res=await send();
@@ -277,7 +279,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
     if(!result||control.signal.aborted||deadline-Date.now()<1000)throw Object.assign(new Error("Invalid function call"),{status:502,reason:"invalid_function_call"});
     if(provider.id==="openrouter"){const chosen=String(data.model||"");if(!/^[a-z0-9._/-]+:free$/i.test(chosen))throw Object.assign(new Error("Free tool model could not be pinned"),{status:502,reason:"free_model_unverified"});body.model=chosen;}
     body.messages=[...body.messages,{role:"assistant",content:message.content||null,tool_calls:calls,...(message.reasoning_details?{reasoning_details:message.reasoning_details}:{})},{role:"tool",tool_call_id:call.id,content:JSON.stringify(result)}];
-    body.tool_choice="none";
+    if(["zai","typhoon","sealion","crowllm"].includes(provider.id)){delete body.tool_choice;delete body.tools;}else body.tool_choice="none";
     const second=await send();if(!second.ok)throw Object.assign(new Error("Function response failed"),{status:second.status,reason:"function_response_failed"});
     data=await second.json();functionExecuted=true;
    }
@@ -303,7 +305,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
    }
    const finishReason=String(data?.choices?.[0]?.finish_reason||"");
    return {reply:text.trim().slice(0,40000),provider:provider.id,model:data.model||body.model,usage:data.usage||null,partial:finishReason==="length"||text.length>40000,task,attempts,elapsedMs:Date.now()-attemptStarted,
-     reasoningRequested:reasoningLevel,reasoningParameterSent:provider.id==="groq"||provider.id==="workers_ai"||!!body.reasoning||!!body.thinking||!!body.chat_template_kwargs||Number.isFinite(body.reasoning_budget)||body.reasoning_effort==="high",toolsOffered:builtTools.map(t=>t.type),sources:provider.id==="groq"&&Capabilities.executed(provider.id,data).includes("browser_search")?Potential.groqSources(data):[],toolsUsed:[...Capabilities.executed(provider.id,data),...(functionExecuted?["native_function_calculator"]:[]),...(sharedFunction?["gateway_function_calculator"]:[]),...(images.length?["consented_image_fallback"]:[])]};
+     reasoningRequested:reasoningLevel,reasoningParameterSent:provider.id==="groq"&&!groqVision||provider.id==="workers_ai"||!!body.reasoning||!!body.thinking||!!body.chat_template_kwargs||Number.isFinite(body.reasoning_budget)||body.reasoning_effort==="high",toolsOffered:builtTools.map(t=>t.type),sources:provider.id==="groq"&&Capabilities.executed(provider.id,data).includes("browser_search")?Potential.groqSources(data):[],toolsUsed:[...Capabilities.executed(provider.id,data),...(functionExecuted?["native_function_calculator"]:[]),...(sharedFunction?["gateway_function_calculator"]:[]),...(images.length?["consented_image_fallback"]:[])]};
   }catch(err){
    if(signal?.aborted)throw err;
    if(emitted){
@@ -433,7 +435,7 @@ async function checkStatus(cloudflareAI=null){
      if(!body?.data||typeof body.data!=="object")return {id:provider.id,status:"offline"};
      return {id:provider.id,status:"ready",reason:"key_verified",latencyMs:Date.now()-started};
     }
-    const headers={"Content-Type":"application/json","Authorization":"Bearer "+process.env[provider.key]};
+    const headers={"Content-Type":"application/json","Authorization":"Bearer "+String(process.env[provider.key]||"").trim()};
     const probeBody={model:provider.model,messages:[{role:"user",content:"Jawab OK sahaja."}],max_tokens:512};
     if(provider.id==="openrouter")openRouterBody(probeBody);
     if(provider.id==="groq"){probeBody.reasoning_effort="low";probeBody.include_reasoning=false;}

@@ -66,7 +66,7 @@ function validate(p){
  const contextFallback=p.contextFallback===true&&n.contextFallback===true&&purpose==="chat"&&p.nativeSynthesis!==true&&!PRIVATE.test(q)&&!episode&&!doc&&!media.length&&!files.length;
  const safeContextFallback=p.contextFallback===true&&n.safeContextFallback===true&&purpose==="chat"&&p.nativeSynthesis!==true&&privateContext&&!contextFallback&&!PRIVATE.test(q)&&!episode&&!doc&&!media.length&&!files.length;
  const imageFallback=Potential.imageConsent({question:q,purpose,media,files,doc,episode,synthesis:p.nativeSynthesis===true,sensitive:PRIVATE.test(q),format:n.format});
- const providers=imageFallback?["gemini",...requested.filter(id=>id==="openrouter"||id==="nvidia"&&Potential.nvidiaExtended())].filter((id,i,a)=>a.indexOf(id)===i):privateContext&&!contextFallback&&!safeContextFallback?["gemini"]:requested;
+ const providers=imageFallback?["gemini",...requested.filter(id=>Potential.imageProvider(id))].filter((id,i,a)=>a.indexOf(id)===i):privateContext&&!contextFallback&&!safeContextFallback?["gemini"]:requested;
  if(!providers.length)throw fail(400,"Tiada provider native dipilih.");
  const deny=/\b(jangan cari|tanpa carian|jangan guna web|tak perlu cari|jangan buka|no search|do not browse)\b/i.test(q);
  const publicMatch=q.match(/^cari sumber awam:\s*(.+)$/i);
@@ -328,7 +328,7 @@ function healthProbeResult(id,result,start,now=Date.now(),error=null){
  if(result?.reply&&/\bOK\b/i.test(result.reply))return {id,status:"online",model:result.model,reason:"synthetic_inference_verified",http:200,latencyMs:now-start,checkedAt:now};
  const failure=result?.attempts?.find(a=>a.provider===id);
  const code=Number(error?.status||failure?.status)||0;
- const reason=error?.name==="AbortError"||error?.name==="TimeoutError"||failure?.reason==="timeout"?"probe_timeout":code===429?"probe_rate_limit":code?"probe_rejected":result?.reply?"probe_inconclusive":failure||error?"probe_transport_or_no_output":"probe_not_attempted";
+ const reason=error?.name==="AbortError"||error?.name==="TimeoutError"||failure?.reason==="timeout"?"probe_timeout":code===429?"probe_rate_limit":code===401?"probe_auth_rejected":code===403?"probe_access_denied":code?"probe_rejected":result?.reply?"probe_inconclusive":failure||error?"probe_transport_or_no_output":"probe_not_attempted";
  return {id,status:code?"offline":reason==="probe_timeout"?"timeout":"unverified",reason,...(code>=100&&code<=599?{http:code}:{}),...(failure?.retryAfterSeconds?{retryAfterSeconds:failure.retryAfterSeconds}:{}),latencyMs:now-start,checkedAt:now};
 }
 function resolveProviderHealth({id,enabled,old,observed,cooldown,pool=[],probe,now,model}){
@@ -338,6 +338,7 @@ function resolveProviderHealth({id,enabled,old,observed,cooldown,pool=[],probe,n
  const extra={...(id==="gemini"?{pool}:{}),...(observed.at?{lastInference:{http:observed.status,checkedAt:observed.at,latencyMs:observed.ms}}:{}),...(probe?{connectionProbe:{http:probe.http,reason:probe.reason,checkedAt:probe.checkedAt,latencyMs:probe.latencyMs}}:{})};
  if(!enabled)return {id,status:"off",reason:"not_configured",...extra};
  if(cooldown)return {id,status:"offline",model,reason:observed.status===429?"rate_limit":"cooldown",retryAfterSeconds:cooldown,...(observed.status>=400?{http:observed.status}:{}),...extra};
+ if(probe?.http>=400&&(!realSuccess||Number(probe.checkedAt||0)>old.at))return {...probe,...extra};
  if(realSuccess)return {id,status:"online",model:old.model,reason:"recent_reply",http:200,latencyMs:observed.ms||undefined,...extra};
  if(inferenceRecent&&observed.status>=400)return {id,status:"degraded",model,reason:"recent_inference_failure",http:observed.status,...extra};
  if(allSlotsBad)return {id,status:"degraded",model,reason:"gemini_slots_degraded",...extra};
@@ -345,13 +346,14 @@ function resolveProviderHealth({id,enabled,old,observed,cooldown,pool=[],probe,n
  return {id,status:"ready",model,reason:"native_gateway_configured",...extra};
 }
 function statusSnapshot(ai,freeModels=null,probes=[]){
- const available=Router.configured(ai).map(p=>p.id);
+ const configuredProviders=Router.configured(ai);
+ const available=configuredProviders.map(p=>p.id);
  const pool=Pool.snapshot(process.env,modelFor("low"));
  const now=Date.now(),routerHealth=Router.availability(ai);
  const providers=PROVIDERS.map(id=>resolveProviderHealth({
   id,enabled:id==="ai_horde"?Horde.configured():id==="gemini"?pool.length>0:available.includes(id),old:recent.get(id),observed:Runtime.get(id,now),
   cooldown:Math.max(0,Math.ceil((Runtime.get(id,now).until-now)/1000),routerHealth.find(p=>p.provider===id)?.retryAfterSeconds||0),
-  pool,probe:probes.find(p=>p.id===id),now,model:id==="gemini"?modelFor("low"):recent.get(id)?.model
+  pool,probe:probes.find(p=>p.id===id),now,model:id==="gemini"?modelFor("low"):recent.get(id)?.model||configuredProviders.find(p=>p.id===id)?.model
  }));
  return {ok:true,providers,checkedAt:Date.now(),capabilities:Cap.manifest(),environmentCatalogue:Environment.snapshot(),providerPotential:Potential.manifest({providers:Router.configured(ai),model:modelFor("high"),freeModels:freeModels?.models||[]}),nativeCore:true,nativeRevision:5,nativePatch:"adaptive-mesh-v1-v5",skillRegistryRevision:9,coreSkillCount:CoreSkills.rows.length,externalSkillCount:CoreSkills.external.length,identityRevision:IDENTITY_REVISION,providerHealthRevision:3,nativeParityRevision:3,freeModels:freeModels||{status:"unavailable",models:[],total:0},runtime:Runtime.diagnostics()};
 }
@@ -446,6 +448,9 @@ async function handler(event){
  if(process.env.AKSARA_V5_GLOBAL_GUARD==="true"){try{await GlobalGuard.reserve({ip,purpose:r.purpose,signal:event.signal});}catch(e){return response(e.status===429?429:503,{code:e.status===429?"NATIVE_SHARED_RATE_LIMIT":"NATIVE_SHARED_GUARD_UNAVAILABLE",error:"Had atau kawalan kuota tidak tersedia.",retryAfterSeconds:e.retryAfterSeconds||60});}}
  const control=requestControl(24500,event.signal),deadline=Date.now()+24500;
  let emitted=false;
+ if(/^izin transkripsi (groq|typhoon)\b/i.test(r.q)){
+  try{const request=Potential.audioRequest({...r,synthesis:p.nativeSynthesis===true});if(!request)throw fail(400,"Lampirkan satu fail audio yang disokong dan taip izin transkripsi groq atau izin transkripsi typhoon.");return response(200,await Potential.transcribe(request,{signal:control.signal}));}catch(e){return response(e.status||502,{error:e.status?e.message:"Transkripsi tidak berjaya. Tiada provider lain dipanggil."});}finally{control.close();}
+ }
  if(r.purpose==="benchmark"){try{return response(200,await modelBenchmark(r,control.signal,deadline));}catch(e){return response(e.status||503,{error:"Benchmark tidak tersedia."});}finally{control.close();}}
  if(r.purpose==="semantic"){try{if(!flags.semanticEnabled)throw fail(503,"Semantik dimatikan oleh pemilik.");return response(200,await semanticRank(p,control.signal));}catch(e){return response(e.status||503,{error:"Semantik native tidak tersedia."});}finally{control.close();}}
  if(p.nativeIntentOnly===true){
@@ -510,6 +515,10 @@ async function handler(event){
   const functionTask=flags.toolExecutionEnabled?Potential.functionRequest(r):null;
   const configured=r.providers.filter(id=>id==="gemini"?Pool.configured().length>0:allowed.includes(id)).filter(id=>!functionTask||id!=="gemini"||process.env.AKSARA_GEMINI_FUNCTIONS_ENABLED!=="false");
   const order=Runtime.order(configured,r.effort,Date.now(),r.preferred,r.task).filter(id=>!functionTask||id==="gemini"||allowed.includes(id));
+  // A media fallback never outranks the primary Gemini route; explicit function
+  // requests prefer real provider tool execution over gateway-only calculation.
+  if(r.imageFallback)order.sort((a,b)=>Number(b==="gemini")-Number(a==="gemini"));
+  else if(functionTask)order.sort((a,b)=>Number(Potential.nativeFunctionProvider(b))-Number(Potential.nativeFunctionProvider(a)));
   for(const [index,provider] of order.entries()){
    const started=Date.now();
    if(control.signal.aborted||inferenceDeadline-Date.now()<800)break;
@@ -565,6 +574,7 @@ async function handler(event){
   if(research.tool==="google_search"&&sources.length){used.push("google_search");Potential.observe("gemini","googleSearch");}
   if(research.sources.some(s=>s.rerankProvider==="workers_ai")){used.push("workers_ai_rerank");Potential.observe("workers_ai","rerank");}
   if(research.sources.some(s=>s.rerankProvider==="nvidia"))used.push("nvidia_public_embeddings");
+   if(research.sources.some(s=>s.rerankProvider==="sealion"))used.push("sealion_public_embeddings");
   if(research.status==="page-read"&&sources.length)used.push(research.sources.some(x=>x.kind==="native-page")?(r.crawl?"native_web_crawl":"native_web_read"):"tavily_extract");
   else if(research.status==="search-snippets"&&sources.length){
    if(research.sources.every(s=>s.kind==="tavily-search"))used.push("tavily_search");
