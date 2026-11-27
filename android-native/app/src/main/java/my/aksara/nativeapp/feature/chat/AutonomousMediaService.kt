@@ -162,7 +162,7 @@ class AutonomousMediaService:Service(){
         val manager=getSystemService(NotificationManager::class.java)
         try{
             manager.createNotificationChannel(NotificationChannel(CHANNEL,"Aksara Autonomous",NotificationManager.IMPORTANCE_LOW))
-            val type=if(work.media&&Build.VERSION.SDK_INT>=35)ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            val type=if(work.media&&Build.VERSION.SDK_INT>=35)ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING or ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
             startForeground(NOTIFICATION,notification("Menjalankan tugasan"),type)
         }catch(e:Exception){work.result.completeExceptionally(e);stopSelf();return START_NOT_STICKY}
         job=scope.launch{

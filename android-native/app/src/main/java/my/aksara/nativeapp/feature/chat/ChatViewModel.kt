@@ -357,7 +357,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         }else{
                             val task=AutonomousCore.parse(question)
                             val file=AutonomousCore.execute(ctx,api,assistant.id,task,progress)
-                            "**Aksara Autonomous · hasil tersedia**\n\n"+file.name+" · "+file.length()+" bytes\n"+(if(task.kind==AutonomousCore.Kind.CODE)"Kod sumber sahaja, tidak dijalankan.\n" else "")+"Gunakan Play (video), Save atau Share." to true
+                            "**Aksara Autonomous · hasil tersedia**\n\n"+file.name+" · "+file.length()+" bytes\n"+(if(file.extension=="py")"Kod sumber sahaja, tidak dijalankan.\n" else "")+"Gunakan Play (video), Save atau Share." to true
                         }
                     }catch(e:CancellationException){throw e}catch(e:Exception){
                         progress("autonomous.task","unavailable")

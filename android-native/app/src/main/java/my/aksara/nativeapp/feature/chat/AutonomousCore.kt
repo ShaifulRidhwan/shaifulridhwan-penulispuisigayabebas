@@ -57,35 +57,35 @@ internal object AutonomousCore {
         return Task(kind,Agent.GATEWAY,n.groupValues[2])
     }
     fun parsePlan(raw:String,objective:String):Task{
-        val json=JSONObject(raw.trim())
+        val clean=raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+        val json=JSONObject(clean)
         val kind=Kind.valueOf(json.getString("kind").uppercase())
         // Model cannot authorize external agents, change the user's objective or execute code.
         require(json.keys().asSequence().all{it=="kind"})
         return Task(kind,if(kind==Kind.VIDEO)Agent.LOCAL else Agent.GATEWAY,objective)
     }
     private fun videoSpec(objective:String):AutonomousVideo.Spec{
+        require(AutonomousVideo.matches(objective)||Regex("""\baksara\s+a\.?i\.?\b""",RegexOption.IGNORE_CASE).containsMatchIn(objective)){"Video V5 hanya menyokong promosi Aksara A.I."}
         val q=if(AutonomousVideo.matches(objective))objective else "Buat video promosi Aksara AI "+objective
         require(AutonomousVideo.matches(q)){"V5 video template hanya untuk promosi Aksara A.I."}
         return AutonomousVideo.spec(q)
     }
-    suspend fun execute(context:Context,api:ChatApi,id:String,task:Task,progress:(String,String)->Unit):File{
-        progress("autonomous.plan","running")
-        val planned=if(task.agent==Agent.AUTO){
-            val response=withTimeout(45_000){DeepResearchEngine.query(api,
-                "Classify the requested artifact only. Return exactly JSON {\"kind\":\"VIDEO|PDF|DOCX|REPORT|CODE|TEXT\"} with one enum value, no markdown. VIDEO is only an Aksara AI promo; CODE is Python source, never executed. Request: "+task.objective)}
-            parsePlan(response.reply,task.objective)
-        }else task
-        progress("autonomous.plan","returned")
-        val kind=requireNotNull(planned.kind)
-        if(kind==Kind.VIDEO){
-            val spec=if(planned.objective.startsWith("resume:")){
-                val source=planned.objective.removePrefix("resume:").trim()
-                AutonomousJournal.resumeSpec(context,source)
-            }else videoSpec(planned.objective)
-            return AutonomousMediaService.runWork(context,id,true,progress){emit->
+    suspend fun execute(context:Context,api:ChatApi,id:String,task:Task,progress:(String,String)->Unit):File =
+        AutonomousMediaService.runWork(context,id,task.kind==Kind.VIDEO||task.agent==Agent.AUTO,progress){emit->
+            emit("autonomous.plan","running")
+            val planned=if(task.agent==Agent.AUTO){
+                val response=withTimeout(45_000){DeepResearchEngine.query(api,
+                    "Classify the requested artifact only. Return exactly JSON {\"kind\":\"VIDEO|PDF|DOCX|REPORT|CODE|TEXT\"} with one enum value, no markdown. VIDEO is only an Aksara AI promo; CODE is Python source, never executed. Request: "+task.objective)}
+                parsePlan(response.reply,task.objective)
+            }else task
+            emit("autonomous.plan","returned")
+            val resumeId=planned.objective.takeIf{planned.agent==Agent.LOCAL&&it.startsWith("resume:")}?.removePrefix("resume:")?.trim()
+            val staged=resumeId?.let{withContext(Dispatchers.IO){AutonomousJournal.staged(context,it)}}
+            val kind=staged?.first?:requireNotNull(planned.kind)
+            if(kind==Kind.VIDEO){
+                val spec=if(resumeId!=null)AutonomousJournal.resumeSpec(context,resumeId)else videoSpec(planned.objective)
                 AutonomousJournal.write(context,id,"running",spec)
                 try{
-                    // Only repeat deterministic local rendering, never remote agent calls.
                     val result=try{AutonomousVideo.render(context,id,spec,emit)}
                     catch(e:CancellationException){throw e}
                     catch(e:Exception){
@@ -98,30 +98,30 @@ internal object AutonomousCore {
                     result
                 }catch(e:CancellationException){AutonomousJournal.write(context,id,"cancelled",spec);throw e}
                 catch(e:Exception){AutonomousJournal.write(context,id,"failed",spec);throw e}
+            }else{
+                AutonomousJournal.write(context,id,"running",null)
+                try{
+                    emit("autonomous.content","running")
+                    val content=staged?.second?:when(planned.agent){
+                        Agent.HERMES,Agent.OPENCODE->AutonomousHeadlessAgent.run(context,planned,emit)
+                        else->withTimeout(90_000){DeepResearchEngine.query(api,
+                            "Produce the actual requested "+kind.name+" content, not instructions for making the file. "+
+                            (if(kind==Kind.CODE)"Return raw Python source only, no fences. Source will NOT be executed. " else "Use readable plain text with headings and paragraphs. Do not invent research sources. ")+
+                            "User request: "+planned.objective).reply}
+                    }
+                    require(content.isNotBlank()&&content.length<=40_000){"Kandungan kosong atau terlalu besar."}
+                    withContext(Dispatchers.IO){AutonomousJournal.stage(context,id,kind,content)}
+                    emit("autonomous.content","returned")
+                    emit("autonomous.export","running")
+                    val output=withContext(Dispatchers.IO){AutonomousArtifacts.create(context,id,kind,content)}
+                    emit("autonomous.export","returned")
+                    AutonomousJournal.write(context,id,"complete",null)
+                    withContext(Dispatchers.IO){AutonomousJournal.clearStage(context,id);if(resumeId!=null)AutonomousJournal.clearStage(context,resumeId)}
+                    output
+                }catch(e:CancellationException){AutonomousJournal.write(context,id,"cancelled",null);throw e}
+                catch(e:Exception){AutonomousJournal.write(context,id,"failed",null);throw e}
             }
         }
-        return AutonomousMediaService.runWork(context,id,false,progress){emit->
-            AutonomousJournal.write(context,id,"running",null)
-            try{
-                emit("autonomous.content","running")
-                val content=when(planned.agent){
-                    Agent.HERMES,Agent.OPENCODE->AutonomousHeadlessAgent.run(context,planned,emit)
-                    else->withTimeout(90_000){DeepResearchEngine.query(api,
-                        "Produce the actual requested "+kind.name+" content, not instructions for making the file. "+
-                        (if(kind==Kind.CODE)"Return raw Python source only, no fences. Source will NOT be executed. " else "Use readable plain text with headings and paragraphs. Do not invent research sources. ")+
-                        "User request: "+planned.objective).reply}
-                }
-                require(content.isNotBlank()&&content.length<=40_000){"Kandungan kosong atau terlalu besar."}
-                emit("autonomous.content","returned")
-                emit("autonomous.export","running")
-                val output=withContext(Dispatchers.IO){AutonomousArtifacts.create(context,id,kind,content)}
-                emit("autonomous.export","returned")
-                AutonomousJournal.write(context,id,"complete",null)
-                output
-            }catch(e:CancellationException){AutonomousJournal.write(context,id,"cancelled",null);throw e}
-            catch(e:Exception){AutonomousJournal.write(context,id,"failed",null);throw e}
-        }
-    }
 }
 
 /** No generated shell. Explicit run invokes the installed agent's own permission/configuration policy.
@@ -201,11 +201,31 @@ internal object AutonomousJournal {
     }
     fun resumeSpec(context:Context,id:String):AutonomousVideo.Spec{
         val j=read(context,id)
-        require(j.getString("status") in setOf("running","failed","cancelled")){"Tugasan sudah lengkap atau tidak boleh diulang."}
+        require(j.getString("status") in setOf("running","failed","cancelled")&&j.has("seconds")){"Tiada checkpoint yang boleh diulang; agent dan panggilan provider tidak dimainkan semula."}
         val s=AutonomousVideo.Spec(j.getInt("seconds"),j.getInt("width"),j.getInt("height"))
         require(s.seconds in 5..60&&(s.width to s.height) in setOf(1280 to 720,1920 to 1080))
         return s
     }
+    fun stage(context:Context,id:String,kind:AutonomousCore.Kind,content:String){
+        require(valid(id)&&kind!=AutonomousCore.Kind.VIDEO&&content.length in 1..40_000)
+        val f=File(directory(context),id+".stage");require(!Files.isSymbolicLink(f.toPath()))
+        val atomic=AtomicFile(f);val out=atomic.startWrite()
+        try{out.write(JSONObject().put("kind",kind.name).put("content",content).toString().toByteArray());atomic.finishWrite(out)}
+        catch(e:Exception){atomic.failWrite(out);throw e}
+    }
+    fun staged(context:Context,id:String):Pair<AutonomousCore.Kind,String>?{
+        val j=read(context,id)
+        require(j.getString("status") in setOf("running","failed","cancelled")){"Tugasan telah lengkap."}
+        val f=File(directory(context),id+".stage")
+        if(!f.exists())return null
+        require(!Files.isSymbolicLink(f.toPath())&&f.isFile&&f.length()<=400_000)
+        val data=JSONObject(String(AtomicFile(f).readFully(),Charsets.UTF_8))
+        val kind=AutonomousCore.Kind.valueOf(data.getString("kind"))
+        val content=data.getString("content")
+        require(kind!=AutonomousCore.Kind.VIDEO&&content.length in 1..40_000)
+        return kind to content
+    }
+    fun clearStage(context:Context,id:String){require(valid(id));AtomicFile(File(directory(context),id+".stage")).delete()}
     fun status(context:Context):String{
         val rows=directory(context).listFiles().orEmpty().filter{it.name.endsWith(".json")&&!Files.isSymbolicLink(it.toPath())}.sortedByDescending{it.lastModified()}.take(10)
             .mapNotNull{runCatching{read(context,it.name.removeSuffix(".json"))}.getOrNull()}
@@ -261,7 +281,7 @@ internal object AutonomousArtifacts {
                         }
                         output.outputStream().use{doc.writeTo(it)}
                     }finally{doc.close()}
-                    require(output.inputStream().use{it.readNBytes(5).contentEquals("%PDF-".toByteArray())})
+                    require(output.inputStream().use{val head=ByteArray(5);it.read(head)==5&&head.contentEquals("%PDF-".toByteArray())})
                 }
                 AutonomousCore.Kind.DOCX->{
                     ZipOutputStream(output.outputStream()).use{zip->
