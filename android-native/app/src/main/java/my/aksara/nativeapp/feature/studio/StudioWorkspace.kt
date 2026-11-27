@@ -179,6 +179,7 @@ private fun StudioIdeas(onPick:(String)->Unit,onClose:()->Unit) {
 }
 
 private fun cloudModelId(label:String):String?=when{
+    label.endsWith(" · img2img")||label.endsWith(" · inpainting")->null
     label=="klein"||label.contains("Klein",true)->"klein"
     label=="schnell"||label.contains("Schnell",true)->"schnell"
     label=="ovh"||label.contains("OVH",true)->"ovh"
@@ -263,9 +264,10 @@ fun StudioContent() {
             try{
                 val result=StudioGateway.generate(clean,selected,st,q,r,seed,edit)
                 val elapsed=SystemClock.elapsedRealtime()-began
-                preview=StudioPreview(result.bitmap,StudioEngine.CLOUD,result.model,clean,elapsed,r,q,seed,st)
+                val resultLabel=result.model+(edit?.let{" · "+it.mode}?:"")
+                preview=StudioPreview(result.bitmap,StudioEngine.CLOUD,resultLabel,clean,elapsed,r,q,seed,st)
                 page=StudioPage.GENERATE.name
-                try{store.save(result.bitmap,"CLOUD",result.model,clean,elapsed,seed,r,q,st);records=store.list();message="Imej siap · disimpan dalam Studio."}
+                try{store.save(result.bitmap,"CLOUD",resultLabel,clean,elapsed,seed,r,q,st);records=store.list();message="Imej siap · disimpan dalam Studio."}
                 catch(e:CancellationException){throw e}catch(_:Exception){message="Imej siap; simpanan sejarah gagal."}
             }catch(e:CancellationException){message="Permintaan dihentikan. Draf dikekalkan.";throw e}
             catch(e:Exception){message=e.message?:"Penjanaan gagal."}
