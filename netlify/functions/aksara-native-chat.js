@@ -54,9 +54,8 @@ function validate(p){
  const ideas=Array.isArray(p.thoughtLedger)?p.thoughtLedger.slice(-8).map(x=>boundedText(x?.idea,170)).filter(Boolean):[];
  const privateContext=n.private===true||PRIVATE.test(q)||!!(history.length||episode||notes||summary||doc||ideas.length||media.length||files.length||purpose==="summary"||purpose==="reflection"||purpose==="semantic"||purpose==="benchmark");
  const requested=Array.isArray(n.providers)?[...new Set(n.providers.filter(x=>PROVIDERS.includes(x)))]:[];
- const protectedContext=PRIVATE.test(q)||history.some(m=>PRIVATE.test(m.content))||!!(episode||notes||summary||doc||ideas.length||media.length||files.length)||purpose!=="chat";
- // Both client consent and validated plan must agree. History remains private for tools/review.
- const contextFallback=p.contextFallback===true&&n.contextFallback===true&&history.length>0&&!protectedContext;
+ // Full text context requires explicit consent from the updated client. Older clients retain reduced-context behavior. Private context stays excluded from public tools and cross-review.
+ const contextFallback=p.contextFallback===true&&n.contextFallback===true&&purpose==="chat"&&p.nativeSynthesis!==true&&!PRIVATE.test(q)&&!episode&&!doc&&!media.length&&!files.length;
  const safeContextFallback=p.contextFallback===true&&n.safeContextFallback===true&&purpose==="chat"&&p.nativeSynthesis!==true&&privateContext&&!contextFallback&&!PRIVATE.test(q)&&!episode&&!doc&&!media.length&&!files.length;
  const providers=privateContext&&!contextFallback&&!safeContextFallback?["gemini"]:requested;
  if(!providers.length)throw fail(400,"Tiada provider native dipilih.");
