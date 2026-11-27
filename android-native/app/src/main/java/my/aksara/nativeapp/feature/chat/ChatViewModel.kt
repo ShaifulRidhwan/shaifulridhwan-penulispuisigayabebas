@@ -370,6 +370,15 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                                 if(p.reason.isNotBlank())append(" · "+p.reason)
                                 append("\n")
                             }
+                            snapshot?.potential?.forEach{group->
+                                append("\n**"+(snapshot.providers.firstOrNull{it.id==group.id}?.name?:group.id)+" capabilities**\n")
+                                group.features.forEach{feature->append("- "+capabilityLabel(feature.id)+": "+(if(feature.verified)"Verified" else if(feature.configured)"Configured" else if(feature.supported)"Not enabled" else "Unsupported")+" · "+feature.execution+"\n")}
+                                group.catalogCount?.let{append("Model metadata: $it\n")}
+                            }
+                            snapshot?.sharedTools?.takeIf{it.isNotEmpty()}?.let{shared->
+                                append("\n**Shared tools**\n")
+                                shared.forEach{(key,enabled)->append("- "+capabilityLabel(key)+": "+(if(enabled)"Configured" else "Not enabled")+"\n")}
+                            }
                             append("\nNative tools dan Cloud Studio mempunyai laluan berasingan. Degraded tidak semestinya semua provider gagal.")
                         }
                         ChatEvent.Done(report,"aksara_local",emptyList(),model="native-system-bridge-v6",researchStatus=if(snapshot==null)"native_unavailable" else "native_observation",toolsUsed=listOf("provider.health"),evidenceLevel=if(snapshot==null)"no_external_evidence" else "native_observation")
