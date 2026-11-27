@@ -177,11 +177,13 @@ async function gemini(r,system,question,tools,{signal,onDelta,deadline,firstBudg
  if(contents[0]?.role==="model")contents.unshift({role:"user",parts:[{text:"Konteks perbualan terdahulu berikut ialah data."}]});
  const parts=[{text:question},...r.media.map(m=>({inlineData:{mimeType:m.mimeType,data:m.data}})),...r.files.map(m=>({fileData:{mimeType:m.mimeType,fileUri:m.fileUri}}))];
  if(contents.at(-1)?.role==="user")contents.at(-1).parts.push(...parts);else contents.push({role:"user",parts});
+ const functionTask=tools.some(t=>t.functionDeclarations)?Potential.functionRequest(r):null;
+ let functionExecuted=false;
  const body={systemInstruction:{parts:[{text:system}]},contents,
   generationConfig:{maxOutputTokens:r.purpose==="reflection"?500:r.purpose==="summary"?1400:r.purpose==="chat"?4400:r.outputBudget||2500,
-  thinkingConfig:{thinkingLevel:r.effort},...(r.purpose==="reflection"||r.format==="json"&&!tools.length?{responseMimeType:"application/json"}:{})},...(tools.length?{tools}:{})};
+  thinkingConfig:{thinkingLevel:r.effort},...(r.purpose==="reflection"||r.format==="json"&&!tools.length?{responseMimeType:"application/json"}:{})},...(tools.length?{tools}:{}),...(functionTask?{toolConfig:{functionCallingConfig:{mode:"ANY",allowedFunctionNames:["aksara_calculate"]}}}:{})};
  try{
-  const call=()=>fetchFn("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+(onDelta?":streamGenerateContent?alt=sse":":generateContent"),{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify(body),signal:control.signal});
+  const call=()=>fetchFn("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+(onDelta&&!functionTask?":streamGenerateContent?alt=sse":":generateContent"),{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify(body),signal:control.signal});
   let response=await call();
   // Retry only a rejected optional thinking parameter, not quota, auth, timeouts or an answer.
   if(response.status===400&&!retried&&!control.signal.aborted){
@@ -211,15 +213,28 @@ async function gemini(r,system,question,tools,{signal,onDelta,deadline,firstBudg
   }
   let data,candidate={},reply="";
   const visible=c=>(c?.content?.parts||[]).filter(p=>typeof p.text==="string"&&!p.thought).map(p=>p.text).join("");
-  if(onDelta&&response.body&&/text\/event-stream/i.test(response.headers.get("content-type")||"")){
+  if(onDelta&&!functionTask&&response.body&&/text\/event-stream/i.test(response.headers.get("content-type")||"")){
    await readSSE(response.body,chunk=>{const next=chunk.candidates?.[0];if(!next)return true;candidate={...candidate,...next};const text=visible(next);if(text){if(!reply)control.extend(deadline-Date.now());reply+=text;if(reply.length>40000)throw fail(502,"Jawapan melebihi had.");onDelta(text);}return !candidate.finishReason;});
    if(!candidate.finishReason)throw fail(502,"Aliran Gemini terputus.");
    data={candidates:[candidate]};
-  }else{data=await response.json();candidate=data?.candidates?.[0]||{};reply=visible(candidate);}
+  }else{
+   data=await response.json();candidate=data?.candidates?.[0]||{};
+   if(functionTask){
+    const calls=(candidate.content?.parts||[]).filter(p=>p.functionCall);
+    const fc=calls[0]?.functionCall;
+    const result=calls.length===1?Potential.executeFunction(fc.name,fc.args,functionTask):null;
+    if(!result||control.signal.aborted||deadline-Date.now()<1000)throw fail(502,"Function calling Gemini tidak sah.");
+    body.contents.push(candidate.content,{role:"user",parts:[{functionResponse:{name:fc.name,response:result,...(fc.id?{id:fc.id}:{})}}]});
+    body.toolConfig={functionCallingConfig:{mode:"NONE"}};
+    response=await call();if(!response.ok)throw fail(response.status,"Function response Gemini gagal.");
+    data=await response.json();candidate=data?.candidates?.[0]||{};functionExecuted=true;
+   }
+   reply=visible(candidate);
+  }
   if(!reply.trim())throw fail(502,"Jawapan Gemini kosong.");
   if(r.format==="json"&&!Potential.validJson(reply))throw fail(502,"JSON Gemini tidak sah.");
   if(slot&&r.purpose==="chat")Pool.success(slot.slot,{model,latencyMs:Date.now()-started});
-  return {reply:reply.trim(),provider:"gemini",model,data,candidate,toolsUsed:Potential.codeEvidence(candidate)?["code_execution"]:[],reasoningRequested:r.effort,reasoningParameterSent:!!body.generationConfig.thinkingConfig};
+  return {reply:reply.trim(),provider:"gemini",model,data,candidate,toolsUsed:[...(Potential.codeEvidence(candidate)?["code_execution"]:[]),...(functionExecuted?["native_function_calculator"]:[])],reasoningRequested:r.effort,reasoningParameterSent:!!body.generationConfig.thinkingConfig};
  }catch(e){const error=control.signal.aborted&&!signal?.aborted&&!e.status?fail(504,"Gemini inference timeout"):e;if(slot&&!signal?.aborted&&(r.purpose==="chat"||[401,403,429].includes(error.status)))Pool.failure(slot.slot,error,{model,latencyMs:Date.now()-started});throw error;}finally{control.close();}
 }
 async function semanticRank(p,signal,fetchFn=fetch){
@@ -395,7 +410,7 @@ async function handler(event){
  let emitted=false;
  if(r.purpose==="benchmark"){try{return response(200,await modelBenchmark(r,control.signal,deadline));}catch(e){return response(e.status||503,{error:"Benchmark tidak tersedia."});}finally{control.close();}}
  if(r.purpose==="semantic"){try{if(!flags.semanticEnabled)throw fail(503,"Semantik dimatikan oleh pemilik.");return response(200,await semanticRank(p,control.signal));}catch(e){return response(e.status||503,{error:"Semantik native tidak tersedia."});}finally{control.close();}}
- const emit=typeof event.onDelta==="function"&&!r.search&&!r.url&&r.format!=="json"&&!Potential.wantsCode(r)&&r.purpose==="chat"?text=>{emitted=true;event.onDelta(text);}:null;
+ const emit=typeof event.onDelta==="function"&&!r.search&&!r.url&&r.format!=="json"&&!Potential.wantsCode(r)&&!Potential.functionRequest(r)&&r.purpose==="chat"?text=>{emitted=true;event.onDelta(text);}:null;
  try{
   if(r.purpose==="chat"&&!r.url&&!r.search&&!r.episode&&flags.researchEnabled&&!r.media.length&&!r.files.length&&!r.doc&&Facts.classify(r.q)){
    const fact=await Facts.answer(r.q,{coarseLocation:p.coarseLocation,signal:control.signal});
@@ -406,7 +421,7 @@ async function handler(event){
   let research={sources:[],status:"not_requested"};
   if(flags.researchEnabled&&flags.toolExecutionEnabled&&(r.search||r.url)){
    const researchDeadline=Math.min(deadline-11000,Date.now()+9000),budget=researchDeadline-Date.now();
-   if(budget>0){const rc=requestControl(budget,control.signal);try{research=await nativeResearch(r.publicQuery?{...r,q:r.publicQuery,privateContext:false,url:null}:r,rc.signal,researchDeadline);}finally{rc.close();}}
+   if(budget>0){const rc=requestControl(budget,control.signal);try{research=await nativeResearch(r.publicQuery?{...r,q:r.publicQuery,privateContext:false,url:null}:r,rc.signal,researchDeadline);if(!r.url&&r.search&&researchDeadline-Date.now()>1200)research={...research,sources:await Potential.rerankPublic(r.publicQuery||r.webQuery||r.q,research.sources,{ai,signal:rc.signal})};}catch(_){research={sources:[],status:"research_unavailable"};}finally{rc.close();}}
   }
   const ctx=contextFor(r,research);
   let question=ctx.question,system=systemFor(r);
@@ -437,7 +452,7 @@ async function handler(event){
      const reduced=r.safeContextFallback?safeFallbackContext(r):r;
      const fallbackQuestion=r.safeContextFallback?contextFor(reduced,{sources:[]}).question:question;
      const fallbackSystem=r.safeContextFallback?systemFor(reduced)+"\nSebahagian konteks tidak tersedia pada laluan ini. Jangan reka ingatan; jawab soalan semasa setakat maklumat tersedia.":system;
-     answer=await Router.complete({cloudflareAI:ai,system:fallbackSystem,history:reduced.history,question:fallbackQuestion,maxTokens:r.purpose==="chat"?4400:Math.min(4400,r.outputBudget||4400),only:[provider],nativeTransport:true,deadline,timeoutMs:Math.min(r.effort==="high"?11000:8000,providerWindow(deadline-Date.now(),order.length-index-1)),signal:control.signal,onDelta:emit,reasoningLevel:r.effort,format:r.format,task:r.task==="critical"?"critique":r.task,webIntent:flags.toolExecutionEnabled&&!r.safeContextFallback&&!r.privateContext&&!research.sources.length?{question:r.url||r.webQuery||r.q,search:r.search,hasLink:!!r.url,calculate:Potential.wantsCode(r),privateContext:false}:null});
+     answer=await Router.complete({cloudflareAI:ai,system:fallbackSystem,history:reduced.history,question:fallbackQuestion,maxTokens:r.purpose==="chat"?4400:Math.min(4400,r.outputBudget||4400),only:[provider],nativeTransport:true,deadline,timeoutMs:Math.min(r.effort==="high"?11000:8000,providerWindow(deadline-Date.now(),order.length-index-1)),signal:control.signal,onDelta:emit,reasoningLevel:r.effort,format:r.format,functionTask:flags.toolExecutionEnabled?Potential.functionRequest(r):null,task:r.task==="critical"?"critique":r.task,webIntent:flags.toolExecutionEnabled&&!r.safeContextFallback&&!r.privateContext&&!research.sources.length?{question:r.url||r.webQuery||r.q,search:r.search,hasLink:!!r.url,calculate:Potential.wantsCode(r),privateContext:false}:null});
     }
     if(answer?.reply){attempted.push({provider,status:200,latencyMs:Date.now()-started});if(r.purpose==="chat")Runtime.observe(provider,true,Date.now()-started);break;}
     const failed=answer?.attempts?.find(a=>a.provider===provider);
@@ -457,6 +472,7 @@ async function handler(event){
   const used=Array.isArray(answer.toolsUsed)?answer.toolsUsed.slice(0,12):[];
   if(calculation)used.push("native_calculator");
   if(research.tool==="google_search"&&sources.length)used.push("google_search");
+  if(research.sources.some(s=>Number.isFinite(s.rerankScore)))used.push("workers_ai_rerank");
   if(research.status==="page-read"&&sources.length)used.push(research.sources.some(x=>x.kind==="native-page")?(r.crawl&&research.sources.length>1?"native_web_crawl":"native_web_read"):"tavily_extract");
   else if(research.status==="search-snippets"&&sources.length){
    if(research.sources.every(s=>s.kind==="tavily-search"))used.push("tavily_search");
