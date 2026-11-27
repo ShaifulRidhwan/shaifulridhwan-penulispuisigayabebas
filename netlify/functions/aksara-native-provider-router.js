@@ -133,6 +133,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
  const images=Array.isArray(mediaImages)?mediaImages.slice(0,3).filter(x=>
    x&&["image/jpeg","image/png","image/webp"].includes(x.mimeType)&&
    typeof x.data==="string"&&x.data.length<=4800000&&/^[A-Za-z0-9+/]+={0,2}$/.test(x.data)):[];
+ if(Array.isArray(mediaImages)&&mediaImages.length!==images.length)return {error:"unsupported_media",attempts:[]};
  const imageContent=images.length?[
   {type:"text",text:boundedText(question,30000)},
   ...images.map(x=>({type:"image_url",image_url:{url:"data:"+x.mimeType+";base64,"+x.data}}))
@@ -146,7 +147,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
  const available=configured(cloudflareAI);
  // Prefer the provider that recently completed a real answer. Preserve default order otherwise.
  const ordered=rankProviders(available,task,prefer,reasoningLevel==="high").filter(p=>
-  (!images.length||p.id==="openrouter")&&
+  (!images.length||p.id==="openrouter"||p.id==="nvidia"&&Potential.nvidiaExtended())&&
   (!Array.isArray(only)||only.includes(p.id)));
  // Explicit image consent is OpenRouter-only; never pass images to provider.
  for(const provider of ordered){
@@ -184,7 +185,11 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
    if(!nativeTransport&&(provider.id==="openrouter"||provider.id==="workers_ai")){
     providerMessages=[{...providerMessages[0],content:providerMessages[0].content+freeQuality(task,reasoningLevel)},...providerMessages.slice(1)];
    }
-   const localFunction=!!functionTask&&["groq","workers_ai","openrouter"].includes(provider.id)&&format!=="json";
+   const extendedNvidia=provider.id==="nvidia"&&Potential.nvidiaExtended()&&(!!functionTask||images.length>0);
+   const model=extendedNvidia?Potential.NVIDIA_EXTENDED_MODEL:provider.model;
+   const localFunction=!!functionTask&&(["groq","workers_ai","openrouter"].includes(provider.id)||extendedNvidia)&&format!=="json";
+   const sharedFunction=!!functionTask&&provider.id==="nvidia"&&!extendedNvidia?Potential.executeFunction("aksara_calculate",functionTask,functionTask):null;
+   if(sharedFunction)providerMessages=[...providerMessages,{role:"user",content:"Gateway telah menjalankan fungsi kalkulator yang diminta. Gunakan hasil ini, bukan rekaan: "+JSON.stringify(sharedFunction)}];
    let functionExecuted=false;
    const builtTools=localFunction?[Potential.functionTool()]:format==="json"?[]:Capabilities.offered(provider.id,webIntent||{});
    if(builtTools.length){
@@ -194,7 +199,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
          .replace("Tiada alat carian, URL atau pelaksanaan kod aktif.", "Alat yang dibekalkan oleh pelayan tersedia.")}
        :m);
    }
-   const body={model:provider.model,messages:providerMessages,temperature:0.35,max_tokens:outputLimit,...(onDelta?{stream:true}:{} )};
+   const body={model,messages:providerMessages,temperature:0.35,max_tokens:outputLimit,...(onDelta?{stream:true}:{} )};
    if(builtTools.length){
      body.tools=builtTools;
      // Buffered result carries executed_tools metadata; SSE deltas do not.
@@ -209,7 +214,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
      body.reasoning_effort=simple?"low":["low","medium","high"].includes(reasoningLevel)?reasoningLevel:"medium";
      body.include_reasoning=false;
    }
-   if(provider.id==="nvidia"&&reasoningLevel==="high"&&!synthetic)body.reasoning_budget=Math.max(512,outputLimit-1000);
+   if(provider.id==="nvidia"&&reasoningLevel==="high"&&!synthetic){if(extendedNvidia)body.reasoning_effort="high";else body.reasoning_budget=Math.max(512,outputLimit-1000);}
    const send=()=>provider.id==="workers_ai"?runWorkersAI(cloudflareAI,provider.model,{...body,reasoning_effort:simple?"low":reasoningLevel},control.signal):fetch(provider.url,{method:"POST",headers,body:JSON.stringify(body),signal:control.signal});
    const res=await send();
    if(!res.ok){
@@ -233,7 +238,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
    }
    let data;
    if(body.stream&&onDelta&&res.body&&/text\/event-stream/i.test(res.headers?.get("content-type")||"")){
-    let full="",finish="",model=provider.model,usage=null,started=false,sent=0;
+    let full="",finish="",model=body.model,usage=null,started=false,sent=0;
     await readSSE(res.body,chunk=>{
      if(chunk.model)model=chunk.model;
      if(classifierModel(model))throw Object.assign(new Error("Classifier is not a chat model"),{status:502});
@@ -274,7 +279,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
    const reply=data?.choices?.[0]?.message?.content;
    const text=typeof reply==="string"?reply:Array.isArray(reply)?reply.filter(p=>p.type==="text").map(p=>p.text).join(""):"";
    if(!text.trim())throw Object.assign(new Error("Empty response"),{reason:"empty_output",finishReason:data?.choices?.[0]?.finish_reason||"",outputTokens:data?.usage?.completion_tokens});
-   validateChatReply(text,data.model||provider.model);
+   validateChatReply(text,data.model||body.model);
    if(format==="json"){try{JSON.parse(text);}catch(_){throw Object.assign(new Error("Invalid JSON output"),{status:502,reason:"invalid_json"});}}
    if(onDelta&&!emitted){emitted=true;onDelta(text);}
    if(!synthetic){
@@ -282,17 +287,17 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
    freeQuotaFailures.delete(provider.id);
    preferredProvider=provider.id;
    Registry.observe(provider.id,{ok:true,latencyMs:Date.now()-attemptStarted});
-   if(provider.id==="openrouter")recentOpenRouter={model:data.model||provider.model,at:Date.now()};
-   if(provider.id==="workers_ai")recentWorkersAI={model:data.model||provider.model,at:Date.now()};
+   if(provider.id==="openrouter")recentOpenRouter={model:data.model||body.model,at:Date.now()};
+   if(provider.id==="workers_ai")recentWorkersAI={model:data.model||body.model,at:Date.now()};
    // A real answer is stronger evidence than a cached synthetic health probe.
    if(healthCache.value){
-    healthCache.value=healthCache.value.map(x=>x.id===provider.id?{...x,status:"online",model:data.model||provider.model,latencyMs:Date.now()-attemptStarted,retryAfterSeconds:0}:x);
+    healthCache.value=healthCache.value.map(x=>x.id===provider.id?{...x,status:"online",model:data.model||body.model,latencyMs:Date.now()-attemptStarted,retryAfterSeconds:0}:x);
     healthCache.time=Date.now();
    }
    }
    const finishReason=String(data?.choices?.[0]?.finish_reason||"");
-   return {reply:text.trim().slice(0,40000),provider:provider.id,model:data.model||provider.model,usage:data.usage||null,partial:finishReason==="length"||text.length>40000,task,attempts,elapsedMs:Date.now()-attemptStarted,
-     reasoningRequested:reasoningLevel,reasoningParameterSent:provider.id==="groq"||provider.id==="workers_ai"||!!body.reasoning||!!body.chat_template_kwargs||Number.isFinite(body.reasoning_budget),toolsOffered:builtTools.map(t=>t.type),toolsUsed:[...Capabilities.executed(provider.id,data),...(functionExecuted?["native_function_calculator"]:[])]};
+   return {reply:text.trim().slice(0,40000),provider:provider.id,model:data.model||body.model,usage:data.usage||null,partial:finishReason==="length"||text.length>40000,task,attempts,elapsedMs:Date.now()-attemptStarted,
+     reasoningRequested:reasoningLevel,reasoningParameterSent:provider.id==="groq"||provider.id==="workers_ai"||!!body.reasoning||!!body.chat_template_kwargs||Number.isFinite(body.reasoning_budget)||body.reasoning_effort==="high",toolsOffered:builtTools.map(t=>t.type),toolsUsed:[...Capabilities.executed(provider.id,data),...(functionExecuted?["native_function_calculator"]:[]),...(sharedFunction?["gateway_function_calculator"]:[]),...(images.length?["consented_image_fallback"]:[])]};
   }catch(err){
    if(signal?.aborted)throw err;
    if(emitted){
