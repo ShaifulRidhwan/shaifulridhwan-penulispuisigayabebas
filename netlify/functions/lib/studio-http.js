@@ -26,6 +26,12 @@ function imageInfo(bytes){
    if([192,193,194,195,197,198,199,201,202,203,205,206,207].includes(marker))return {mime:'image/jpeg',height:bytes.readUInt16BE(at+3),width:bytes.readUInt16BE(at+5)};at+=len;
   }
  }
- throw Error('Cloudflare tak memulangkan imej JPEG atau PNG yang sah.');
+ if(bytes.length>=30&&bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP'){
+  const tag=bytes.toString('ascii',12,16);
+  if(tag==='VP8X')return {mime:'image/webp',width:1+bytes.readUIntLE(24,3),height:1+bytes.readUIntLE(27,3)};
+  if(tag==='VP8L'&&bytes[20]===47){const bits=bytes.readUInt32LE(21);return {mime:'image/webp',width:1+(bits&16383),height:1+((bits>>>14)&16383)};}
+  if(tag==='VP8 '&&bytes[23]===157&&bytes[24]===1&&bytes[25]===42)return {mime:'image/webp',width:bytes.readUInt16LE(26)&16383,height:bytes.readUInt16LE(28)&16383};
+ }
+ throw Error('Provider tak memulangkan imej JPEG, PNG atau WebP yang sah.');
 }
 module.exports={response,input,readLimited,imageInfo};

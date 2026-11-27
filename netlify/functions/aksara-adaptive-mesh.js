@@ -5,7 +5,7 @@ const NEW_PROVIDERS=Object.freeze([
  {id:"zai",key:"ZAI_API_KEY",allow:null,url:"https://api.z.ai/api/paas/v4/chat/completions",model:"glm-4.7-flash"},
  {id:"typhoon",key:"TYPHOON_API_KEY",allow:null,url:"https://api.opentyphoon.ai/v1/chat/completions",model:"typhoon-v2.5-30b-a3b-instruct"},
  {id:"sealion",key:"SEALION_API_KEY",allow:null,url:"https://api.sea-lion.ai/v1/chat/completions",model:"aisingapore/Llama-SEA-LION-v3.5-70B-R"},
- {id:"crowllm",key:"CROWLLM_API_KEY",allow:null,url:"https://crowllm.com/v1/chat/completions",model:"gemma-4-31b-it:free"}
+ {id:"crowllm",key:"CROWLLM_API_KEY",allow:null,url:"https://crowllm.com/v1/chat/completions",model:"mimo-v2.6-flash:free"}
 ]);
 function effort(q,n={},purpose="chat"){
  if(purpose!=="chat")return n.effort||"low";

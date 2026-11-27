@@ -1,19 +1,39 @@
 'use strict';
 const Config=require('../../../studio-antara-config');
 const Quota=require('./studio-quota');
+const Horde=require('./aksara-horde-queue');
 const {response,input,readLimited,imageInfo}=require('./studio-http');
 const {randomInt}=require('node:crypto');
 function createHandler({fetchImpl=fetch,reserve=Quota.reserve,env=process.env,timeout=45000}={}){
  return async event=>{
   let release,timer;
   try{
-   const data=input(event);if(Object.keys(data).some(k=>!['prompt','style','model','ratio','quality','seed'].includes(k)))return response(400,{error:'Ada tetapan yang tak disokong.'});
+   const data=input(event);
+   if(data.hordeAction!==undefined){
+    if(Object.keys(data).some(k=>!['hordeAction','ticket'].includes(k))||!['status','cancel'].includes(data.hordeAction))return response(400,{error:'Arahan Horde tidak sah.'});
+    if(!Horde.configured(env))return response(503,{error:'AI Horde belum dikonfigurasi.'});
+    const id=Horde.verify(data.ticket,env),signal=AbortSignal.timeout(10000),options={env,fetchFn:fetchImpl,signal};
+    if(data.hordeAction==='cancel'){await Horde.cancel(id,options);return response(200,{ok:true,cancelled:true});}
+    const job=await Horde.status(id,options);
+    if(job.faulted||job.is_possible===false)return response(502,{error:'AI Horde tidak dapat menyiapkan tugasan.'});
+    if(!job.done)return response(202,{ok:true,pending:true,queuePosition:Number(job.queue_position)||0,waitSeconds:Number(job.wait_time)||0});
+    const result=job.generations?.find(x=>!x.censored&&typeof x.img==='string');
+    const encoded=result?.img||'';if(encoded.length>4700000||! /^[A-Za-z0-9+/]+={0,2}$/.test(encoded))return response(502,{error:'AI Horde tidak memulangkan imej sah.'});
+    const bytes=Buffer.from(encoded,'base64'),info=imageInfo(bytes);if(info.width!==512||info.height!==512)return response(502,{error:'Saiz imej Horde tidak sepadan.'});
+    return response(200,{ok:true,image:bytes.toString('base64'),...info,modelName:'AI Horde · '+String(result.model||'Queue').slice(0,80)});
+   }
+   if(Object.keys(data).some(k=>!['prompt','style','model','ratio','quality','seed'].includes(k)))return response(400,{error:'Ada tetapan yang tak disokong.'});
    let s;try{s=Config.settings(data);}catch(e){return response(400,{error:e.message});}
    if(env.STUDIO_DISABLED==='true')return response(503,{error:'Studio direhatkan sementara. Cuba lagi nanti.'});
-   if(s.model!=='ovh'&&(!/^[a-f0-9]{32}$/i.test(env.CLOUDFLARE_ACCOUNT_ID||'')||!env.CLOUDFLARE_API_TOKEN))return response(503,{error:'Sambungan Cloudflare belum tersedia.'});
+   if(s.model!=='ovh'&&s.model!=='horde'&&(!/^[a-f0-9]{32}$/i.test(env.CLOUDFLARE_ACCOUNT_ID||'')||!env.CLOUDFLARE_API_TOKEN))return response(503,{error:'Sambungan Cloudflare belum tersedia.'});
    if(s.model==='klein'&&s.seed===null)s.seed=randomInt(2147483648);
    const promptUsed=Config.compose(s),estimatedNeurons=Config.estimate(s);
    release=await reserve(event,estimatedNeurons);
+   if(s.model==='horde'){
+    if(!Horde.configured(env))return response(503,{error:'AI Horde belum dikonfigurasi.'});
+    const job=await Horde.submitImage(promptUsed,{env,fetchFn:fetchImpl,signal:AbortSignal.timeout(10000)});
+    return response(202,{ok:true,pending:true,ticket:Horde.issue(job.id,env),modelName:'AI Horde · Queue Beta'},4);
+   }
    const ctrl=new AbortController();timer=setTimeout(()=>ctrl.abort(),timeout);
    const ovh=s.model==='ovh';
    let body,headers=ovh?{'Content-Type':'application/json'}:{Authorization:'Bearer '+env.CLOUDFLARE_API_TOKEN};
