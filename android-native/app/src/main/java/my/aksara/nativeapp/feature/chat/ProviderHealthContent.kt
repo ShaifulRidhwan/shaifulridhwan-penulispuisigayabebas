@@ -69,10 +69,11 @@ import java.util.Date
     Column(modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(5.dp)){
         Spacer(Modifier.height(2.dp))
         if(expandedId.isBlank()){
-            Row(Modifier.fillMaxWidth().padding(horizontal=2.dp),verticalAlignment=Alignment.CenterVertically){
-                AksaraText(if(state.providerRefreshing)"Menguji sambungan…" else backend?:("Gateway · "+(snapshot?.checkedAt?.let{DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it))}?: "Belum disemak")),Modifier.weight(1f),size=10f,color=AksaraColors.muted)
-                AksaraText(status,size=11f,weight=650,color=ProviderStatusPalette.color(status))
-            }
+            AdaptiveNeuralOverview(
+                state=state, statuses=ProviderConnectionStatus.expected.associateWith{normalizedStatus(it)},
+                gatewayLabel=backend?:("Gateway · "+(snapshot?.checkedAt?.let{DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it))}?: "Belum disemak")),
+                connectionStatus=status
+            )
             ProviderConnectionStatus.expected.chunked(2).forEach{pair->
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
                     pair.forEach{id->
@@ -80,7 +81,7 @@ import java.util.Date
                         val normalized=normalizedStatus(id)
                         AksaraGlassSurface(Modifier.weight(1f).height(47.dp).clickable{onExpandedChange(id)},radius=12.dp,blur=4.dp){
                             Row(Modifier.fillMaxSize().padding(horizontal=7.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                                AksaraIcon(ProviderIdentity.of(id)?.icon?:"network",Modifier.size(15.dp),AksaraColors.gold)
+                                AdaptiveProviderGlyph(id, normalized, state.providerRefreshing, state.lastProvider, state.busy, Modifier.size(15.dp))
                                 Column(Modifier.weight(1f)){
                                     AksaraText(label(id),size=10.5f,line=13f,weight=650)
                                     AksaraText(healthLabel(normalized),size=9f,line=12f,color=ProviderStatusPalette.color(normalized))
