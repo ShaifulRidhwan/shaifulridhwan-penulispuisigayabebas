@@ -11,6 +11,7 @@ const Cloudflare=require("./aksara-cloudflare-rest");
 const Cap=require("./aksara-capabilities");
 const Potential=require("./aksara-native-provider-potential");
 const Environment=require("./aksara-environment-catalogue");
+const Intent=require("./aksara-native-intent");
 const Evidence=require("./aksara-evidence-audit");
 const Research=require("./aksara-research-workflow");
 const WebReader=require("./aksara-native-web-reader");
@@ -87,7 +88,7 @@ function validate(p){
  const parity=Parity.plan(n,purpose);
  const coreSkills=CoreSkills.select(n.coreSkills,purpose);
  const outputBudget=purpose==="chat"&&!["one_sentence","two_sentences","three_sentences","concise"].includes(format)?4400:Number.isInteger(n.outputBudget)?Math.max(600,Math.min(effort==="high"?4400:2500,n.outputBudget)):effort==="high"?4400:2500;
- return {q,purpose,task:n.task,effort,mode:p.thoughtMode==="gelap"?"gelap":"cahaya",history,media,files,notes,summary,doc,documentName,episode,ideas,privateContext,safeContextFallback,imageFallback,providers,url:synthesis?null:url,crawl:!synthesis&&crawl,webQuery,publicQuery:synthesis?null:publicQuery,reasoning,domain,format,preferred,...parity,coreSkills,outputBudget,search:!synthesis&&search,hypothesis:n.hypothesis===true&&purpose==="chat",verify:n.verify===true&&!privateContext&&purpose==="chat"&&["technical","critical"].includes(n.task)};
+ return {q,purpose,task:n.task,effort,mode:p.thoughtMode==="gelap"?"gelap":"cahaya",history,media,files,notes,summary,doc,documentName,episode,ideas,privateContext,contextFallback,safeContextFallback,imageFallback,providers,url:synthesis?null:url,crawl:!synthesis&&crawl,webQuery,publicQuery:synthesis?null:publicQuery,reasoning,domain,format,preferred,...parity,coreSkills,outputBudget,search:!synthesis&&search,hypothesis:n.hypothesis===true&&purpose==="chat",verify:n.verify===true&&!privateContext&&purpose==="chat"&&["technical","critical"].includes(n.task)};
 }
 const TASK_GUIDE={
  general:"Jawab maksud sebenar pengguna secara terus. Soalan mudah tidak memerlukan esei.",
@@ -393,6 +394,28 @@ async function probeProviders(ai){
  })();
  try{return await healthProbes.pending;}finally{healthProbes.pending=null;}
 }
+async function resolveIntent(r,ai,signal,deadline){
+ if(!Intent.eligible(r.q)||r.purpose!=="chat"||r.episode||r.doc||r.media.length||r.files.length)return null;
+ // The classifier gets only current input; no memory, file data, private observations or arbitrary tools.
+ const order=Runtime.order(r.providers.filter(id=>id==="gemini"?Pool.configured().length>0:Router.configured(ai).some(p=>p.id===id)), "high",Date.now(),"","general");
+ const reduced={...r,purpose:"intent",history:[],media:[],files:[],format:"json",effort:"high",outputBudget:1600};
+ const question=JSON.stringify({request:r.q});
+ for(const [index,provider] of order.entries()){
+  const remaining=deadline-Date.now();
+  if(signal?.aborted||remaining<500)break;
+  const budget=Math.min(remaining,index<order.length-1?Math.max(1800,Math.floor(remaining/2)):remaining);
+  const rc=requestControl(budget,signal);
+  try{
+   const a=provider==="gemini"?await gemini(reduced,Intent.SYSTEM,question,[],{signal:rc.signal,deadline:Date.now()+budget,firstBudget:budget}):
+    await Router.complete({system:Intent.SYSTEM,question,history:[],maxTokens:1600,only:[provider],nativeTransport:true,cloudflareAI:ai,deadline:Date.now()+budget,timeoutMs:budget,signal:rc.signal,reasoningLevel:"high",format:"json",task:"general"});
+   const decision=Intent.parse(a?.reply,r.q);
+   if(decision)return {...decision,provider:a.provider,model:a.model};
+  }catch(_){if(signal?.aborted)break;}finally{rc.close();}
+ }
+ return null;
+}
+const nativeHandoff=new Set(["studio.generate","studio.history","system.monitor","linux.inventory","explorer.list","provider.health","deep_research"]);
+function handoff(decision){return {reply:"Laluan modul native dikenal pasti; pelaksanaan belum disahkan.",provider:"aksara_local",model:"native-intent-router",researchStatus:"native_action_pending",sources:[],toolsUsed:[],nativeAction:decision};}
 async function handler(event){
  const origin=event.headers?.origin||event.headers?.Origin;
  if(origin&&origin!==(process.env.ALLOWED_ORIGIN||ORIGIN))return response(403,{error:"Origin tidak dibenarkan."});
@@ -423,6 +446,27 @@ async function handler(event){
  let emitted=false;
  if(r.purpose==="benchmark"){try{return response(200,await modelBenchmark(r,control.signal,deadline));}catch(e){return response(e.status||503,{error:"Benchmark tidak tersedia."});}finally{control.close();}}
  if(r.purpose==="semantic"){try{if(!flags.semanticEnabled)throw fail(503,"Semantik dimatikan oleh pemilik.");return response(200,await semanticRank(p,control.signal));}catch(e){return response(e.status||503,{error:"Semantik native tidak tersedia."});}finally{control.close();}}
+ if(p.nativeIntentOnly===true){
+  try{
+   if(r.purpose!=="chat"||p.nativeSynthesis===true||r.history.length||r.notes||r.summary||r.ideas.length||r.episode||r.doc||r.media.length||r.files.length)return response(400,{error:"Intent preflight hanya menerima arahan semasa."});
+   if(!flags.toolExecutionEnabled)return response(200,{intentStatus:"disabled"});
+   const decision=await resolveIntent(r,ai,control.signal,Math.min(deadline,Date.now()+11000));
+   return response(200,{intentStatus:decision?"resolved":"unavailable",...(decision?{nativeAction:decision}:{})});
+  }finally{control.close();}
+ }
+ // All ordinary eligible unresolved native chats can be reasoned about by the model before inference.
+ // Native clients explicitly opt in to typed handoffs; legacy clients still get normal replies.
+ if(p.nativeIntentRouting===true&&p.nativeIntentResolved!==true&&!p.nativeSynthesis&&flags.toolExecutionEnabled&&r.purpose==="chat"&&!r.episode&&!r.doc&&!r.media.length&&!r.files.length&&Intent.eligible(r.q)){
+  const decision=await resolveIntent(r,ai,control.signal,Math.min(deadline-13000,Date.now()+8500));
+  if(decision&&nativeHandoff.has(decision.action)){
+   if(!PRIVATE.test(r.q)){control.close();return response(200,handoff(decision));}
+  }
+  if(decision&&!PRIVATE.test(r.q)&&flags.researchEnabled&&Intent.publicWebAllowed(r,r.q,p)){
+   if(decision.action==="web.search"&&!r.url){r.search=true;r.webQuery=r.q.slice(0,180);}
+   if(decision.action==="web.crawl"&&r.url){r.crawl=true;}
+   // URL reading uses existing SSRF-checked target extraction. Never use a model-invented URL.
+  }
+ }
  const emit=typeof event.onDelta==="function"&&!r.search&&!r.url&&r.format!=="json"&&!Potential.wantsCode(r)&&!Potential.functionRequest(r)&&!r.imageFallback&&r.purpose==="chat"?text=>{emitted=true;event.onDelta(text);}:null;
  try{
   if(r.purpose==="chat"&&!r.url&&!r.search&&!r.episode&&flags.researchEnabled&&!r.media.length&&!r.files.length&&!r.doc&&Facts.classify(r.q)){
@@ -516,5 +560,5 @@ async function handler(event){
  }catch(e){return response(event.signal?.aborted?499:emitted?502:503,{code:emitted?"STREAM_INTERRUPTED":"NATIVE_UNAVAILABLE",error:emitted?"Aliran native terputus. Teks separa dikekalkan.":"Native Gateway belum berjaya menjawab."});}
  finally{control.close();}
 }
-module.exports={handler,validate,systemFor,contextFor,safeFallbackContext,cosine,semanticRank,providerWindow,providerFailure,gemini,manualProbeAllowed,probeGeminiConnection,throttle,geminiErrorDetails,resolveProviderHealth,healthProbeResult};
+module.exports={handler,validate,resolveIntent,handoff,systemFor,contextFor,safeFallbackContext,cosine,semanticRank,providerWindow,providerFailure,gemini,manualProbeAllowed,probeGeminiConnection,throttle,geminiErrorDetails,resolveProviderHealth,healthProbeResult};
 module.exports.config={path:"/.netlify/functions/aksara-native-chat",rateLimit:{windowLimit:30,windowSize:60,aggregateBy:["ip","domain"]}};
