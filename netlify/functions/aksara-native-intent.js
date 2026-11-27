@@ -25,7 +25,24 @@ function parse(raw,q){
  }else if(prompt)return null;
  return {action:data.action,prompt};
 }
+// This hint only controls buffering/retry budgets, never selects a tool.
+function recoveryHint(q){return /\b(?:imej|image|gambar|foto|photo|picture|visual|visualisasi|visualkan|draw|lukis\w*|render|studio|web|website|laman|crawler|crawl|research|kajian|linux|kali|provider|workspace)\b/i.test(q);}
+function refusal(reply){return typeof reply==="string"&&/\b(?:tak boleh|tidak boleh|tak dapat|tidak dapat|cannot|can't|unable to|not able to|no access|tiada akses|hanya model teks|text.only)\b/i.test(reply)&&/\b(?:jana|generate|imej|image|gambar|akses|access|browse|web|crawl|studio|linux|tool|alat)\b/i.test(reply);}
+async function choose({question,order,deadline,signal,infer,now=Date.now}){
+ for(const [index,provider] of order.entries()){
+  const remaining=deadline-now();
+  if(signal?.aborted||remaining<500)break;
+  const budget=Math.min(remaining,index<order.length-1?Math.max(1800,Math.floor(remaining/2)):remaining);
+  try{
+   const a=await infer(provider,budget);
+   if(signal?.aborted||now()>=deadline)return null;
+   const decision=parse(a?.reply,question);
+   if(decision)return {...decision,provider:a.provider||provider,model:a.model||""};
+  }catch(_){if(signal?.aborted)break;}
+ }
+ return null;
+}
 function publicWebAllowed(r,q,raw){
  return r.purpose==="chat"&&!raw.nativeSynthesis&&!r.episode&&!r.doc&&!r.media.length&&!r.files.length&&(!r.privateContext||r.contextFallback===true)&&!/\b(jangan cari|tanpa carian|jangan guna web|tak perlu cari|jangan buka|no search|do not browse|don't browse)\b/i.test(q);
 }
-module.exports={SYSTEM,ACTIONS,eligible,explicitVeto,parse,publicWebAllowed};
+module.exports={SYSTEM,ACTIONS,eligible,explicitVeto,parse,publicWebAllowed,recoveryHint,refusal,choose};
