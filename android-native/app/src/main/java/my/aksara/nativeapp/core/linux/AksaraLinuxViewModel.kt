@@ -156,11 +156,11 @@ class AksaraLinuxViewModel(app: Application) : AndroidViewModel(app),
     }
 
     /** A PTY belongs to a slot rather than to a recomposed terminal view. */
-    private fun newSlot(name: String): Slot {
+    private fun newSlot(name: String, agent:String?=null): Slot {
         val app = getApplication<Application>()
         val workspace = File(app.filesDir, "linux-workspace").apply { mkdirs() }
         val session = when {
-            installed -> AksaraLinuxRuntime.createSession(app, this)
+            installed -> AksaraLinuxRuntime.createSession(app, this,agent)
             bundled -> AksaraLinuxBootstrap.createSession(app, this)
             else -> TerminalSession(
                 "/system/bin/sh", workspace.absolutePath,
@@ -185,6 +185,23 @@ class AksaraLinuxViewModel(app: Application) : AndroidViewModel(app),
         } catch (failure: Exception) {
             problem = failure.message ?: "Sesi PTY tidak dapat dimulakan."
         }
+    }
+
+    fun launchAgent(id:String):Boolean {
+        if(!installed || installing || id !in setOf("opencode","hermes"))return false
+        val name=if(id=="opencode")"OpenCode" else "Hermes Agent"
+        val existing=slots.indexOfFirst{it.name==name && !it.ended}
+        if(existing>=0){selectSession(existing);return true}
+        if(slots.size>=6){problem="Tutup satu sesi Linux dahulu untuk membuka "+name;return false}
+        return try{
+            val slot=newSlot(name,id)
+            slots.add(slot)
+            selected=slots.lastIndex
+            clearModifiers()
+            terminalView?.attachSession(slot.terminal)
+            problem=null
+            true
+        }catch(failure:Exception){problem=failure.message?:"Agent tidak dapat dimulakan.";false}
     }
 
     fun selectSession(index: Int) {
@@ -218,7 +235,7 @@ class AksaraLinuxViewModel(app: Application) : AndroidViewModel(app),
         val old = slots[plan.index]
         restarting = true
         try {
-            val replacement = newSlot(plan.name)
+            val replacement = newSlot(plan.name,when(plan.name){"OpenCode"->"opencode";"Hermes Agent"->"hermes";else->null})
             // Replace the exact old slot; a process-finished callback for old
             // cannot mark the replacement as terminated.
             slots[plan.index] = replacement
