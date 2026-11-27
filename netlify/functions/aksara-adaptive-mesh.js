@@ -1,10 +1,13 @@
 "use strict";
 // No extra model call: classify a turn locally, retain explicit deep requests.
 const CHAT_PROVIDERS=Object.freeze(["gemini","groq","workers_ai","nvidia","openrouter","zai","typhoon","sealion","crowllm"]);
+const SEA_REASONING="aisingapore/Llama-SEA-LION-v3.5-70B-R";
+const SEA_INSTRUCT="aisingapore/Qwen-SEA-LION-v4.5-27B-IT";
+function seaModel(env=process.env){return env.SEALION_MODEL===SEA_INSTRUCT?SEA_INSTRUCT:SEA_REASONING;}
 const NEW_PROVIDERS=Object.freeze([
  {id:"zai",key:"ZAI_API_KEY",allow:null,url:"https://api.z.ai/api/paas/v4/chat/completions",model:"glm-4.7-flash"},
  {id:"typhoon",key:"TYPHOON_API_KEY",allow:null,url:"https://api.opentyphoon.ai/v1/chat/completions",model:"typhoon-v2.5-30b-a3b-instruct"},
- {id:"sealion",key:"SEALION_API_KEY",allow:null,url:"https://api.sea-lion.ai/v1/chat/completions",model:"aisingapore/Llama-SEA-LION-v3.5-70B-R"},
+ {id:"sealion",key:"SEALION_API_KEY",allow:null,url:"https://api.sea-lion.ai/v1/chat/completions",model:seaModel()},
  {id:"crowllm",key:"CROWLLM_API_KEY",allow:null,url:"https://crowllm.com/v1/chat/completions",model:"solar-mini4:free"}
 ]);
 function effort(q,n={},purpose="chat"){
@@ -21,7 +24,7 @@ function budget(level,format="default",requested){
 }
 function applyBody(id,body,level){
  if(id==="zai")body.thinking={type:level==="high"?"enabled":"disabled"};
- if(id==="sealion")body.chat_template_kwargs={thinking_mode:level==="high"?"on":"off"};
+ if(id==="sealion"&&(!body.model||body.model===SEA_REASONING))body.chat_template_kwargs={thinking_mode:level==="high"?"on":"off"};
  return body;
 }
 function prior(id,level,task){
@@ -50,4 +53,4 @@ async function crowFree(model,{fetchFn=fetch,signal,now=Date.now()}={}){
  }catch(_){}
  priceCache={at:now,allowed};return allowed;
 }
-module.exports={CHAT_PROVIDERS,NEW_PROVIDERS,effort,budget,applyBody,prior,crowZeroPrice,crowFree};
+module.exports={SEA_REASONING,SEA_INSTRUCT,seaModel,CHAT_PROVIDERS,NEW_PROVIDERS,effort,budget,applyBody,prior,crowZeroPrice,crowFree};
