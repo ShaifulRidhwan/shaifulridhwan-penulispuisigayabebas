@@ -20,7 +20,7 @@ import java.util.Date
     expandedId:String,onExpandedChange:(String)->Unit,onOpenLinux:()->Unit
 ){
     val context=LocalContext.current
-    val agentNames=listOf("OpenCode","OpenClaw","Hermes Agent")
+    val agentNames=listOf("OpenCode","Hermes Agent")
     var installedAgents by remember(context){mutableStateOf(emptySet<String>())}
     LaunchedEffect(context){
         while(true){
@@ -28,15 +28,15 @@ import java.util.Date
                 runCatching{
                     val root=AksaraLinuxRuntime.rootfs(context)
                     if(!AksaraLinuxRuntime.installed(context))emptySet<String>() else buildSet {
-                        if(File(root,"root/.local/state/aksara-agents/installed-opencode").isFile)add("OpenCode")
-                        if(File(root,"root/.local/state/aksara-agents/installed-openclaw").isFile)add("OpenClaw")
-                        if(File(root,"root/.local/state/aksara-agents/installed-hermes").isFile)add("Hermes Agent")
+                        if(File(root,"usr/local/bin/opencode").isFile || File(root,"root/.local/bin/opencode").isFile)add("OpenCode")
+                        if(File(root,"root/.local/bin/hermes").exists() || File(root,"usr/local/bin/hermes").exists() || File(root,"root/.local/state/aksara-agents/installed-hermes").isFile)add("Hermes Agent")
                     }
                 }.getOrDefault(emptySet())
             }
             kotlinx.coroutines.delay(3000)
         }
     }
+    val liveSessions by my.aksara.nativeapp.core.linux.LinuxMonitorSnapshot.sessions.collectAsState()
     val snapshot=state.providerHealth
     val backend=state.providers.firstOrNull{it.first=="backend"}?.second
     val status=ProviderConnectionStatus.label(state.providers)
@@ -70,9 +70,9 @@ import java.util.Date
                     AksaraIcon("terminal",Modifier.size(18.dp),AksaraColors.gold)
                     Column(Modifier.weight(1f)){
                         AksaraText("Agentic AI",size=11.5f,line=15f,weight=650)
-                        AksaraText("OpenCode · OpenClaw · Hermes",size=9f,line=12f,color=AksaraColors.muted)
+                        AksaraText("OpenCode · Hermes Agent",size=9f,line=12f,color=AksaraColors.muted)
                     }
-                    AksaraText("${installedAgents.size}/3 Installed",size=9.5f,color=if(installedAgents.size==3)ProviderStatusPalette.online else ProviderStatusPalette.ready,weight=600)
+                    AksaraText("${installedAgents.size}/2 Installed",size=9.5f,color=if(installedAgents.size==2)ProviderStatusPalette.online else ProviderStatusPalette.ready,weight=600)
                     AksaraText("›",size=16f,color=AksaraColors.gold)
                 }
             }
@@ -82,7 +82,7 @@ import java.util.Date
                 Column(Modifier.fillMaxWidth().padding(10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                         AksaraText("KALI · AGENT RUNTIME",Modifier.weight(1f),size=10f,weight=650,color=AksaraColors.gold)
-                        AksaraText("${installedAgents.size}/3 Installed",size=11f,weight=650,color=if(installedAgents.size==3)ProviderStatusPalette.online else ProviderStatusPalette.ready)
+                        AksaraText("${installedAgents.size}/2 Installed",size=11f,weight=650,color=if(installedAgents.size==2)ProviderStatusPalette.online else ProviderStatusPalette.ready)
                     }
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
                         agentNames.forEach{name->
@@ -91,22 +91,43 @@ import java.util.Date
                     }
                 }
             }
-            val agentDescriptions=mapOf("OpenCode" to "Coding · edit, debug dan projek","OpenClaw" to "Agent serbaguna · konfigurasi provider","Hermes Agent" to "Automasi · memori dan kemahiran agent")
             agentNames.forEach{name->
+                val id=if(name=="OpenCode")"opencode" else "hermes"
                 val installed=name in installedAgents
-                AksaraGlassSurface(Modifier.fillMaxWidth(),radius=12.dp,blur=4.dp){
-                    Row(Modifier.fillMaxWidth().padding(9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                        AksaraIcon(if(name=="OpenCode")"code" else if(name=="OpenClaw")"terminal" else "brain",Modifier.size(19.dp),AksaraColors.gold)
-                        Column(Modifier.weight(1f)){
-                            AksaraText(name,size=12f,line=15f,weight=650)
-                            AksaraText(agentDescriptions.getValue(name),size=9f,line=12f,color=AksaraColors.muted)
-                            AksaraText(if(installed)"Runtime dan provider belum disahkan" else "Menunggu pemasangan dalam Kali",size=9f,line=12f,color=AksaraColors.muted)
+                val active=liveSessions.any{it.name==name && it.running && !it.ended}
+                val features=if(id=="opencode")listOf("Code generation","Debugging","Repository analysis","Terminal execution") else listOf("Persistent memory","Skill learning","Adaptive reasoning","Tool execution")
+                val accent=AksaraColors.gold
+                AksaraGlassSurface(Modifier.fillMaxWidth(),radius=16.dp,blur=8.dp){
+                    Column(Modifier.fillMaxWidth().background(accent.copy(alpha=.055f)).padding(11.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
+                            Box(Modifier.size(38.dp).background(accent.copy(alpha=.12f),androidx.compose.foundation.shape.RoundedCornerShape(11.dp)),contentAlignment=Alignment.Center){
+                                AksaraIcon(if(id=="opencode")"code" else "brain",Modifier.size(24.dp),accent)
+                            }
+                            Column(Modifier.weight(1f)){
+                                AksaraText(name,size=15f,line=19f,weight=700,color=accent)
+                                AksaraText(if(id=="opencode")"Agentic Software Engineering" else "Adaptive Agentic Intelligence",size=10f,line=13f,color=AksaraColors.muted)
+                            }
+                            AksaraText(if(active)"Session active" else if(installed)"Installed" else "Not installed",size=9f,color=if(active||installed)ProviderStatusPalette.online else accent)
                         }
-                        AksaraText(if(installed)"Installed" else "Pending",size=9.5f,color=if(installed)ProviderStatusPalette.online else ProviderStatusPalette.ready,weight=650)
+                        features.chunked(2).forEach{pair->
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                                pair.forEach{feature->
+                                    Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                                        Box(Modifier.size(4.dp).background(accent,androidx.compose.foundation.shape.CircleShape))
+                                        AksaraText(feature,size=10f,line=13f)
+                                    }
+                                }
+                            }
+                        }
+                        AksaraButton(if(active)"Open "+name else if(installed)"Launch "+name else "First Setup · "+name,{
+                            AksaraLinuxRuntime.requestAgent(id)
+                            onOpenLinux()
+                        },Modifier.fillMaxWidth(),height=34.dp,radius=10.dp,size=11f)
                     }
                 }
             }
             AksaraButton("Open Kali Linux Distro",onOpenLinux,Modifier.fillMaxWidth(),height=36.dp,size=11f)
+            AksaraText("Aksara Agent Bootstrap V1 · ARM64 / Rootless",size=9f,color=AksaraColors.muted)
         }else{
             val detail=snapshot?.providers?.firstOrNull{it.id==expandedId}
             val normalized=state.providers.firstOrNull{it.first==expandedId}?.second?:"Unverified"
