@@ -9,7 +9,7 @@ const Cloudflare=require("./aksara-cloudflare-rest");
 const yes=(env,key,defaultOn=false)=>defaultOn?env[key]!=="false":env[key]==="true";
 const configured=(env,key)=>typeof env[key]==="string"&&!!env[key].trim();
 const observations=new Map();
-function observe(id,feature,now=Date.now()){if(["gemini","groq","workers_ai","nvidia","openrouter"].includes(id)&&["chat","urlContext","googleSearch","codeExecution","structuredOutput","multimodal","embeddings","functionCalling","browserSearch","rerank"].includes(feature))observations.set(id+":"+feature,now);}
+function observe(id,feature,now=Date.now()){if(require("./aksara-adaptive-mesh").CHAT_PROVIDERS.includes(id)&&["chat","urlContext","googleSearch","codeExecution","structuredOutput","multimodal","embeddings","functionCalling","browserSearch","rerank"].includes(feature))observations.set(id+":"+feature,now);}
 const safePublicQuery=q=>typeof q==="string"&&q.length>=4&&q.length<=180&&!/https?:|@|\d{6,}|(?:api.?key|token|password|kata laluan|rahsia|peribadi|private|alamat rumah|credential|passport|pasport|otp)/i.test(q);
 function manifest({env=process.env,providers=[],model="",freeModels=[]}={}){
  const f=Security.flags(env),enabled=id=>providers.some(p=>p.id===id);
@@ -18,11 +18,16 @@ function manifest({env=process.env,providers=[],model="",freeModels=[]}={}){
  const feature=(supported,configured,execution)=>({supported,configured:!!configured,execution,verified:false});
  return {revision:2,scope:"configuration_and_recent_warm_instance_tool_evidence",
   providers:[
-   row("gemini",{chat:feature(true,slots&&f.aiEnabled,"native"),reasoning:feature(true,slots&&f.aiEnabled,"high_chat"),urlContext:feature(true,slots&&f.toolExecutionEnabled&&yes(env,"ENABLE_URL_CONTEXT",true),"native"),googleSearch:feature(true,slots&&f.researchEnabled&&f.toolExecutionEnabled&&yes(env,"AKSARA_GOOGLE_SEARCH_GROUNDING"),"isolated_public_fallback"),codeExecution:feature(true,slots&&f.toolExecutionEnabled&&yes(env,"ENABLE_CODE_EXECUTION",true),"native_explicit"),structuredOutput:feature(true,slots,"native_json"),multimodal:feature(true,slots,"gemini_only_consent"),embeddings:feature(true,configured(env,"GEMINI_API_KEY")&&f.semanticEnabled&&yes(env,"AKSARA_NATIVE_EMBEDDINGS"),"native_semantic"),functionCalling:feature(true,slots&&f.toolExecutionEnabled&&yes(env,"AKSARA_GEMINI_FUNCTIONS_ENABLED",true),"bounded_calculator")}),
-   row("groq",{reasoning:feature(true,enabled("groq"),"high_chat"),browserSearch:feature(true,enabled("groq")&&f.toolExecutionEnabled&&yes(env,"AKSARA_GROQ_BROWSER_ENABLED",true),"public_only"),codeExecution:feature(true,enabled("groq")&&f.toolExecutionEnabled&&yes(env,"AKSARA_GROQ_CODE_ENABLED",true),"public_explicit"),structuredOutput:feature(true,enabled("groq"),"json_object"),functionCalling:feature(true,enabled("groq")&&f.toolExecutionEnabled,"bounded_calculator")}),
-   row("workers_ai",{reasoning:feature(true,enabled("workers_ai"),"high_chat"),functionCalling:feature(true,enabled("workers_ai")&&f.toolExecutionEnabled,"bounded_calculator"),rerank:feature(true,enabled("workers_ai")&&f.toolExecutionEnabled&&yes(env,"AKSARA_WORKERS_RERANK_ENABLED"),"public_only")}),
-   row("nvidia",{reasoning:feature(true,enabled("nvidia"),"high_chat"),functionCalling:feature(true,enabled("nvidia")&&f.toolExecutionEnabled,nvidiaExtended(env)?"bounded_calculator":"shared_gateway_function"),embeddings:feature(true,enabled("nvidia")&&yes(env,"AKSARA_NVIDIA_EMBEDDINGS_ENABLED"),"public_query_only"),multimodal:feature(true,enabled("nvidia")&&nvidiaExtended(env),"explicit_image_consent")}),
+   row("gemini",{chat:feature(true,slots&&f.aiEnabled,"native"),reasoning:feature(true,slots&&f.aiEnabled,"adaptive_chat"),urlContext:feature(true,slots&&f.toolExecutionEnabled&&yes(env,"ENABLE_URL_CONTEXT",true),"native"),googleSearch:feature(true,slots&&f.researchEnabled&&f.toolExecutionEnabled&&yes(env,"AKSARA_GOOGLE_SEARCH_GROUNDING"),"isolated_public_fallback"),codeExecution:feature(true,slots&&f.toolExecutionEnabled&&yes(env,"ENABLE_CODE_EXECUTION",true),"native_explicit"),structuredOutput:feature(true,slots,"native_json"),multimodal:feature(true,slots,"gemini_only_consent"),embeddings:feature(true,configured(env,"GEMINI_API_KEY")&&f.semanticEnabled&&yes(env,"AKSARA_NATIVE_EMBEDDINGS"),"native_semantic"),functionCalling:feature(true,slots&&f.toolExecutionEnabled&&yes(env,"AKSARA_GEMINI_FUNCTIONS_ENABLED",true),"bounded_calculator")}),
+   row("groq",{reasoning:feature(true,enabled("groq"),"adaptive_chat"),browserSearch:feature(true,enabled("groq")&&f.toolExecutionEnabled&&yes(env,"AKSARA_GROQ_BROWSER_ENABLED",true),"public_only"),codeExecution:feature(true,enabled("groq")&&f.toolExecutionEnabled&&yes(env,"AKSARA_GROQ_CODE_ENABLED",true),"public_explicit"),structuredOutput:feature(true,enabled("groq"),"json_object"),functionCalling:feature(true,enabled("groq")&&f.toolExecutionEnabled,"bounded_calculator")}),
+   row("workers_ai",{reasoning:feature(true,enabled("workers_ai"),"adaptive_chat"),functionCalling:feature(true,enabled("workers_ai")&&f.toolExecutionEnabled,"bounded_calculator"),rerank:feature(true,enabled("workers_ai")&&f.toolExecutionEnabled&&yes(env,"AKSARA_WORKERS_RERANK_ENABLED"),"public_only")}),
+   row("nvidia",{reasoning:feature(true,enabled("nvidia"),"adaptive_chat"),functionCalling:feature(true,enabled("nvidia")&&f.toolExecutionEnabled,nvidiaExtended(env)?"bounded_calculator":"shared_gateway_function"),embeddings:feature(true,enabled("nvidia")&&yes(env,"AKSARA_NVIDIA_EMBEDDINGS_ENABLED"),"public_query_only"),multimodal:feature(true,enabled("nvidia")&&nvidiaExtended(env),"explicit_image_consent")}),
    row("openrouter",{reasoning:feature(true,enabled("openrouter"),"free_model_dependent"),multimodal:feature(true,enabled("openrouter"),"explicit_image_consent_free_model"),webFetch:feature(true,enabled("openrouter")&&f.toolExecutionEnabled&&yes(env,"AKSARA_OPENROUTER_FETCH_ENABLED",true),"model_dependent"),paidSearch:feature(true,enabled("openrouter")&&f.toolExecutionEnabled&&yes(env,"AKSARA_OPENROUTER_PAID_SEARCH_ENABLED"),"explicit_owner_opt_in"),structuredOutput:feature(true,enabled("openrouter"),"json_object_model_dependent"),functionCalling:feature(true,enabled("openrouter")&&f.toolExecutionEnabled,"bounded_calculator_model_dependent")})
+   ,row("zai",{reasoning:feature(true,enabled("zai"),"adaptive")})
+   ,row("typhoon",{})
+   ,row("sealion",{reasoning:feature(true,enabled("sealion"),"adaptive")})
+   ,row("crowllm",{})
+   ,{id:"ai_horde",configured:require("./lib/aksara-horde-queue").configured(env),features:{chat:feature(false,false,"queue_only"),imageGeneration:feature(true,require("./lib/aksara-horde-queue").configured(env),"studio_queue_explicit_selection")}}
   ],
   shared:{nativeRead:f.researchEnabled&&f.toolExecutionEnabled,nativeCrawl:f.researchEnabled&&f.toolExecutionEnabled,calculator:f.toolExecutionEnabled,tavily:f.researchEnabled&&yes(env,"AKSARA_TAVILY_ENABLED")&&configured(env,"TAVILY_API_KEY"),brave:f.researchEnabled&&yes(env,"AKSARA_WEB_SEARCH_ENABLED")&&configured(env,"BRAVE_SEARCH_API_KEY"),geminiSlots:slots,workersRest:Cloudflare.readiness(env).enabled,freeModelCount:freeModels.length,primaryModel:model}};
 }
@@ -113,7 +118,8 @@ async function discoverModels({env=process.env,providers=[],signal,fetchFn=fetch
  const specs=[
   {id:"gemini",key:env.GEMINI_API_KEY||env.GEMINI_API_KEY_2||env.GEMINI_API_KEY_3||env.GEMINI_API_KEY_4,url:"https://generativelanguage.googleapis.com/v1beta/models?pageSize=100"},
   {id:"groq",key:enabled("groq")?env.GROQ_API_KEY:null,url:"https://api.groq.com/openai/v1/models"},
-  {id:"nvidia",key:enabled("nvidia")?env.NVIDIA_API_KEY:null,url:"https://integrate.api.nvidia.com/v1/models"}
+  {id:"nvidia",key:enabled("nvidia")?env.NVIDIA_API_KEY:null,url:"https://integrate.api.nvidia.com/v1/models"},
+  ...require("./aksara-adaptive-mesh").NEW_PROVIDERS.map(p=>({id:p.id,key:enabled(p.id)?env[p.key]:null,url:p.url.replace(/\/chat\/completions$/,"/models")}))
  ];
  return Promise.all(specs.filter(s=>s.key).map(async spec=>{
   const old=catalogCache.get(spec.id);
@@ -124,7 +130,7 @@ async function discoverModels({env=process.env,providers=[],signal,fetchFn=fetch
    if(!response.ok)return {id:spec.id,status:"metadata_rejected",http:response.status,models:[]};
    const data=await response.json(),list=spec.id==="gemini"?data.models:data.data;
    if(!Array.isArray(list))throw Error("catalog");
-   const models=list.map(m=>({id:String(m.name&&spec.id==="gemini"?m.name.replace(/^models\//,""):m.id||"").slice(0,160),contextLength:Number(m.inputTokenLimit||m.context_window)||null,outputLimit:Number(m.outputTokenLimit)||null,methods:Array.isArray(m.supportedGenerationMethods)?m.supportedGenerationMethods.filter(x=>typeof x==="string").slice(0,12):[]})).filter(m=>/^[a-z0-9@._/-]+$/i.test(m.id)).slice(0,150);
+   const models=list.map(m=>({id:String(m.name&&spec.id==="gemini"?m.name.replace(/^models\//,""):m.id||"").slice(0,160),contextLength:Number(m.inputTokenLimit||m.context_window)||null,outputLimit:Number(m.outputTokenLimit)||null,methods:Array.isArray(m.supportedGenerationMethods)?m.supportedGenerationMethods.filter(x=>typeof x==="string").slice(0,12):[]})).filter(m=>/^[a-z0-9@._/:-]+$/i.test(m.id)).slice(0,150);
    const row={id:spec.id,status:"metadata_ready",models,checkedAt:now};catalogCache.set(spec.id,row);return row;
   }catch(_){return old?{...old,status:"metadata_stale"}:{id:spec.id,status:"metadata_unavailable",models:[]};}
  }));

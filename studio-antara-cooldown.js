@@ -1,7 +1,7 @@
 /* Local countdown is only a visual reminder; Netlify remains the source of truth. */
 (function(root,factory){const value=factory();if(typeof module==='object'&&module.exports)module.exports=value;else root.StudioCooldown=value;})(typeof window!=='undefined'?window:this,()=>{
 'use strict';
-const PREFIX='studio-antara-cooldown-v1:',SCOPES=Object.freeze(['studio','cloudflare','ovh']);
+const PREFIX='studio-antara-cooldown-v1:',SCOPES=Object.freeze(['studio','cloudflare','ovh','horde']);
 const valid=scope=>SCOPES.includes(scope);
 function remaining(deadline,now=Date.now()){return Math.max(0,Math.ceil((Number(deadline)-now)/1000)||0);}
 function format(seconds){
