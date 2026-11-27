@@ -86,7 +86,7 @@ internal fun AksaraSettings(
                 }
                 Spacer(Modifier.height(10.dp))
                 key(expanded,privacyPage,advancedPage,intelligencePage) {
-                AksaraModalPages(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp), enabled=privacyPage || expanded.isNotBlank() || advancedPage || (intelligencePage && intelligenceDetail)) {
+                AksaraModalPages(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp), enabled=privacyPage || expanded.isNotBlank() || (intelligencePage && intelligenceDetail)) {
                     if(privacyPage) {
                         AksaraPrivacyDataControl(onBack={privacyPage=false},onExport=onExport,onErase=onErase)
                     } else if(advancedPage) {
