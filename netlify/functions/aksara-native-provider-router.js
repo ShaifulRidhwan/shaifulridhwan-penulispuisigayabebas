@@ -35,7 +35,7 @@ function freeQuality(task,level){
 }
 function rankProviders(available,task,prefer="",qualityFirst=false){
  const policy={task,thinking:qualityFirst?"high":"low",prefer,last:preferredProvider};
- // Hybrid 3+1: provider health and task determine the primary order.
+ // Adaptive AI: provider health and task determine the primary order.
  // Backup preference or an earlier success cannot outrank primaries.
  return [...Registry.select(available.filter(p=>p.id!=="openrouter"),policy),
    ...Registry.select(available.filter(p=>p.id==="openrouter"),policy)];

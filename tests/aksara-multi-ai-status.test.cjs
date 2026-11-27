@@ -30,20 +30,20 @@ test("a request never changes the provider pill or its verification class",()=>{
   {id:"openrouter",status:"off"},
   {id:"workers_ai",status:"offline"}
  ]});
- assert.equal(f.label.textContent,"Connection");
+ assert.equal(f.label.textContent,"Adaptive AI");
  assert.equal(f.pill.dataset.healthState,"degraded");
  f.api.request("connecting","Waiting for Capacity","Retry in 5s");
- assert.equal(f.label.textContent,"Connection");
+ assert.equal(f.label.textContent,"Adaptive AI");
  assert.equal(f.pill.dataset.healthState,"degraded");
  assert.match(f.activityText.textContent,/Waiting for Capacity/);
  assert.match(f.requestNote.textContent,/Request Activity/);
  f.api.request("error","Request Failed","HTTP 503");
- assert.equal(f.label.textContent,"Connection");
+ assert.equal(f.label.textContent,"Adaptive AI");
  assert.equal(f.retry.hidden,false);
  f.api.request("online","Request Completed","");
  assert.equal(f.activity.className,"connection-info");
  assert.equal(f.requestNote.hidden,true);
- assert.equal(f.label.textContent,"Connection");
+ assert.equal(f.label.textContent,"Adaptive AI");
 });
 test("health failures never invent mass provider outages",()=>{
  const f=fixture();
@@ -51,7 +51,7 @@ test("health failures never invent mass provider outages",()=>{
   {id:"gemini",status:"online"},{id:"groq",status:"ready"}
  ]});
  f.api.failure();
- assert.equal(f.label.textContent,"Connection");
+ assert.equal(f.label.textContent,"Adaptive AI");
  assert.equal(f.pill.dataset.healthState,"unverified");
  assert.ok(f.api.getRows().every(p=>p.status!=="offline"));
  assert.equal(f.activity.dataset.requestState,undefined);
@@ -59,7 +59,7 @@ test("health failures never invent mass provider outages",()=>{
 test("real chat success can verify only the responding provider",()=>{
  const f=fixture();
  f.api.reply("groq","openai/gpt-oss-120b");
- assert.equal(f.label.textContent,"Connection");
+ assert.equal(f.label.textContent,"Adaptive AI");
  assert.deepEqual(f.api.getRows().filter(p=>p.status==="online").map(p=>p.id),["groq"]);
  f.api.reply("not-real","foo");
  assert.deepEqual(f.api.getRows().filter(p=>p.status==="online").map(p=>p.id),["groq"]);
@@ -72,11 +72,11 @@ test("real chat success can verify only the responding provider",()=>{
 test("English-only compact UI, old Gemini pool and routing remain intact",()=>{
  const html=read("bilik-antara.html"),gemini=read("bilik-antara-gemini-status.js");
  const lib=read("bilik-antara-multi-ai-status.js"),router=read("netlify/functions/aksara-provider-router.js");
- assert.match(html,/id="connectionText">Connection/);
- assert.match(html,/Connection · Provider Health/);
+ assert.match(html,/id="connectionText">Adaptive AI/);
+ assert.match(html,/Adaptive AI · Provider Health/);
  assert.match(html,/id="multiAiCheckedAt"/);
  assert.match(html,/id="multiAiRequestActivity"/);
- assert.match(html,/bilik-antara-multi-ai-status\.js\?v=4/);
+ assert.match(html,/bilik-antara-multi-ai-status\.js\?v=5/);
  assert.match(html,/bilik-antara-multi-ai-status\.css\?v=2/);
  assert.match(html,/multiHealth\.reply\(data\.provider,data\.model\)/);
  assert.doesNotMatch(html,/ba:voice-connected/);
@@ -112,13 +112,13 @@ test("Connection rotates one line without changing verified provider status",()=
  const f=fixture(),now=Date.now();
  f.api.update({checkedAt:now,providers:engine.PROVIDERS.map(id=>({id,status:"online"}))});
  assert.equal(f.api.state().state,"connected");
- assert.equal(f.label.textContent,"Connection");
+ assert.equal(f.label.textContent,"Adaptive AI");
  assert.equal(f.pill.dataset.healthState,"connected");
  f.api.render(now+4300);
  assert.equal(f.label.textContent,"Connected");
- assert.match(f.pill.attrs["aria-label"],/^Connection · Connected\./);
+ assert.match(f.pill.attrs["aria-label"],/^Adaptive AI · Connected\./);
  f.api.render(now+8200);
- assert.equal(f.label.textContent,"Connection");
+ assert.equal(f.label.textContent,"Adaptive AI");
  assert.doesNotMatch(f.label.textContent,/\n/);
 });
 test("Partial provider evidence is Degraded, not falsely all Connected",()=>{

@@ -528,3 +528,18 @@ test("all native provider prompts distinguish app tools from text inference",()=
  assert.match(s,/laluan Studio belum dilaksanakan/);
  assert.match(s,/tanpa bukti runtime/);
 });
+
+
+test("Z.AI cold health retry is bounded and never retries HTTP rejection",()=>{
+ const G=require("../netlify/functions/aksara-native-chat");
+ assert.equal(G.healthProbeBudget("zai"),19000);
+ assert.equal(G.healthProbeBudget("groq"),11000);
+ assert.equal(G.healthProbeCacheTtl([{id:"zai",status:"timeout"}]),15000);
+ assert.equal(G.healthProbeCacheTtl([{id:"zai",status:"online"}]),90000);
+ assert.equal(G.shouldRetryZaiHealth("zai",{status:"timeout"},3000,false),true);
+ assert.equal(G.shouldRetryZaiHealth("zai",{status:"offline",http:401},3000,false),false);
+ assert.equal(G.shouldRetryZaiHealth("zai",{status:"offline",http:429},3000,false),false);
+ assert.equal(G.shouldRetryZaiHealth("zai",{status:"timeout"},1000,false),false);
+ assert.equal(G.shouldRetryZaiHealth("zai",{status:"timeout"},3000,true),false);
+ assert.equal(G.shouldRetryZaiHealth("groq",{status:"timeout"},3000,false),false);
+});

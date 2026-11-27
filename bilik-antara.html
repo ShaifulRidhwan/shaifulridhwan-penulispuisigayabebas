@@ -70,11 +70,11 @@
 <button type="button" id="voiceLive" class="voice-action voice-action--live" aria-pressed="false" title="Voice Live menghantar audio terus ke Google Gemini semasa sesi aktif">Voice Chat</button>
 </div>
 <div class="chat-controls">
-<button type="button" class="connection multi-ai-trigger" id="connection" aria-haspopup="dialog" aria-controls="multiAiDialog" aria-label="Buka status Connection penyedia A.I."><span class="dot multi-ai-network" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path class="network-links" d="M5 5.5 12 12l7-7M12 12l7.3 7M12 12 4.8 18.5"/><circle class="network-node" cx="5" cy="5.5" r="1.55"/><circle class="network-node" cx="19" cy="5" r="1.55"/><circle class="network-node" cx="19.3" cy="19" r="1.55"/><circle class="network-node" cx="4.8" cy="18.5" r="1.55"/><path class="network-spark" d="m12 7.2 1.25 3.55L16.8 12l-3.55 1.25L12 16.8l-1.25-3.55L7.2 12l3.55-1.25Z"/></svg></span><span id="connectionText">Connection</span></button>
+<button type="button" class="connection multi-ai-trigger" id="connection" aria-haspopup="dialog" aria-controls="multiAiDialog" aria-label="Buka status Adaptive AI"><span class="dot multi-ai-network" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false" aria-hidden="true"><path class="network-links" d="M5 5.5 12 12l7-7M12 12l7.3 7M12 12 4.8 18.5"/><circle class="network-node" cx="5" cy="5.5" r="1.55"/><circle class="network-node" cx="19" cy="5" r="1.55"/><circle class="network-node" cx="19.3" cy="19" r="1.55"/><circle class="network-node" cx="4.8" cy="18.5" r="1.55"/><path class="network-spark" d="m12 7.2 1.25 3.55L16.8 12l-3.55 1.25L12 16.8l-1.25-3.55L7.2 12l3.55-1.25Z"/></svg></span><span id="connectionText">Adaptive AI</span></button>
 </div>
 </header>
 <dialog class="multi-ai-dialog" id="multiAiDialog" aria-labelledby="multiAiTitle">
-<div class="multi-ai-head"><div><strong id="multiAiTitle">Connection · Provider Health</strong><p>Empat penyedia AI teks termasuk empat sambungan Gemini. Status Sedia tidak bermaksud sambungan telah disahkan.</p><p id="multiAiCheckedAt" class="multi-ai-health-stamp">Not checked yet</p></div><button type="button" id="multiAiClose" aria-label="Close provider health">×</button></div>
+<div class="multi-ai-head"><div><strong id="multiAiTitle">Adaptive AI · Provider Health</strong><p>Routing Aksara pilih model daripada empat provider teks pada web, termasuk empat sambungan Gemini. Status Ready bermaksud dah dikonfigurasi, bukan bukti sambungan berjaya.</p><p id="multiAiCheckedAt" class="multi-ai-health-stamp">Not checked yet</p></div><button type="button" id="multiAiClose" aria-label="Close provider health">×</button></div>
 <div id="multiAiRequestActivity" class="multi-ai-request-note" role="status" hidden></div>
 <div class="multi-ai-list" id="multiAiList" aria-live="polite"></div>
 <div class="multi-ai-actions"><button type="button" id="multiAiRefresh">Refresh Status</button></div>
@@ -203,7 +203,7 @@ if(root)root.BilikAntaraChatStyle=api;
 
 </script>
 <script src="bilik-antara-gemini-status.js?v=2" defer></script>
-<script src="bilik-antara-multi-ai-status.js?v=4"></script>
+<script src="bilik-antara-multi-ai-status.js?v=5"></script>
 <script>
 (function(){
 "use strict";

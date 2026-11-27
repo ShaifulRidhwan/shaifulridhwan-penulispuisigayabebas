@@ -33,7 +33,7 @@ test("Canonical identity contains four providers and clear capability/status sem
 
 test("Default starter lists four brains; user interface and provider registry agree",()=>{
  assert.doesNotMatch(html,/<button class="starter" type="button">Empat Otak Aksara<\/button>/);
- assert.match(html,/aria-label="Buka status Connection penyedia A\.I\."/);
+ assert.match(html,/aria-label="Buka status Adaptive AI"/);
  assert.doesNotMatch(html,/status lima penyedia AI/i);
  const found=html.match(/const providers=(\[\[.+?\]\]);/);
  assert.ok(found,"Multi A.I. list missing");
@@ -129,7 +129,7 @@ test("Ready is not falsely labelled Connected, and live status is provider-speci
  assert.match(html,/multiHealth\.update\(data\)/);
  assert.match(html,/multiHealth\.request|function status\(kind,label,explain\)/);
  assert.match(html,/state==="online"\?"Connected":state==="ready"\?"Ready"/);
- assert.match(html,/Status Sedia tidak bermaksud sambungan telah disahkan/);
+ assert.match(html,/Status Ready bermaksud dah dikonfigurasi, bukan bukti sambungan berjaya/);
  assert.match(backend,/const providers=\[google,\.\.\.alternatives\]/);
  const src=fs.readFileSync("netlify/functions/aksara-provider-router.js","utf8");
  assert.match(src,/model:"openrouter\/free"/);
