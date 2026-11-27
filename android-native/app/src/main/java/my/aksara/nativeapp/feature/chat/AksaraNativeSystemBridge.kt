@@ -30,6 +30,11 @@ internal object NativeToolRouter {
         val q=norm(text).replace(Regex("\\bwakti\\b(?= solat)"),"waktu")
         if(q.length>500 || text.contains('\n'))return null
         if(q in setOf("distro apa","distro linux apa","kita guna distro apa","kita guna linux apa","linux apa kita guna","kita pakai distro apa","apa distro kita","status kali","status kali linux","status aksara kali linux","kali dah dipasang","kali dah pasang","kali dah dipasang ke","kali sudah dipasang","kali dah install"))return Request(Tool.LINUX,"identity",true)
+        val agentStatus=Regex("^(?:(?:semak|cek|check|refresh|uji) )?(?:status )?(agentic ai|agentic a\\.i|opencode|hermes(?: agent)?)(?: (?:dah|sudah|belum|ada|dipasang|pasang|terpasang|install|ke|tak|sekarang|terkini|status|aktif|berfungsi|ready))*$").matchEntire(q)
+        if(agentStatus!=null && (q.contains(" ") || q.startsWith("status")) && q !in setOf("agentic ai","agentic a.i","hermes agent")){
+            val subject=agentStatus.groupValues[1]
+            return Request(Tool.LINUX,"agents:"+when{subject=="opencode"->"opencode";subject.startsWith("hermes")->"hermes";else->"all"},true)
+        }
         if(q in setOf("status ekosistem","status native bridge","senarai keupayaan native"))return Request(Tool.REGISTRY)
         if(q in setOf("diagnostik multi ai","diagnostik multi a.i","status provider","status multi ai","status multi a.i"))return Request(Tool.PROVIDER_HEALTH)
         if(q in setOf("refresh provider","refresh multi ai","refresh multi a.i","semak provider","uji provider","uji sambungan provider","segar semula multi ai"))return Request(Tool.PROVIDER_HEALTH,refresh=true)
@@ -251,6 +256,7 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
     }
     private suspend fun linux(r:NativeToolRouter.Request)=withContext(Dispatchers.IO){
         if(!AksaraLinuxRuntime.installed(context))return@withContext unavailable(r,"Kali Linux ARM64 ialah distro sasaran APK ini, tetapi runtime aktif belum disahkan. Buka Aksara Kali Linux dan taip setuju jika installer tersedia.")
+        if(r.argument.startsWith("agents:"))return@withContext answer(r,agentObservation(r.argument.substringAfter(':')))
         if(r.argument=="identity"){
             val identity=my.aksara.nativeapp.core.linux.LinuxRuntimeIdentity.detect(AksaraLinuxRuntime.rootfs(context))
                 ?:return@withContext unavailable(r,"identiti distro belum disahkan")
@@ -273,6 +279,32 @@ internal class AksaraNativeSystemBridge(private val context:Context,private val 
         }
         val pageInfo=if(all)"\n\nHalaman "+page+"/"+pages+" · "+names.size+" daripada "+packages.size+" pakej. "+(if(page<pages)"Taip: pakej Linux halaman "+(page+1) else "Halaman terakhir.") else ""
         answer(r,"**Aksara Kali Linux · inventori setempat**\n\n"+names.joinToString("\n"){ "- **"+it+"**: "+pkg(it)}+pageInfo+"\n\n"+identity.label+" · "+packages.size+" rekod pakej. Sesi PTY: "+my.aksara.nativeapp.core.linux.LinuxMonitorSnapshot.sessions.value.size+". Status daripada pangkalan data "+identity.packageManager+"; bukan ujian menjalankan binari.")
+    }
+    /** Inspect fixed local paths and owned PTY state only; never read API keys or agent memories. */
+    private fun agentObservation(subject:String="all"):String {
+        val root=AksaraLinuxRuntime.rootfs(context)
+        val state=File(root,"root/.local/state/aksara-agents")
+        val sessions=my.aksara.nativeapp.core.linux.LinuxMonitorSnapshot.sessions.value
+        fun launcher(vararg paths:String)=paths.any{relative->val f=File(root,relative);f.isFile||java.nio.file.Files.isSymbolicLink(f.toPath())}
+        fun marker(name:String)=File(state,name).isFile
+        fun session(name:String)=if(sessions.any{it.name==name&&it.running&&!it.ended})"Sesi PTY aktif" else "Tiada sesi PTY aktif yang dikesan"
+        val code=launcher("usr/local/bin/opencode","root/.local/bin/opencode")
+        val hermes=launcher("root/.local/bin/hermes","usr/local/bin/hermes")
+        val phase=runCatching{val f=File(state,"hermes-phase");if(f.isFile&&f.length() in 1L..256L)f.readText().trim().take(100) else ""}.getOrDefault("")
+        val hermesState=when{
+            marker("install-pending-hermes")->"Pemasangan belum selesai"+(if(phase.isNotBlank())" · "+phase else "")
+            !hermes->"Launcher tidak dikesan"
+            marker("setup-pending-hermes")->"Setup provider diperlukan"
+            marker("ready-hermes")->"Ujian inferens terdahulu lulus"
+            !File(root,"root/.hermes/config.yaml").isFile->"Setup provider diperlukan"
+            else->"Launcher dikesan; inferens belum disahkan"
+        }
+        return buildString{
+            append("**Agentic AI · Aksara Kali Linux**\\n\\n")
+            if(subject!="hermes")append("- **OpenCode:** "+(if(code)"Launcher dikesan" else "Launcher tidak dikesan")+" · "+session("OpenCode")+"\\n  Coding, debugging dan analisis repository.\\n")
+            if(subject!="opencode")append("- **Hermes Agent:** "+hermesState+" · "+session("Hermes Agent")+"\\n  Memori dan skill ejen, berasingan daripada Aksara Memory.\\n")
+            append("\\nBuka Multi A.I. > Agentic AI untuk launch/setup. Status launcher atau PTY bukan pengesahan inferens langsung. Native Bridge hanya membaca status, bukan menjalankan arahan agen atau membaca API key.")
+        }
     }
     private suspend fun files(r:NativeToolRouter.Request)=withContext(Dispatchers.IO){
         val root=File(context.filesDir,"linux-workspace")
