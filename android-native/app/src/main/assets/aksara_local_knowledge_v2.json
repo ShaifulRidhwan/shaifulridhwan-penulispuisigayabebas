@@ -181,7 +181,7 @@
       ],
       "facts": [
         "Aksara Kali Linux ialah Linux userland ARM64 melalui PRoot, tanpa root Android. Ia menggunakan APT/DPKG apabila distro Kali dah disahkan aktif.",
-        "Pemasangan on-demand memerlukan persetujuan dan pengesahan payload. Terminal, compiler dan package yang tersedia mesti diperiksa melalui runtime.",
+        "Pemasangan on-demand memerlukan persetujuan dan pengesahan payload. Terminal, compiler dan package yang tersedia mesti diperiksa melalui Native System Bridge.",
         "Explorer menggunakan workspace yang sama. Kernel Android tak digantikan oleh Kali."
       ]
     },
