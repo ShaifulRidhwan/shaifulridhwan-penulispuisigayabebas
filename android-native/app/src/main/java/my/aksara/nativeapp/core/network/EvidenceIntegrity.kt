@@ -5,9 +5,9 @@ package my.aksara.nativeapp.core.network
  * Never promote unverified model/tool metadata into a stronger evidence label.
  */
 object EvidenceIntegrity {
-    private val pageTools=setOf("owned_page_html","tavily_extract","url_context")
+    private val pageTools=setOf("owned_page_html","tavily_extract","url_context","native_web_read","native_web_crawl")
     private val searchTools=setOf("google_search","browser_search","groq_browser_search",
-        "tavily_search","publisher_rss","wikipedia_summary")
+        "tavily_search","brave_search","publisher_rss","wikipedia_summary")
     fun normalizeLevel(reported:String,toolsUsed:List<String>,sourceCount:Int):String {
         if(sourceCount<=0)return "no_external_evidence"
         val tools=toolsUsed.toSet()

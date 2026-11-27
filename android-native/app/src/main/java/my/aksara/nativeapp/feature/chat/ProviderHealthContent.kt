@@ -198,8 +198,8 @@ import java.util.Date
                 }
             }
         }
-        if(expandedId.isNotBlank()&&expandedId!="opencode") Spacer(Modifier.weight(1f))
-        if(expandedId!="opencode") AksaraButton(if(state.providerRefreshing)"Refreshing…" else "Refresh",onRefresh,Modifier.fillMaxWidth(),height=36.dp,radius=12.dp,enabled=!state.providerRefreshing)
+        // Refresh belongs to the overview; detail cards are read-only and content-sized.
+        if(expandedId.isBlank()) AksaraButton(if(state.providerRefreshing)"Refreshing…" else "Refresh",onRefresh,Modifier.fillMaxWidth(),height=36.dp,radius=12.dp,enabled=!state.providerRefreshing)
     }
 }
 internal fun capabilityLabel(id:String):String=when(id){
