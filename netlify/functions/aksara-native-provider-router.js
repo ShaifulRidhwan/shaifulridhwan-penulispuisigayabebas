@@ -190,7 +190,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
    }
    const extendedNvidia=provider.id==="nvidia"&&Potential.nvidiaExtended()&&(!!functionTask||images.length>0);
    const groqVision=provider.id==="groq"&&images.length>0;
-   const model=groqVision?"qwen/qwen3.8-27b":extendedNvidia?Potential.NVIDIA_EXTENDED_MODEL:provider.model;
+   const model=provider.id==="zai"&&images.length?"glm-4.6v-flash":groqVision?"qwen/qwen3.8-27b":extendedNvidia?Potential.NVIDIA_EXTENDED_MODEL:provider.model;
    const localFunction=!!functionTask&&(["groq","workers_ai","openrouter","typhoon","zai"].includes(provider.id)||extendedNvidia||provider.id==="sealion"&&model===Mesh.SEA_INSTRUCT)&&format!=="json";
    const sharedFunction=!!functionTask&&!localFunction?Potential.executeFunction("aksara_calculate",functionTask,functionTask):null;
    if(sharedFunction)providerMessages=[...providerMessages,{role:"user",content:"Gateway telah menjalankan fungsi kalkulator yang diminta. Gunakan hasil ini, bukan rekaan: "+JSON.stringify(sharedFunction)}];
@@ -219,7 +219,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
      body.include_reasoning=false;
    }
    if(provider.id==="nvidia"&&reasoningLevel==="high"&&!synthetic){if(extendedNvidia)body.reasoning_effort="high";else body.reasoning_budget=Math.max(512,outputLimit-1000);}
-   Mesh.applyBody(provider.id,body,synthetic||localFunction||format==="json"?"low":reasoningLevel);
+   if(!(provider.id==="zai"&&images.length))Mesh.applyBody(provider.id,body,synthetic||localFunction||format==="json"?"low":reasoningLevel);
    const send=()=>provider.id==="workers_ai"?runWorkersAI(cloudflareAI,provider.model,{...body,reasoning_effort:simple?"low":reasoningLevel},control.signal):fetch(provider.url,{method:"POST",headers,body:JSON.stringify(body),signal:control.signal});
    if(provider.id==="crowllm"&&!await Mesh.crowFree(model,{signal:control.signal}))throw Object.assign(Error("CrowLLM zero price not verified"),{status:503,reason:"free_price_unverified",retryAfterSeconds:60});
    const res=await send();
