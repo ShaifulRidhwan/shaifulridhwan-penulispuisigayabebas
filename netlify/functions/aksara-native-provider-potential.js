@@ -8,13 +8,15 @@ const Evidence=require("./aksara-evidence-audit");
 const Cloudflare=require("./aksara-cloudflare-rest");
 const yes=(env,key,defaultOn=false)=>defaultOn?env[key]!=="false":env[key]==="true";
 const configured=(env,key)=>typeof env[key]==="string"&&!!env[key].trim();
+const observations=new Map();
+function observe(id,feature,now=Date.now()){if(["gemini","groq","workers_ai","nvidia","openrouter"].includes(id)&&["chat","urlContext","googleSearch","codeExecution","structuredOutput","multimodal","embeddings","functionCalling","browserSearch","rerank"].includes(feature))observations.set(id+":"+feature,now);}
 const safePublicQuery=q=>typeof q==="string"&&q.length>=4&&q.length<=180&&!/https?:|@|\d{6,}|(?:api.?key|token|password|kata laluan|rahsia|peribadi|private|alamat rumah|credential|passport|pasport|otp)/i.test(q);
 function manifest({env=process.env,providers=[],model="",freeModels=[]}={}){
  const f=Security.flags(env),enabled=id=>providers.some(p=>p.id===id);
  const slots=["GEMINI_API_KEY","GEMINI_API_KEY_2","GEMINI_API_KEY_3","GEMINI_API_KEY_4"].filter(k=>configured(env,k)).length;
- const row=(id,features)=>({id,configured:id==="gemini"?slots>0:enabled(id),features});
+ const row=(id,features)=>({id,configured:id==="gemini"?slots>0:enabled(id),features:Object.fromEntries(Object.entries({chat:feature(true,id==="gemini"?slots>0:enabled(id),"native"),...features}).map(([key,value])=>[key,{...value,verified:value.configured&&Date.now()-(observations.get(id+":"+key)||0)<1800000}]))});
  const feature=(supported,configured,execution)=>({supported,configured:!!configured,execution,verified:false});
- return {revision:1,scope:"configuration_and_adapter_contract_not_live_verification",
+ return {revision:2,scope:"configuration_and_recent_warm_instance_tool_evidence",
   providers:[
    row("gemini",{chat:feature(true,slots&&f.aiEnabled,"native"),reasoning:feature(true,slots&&f.aiEnabled,"high_chat"),urlContext:feature(true,slots&&f.toolExecutionEnabled&&yes(env,"ENABLE_URL_CONTEXT",true),"native"),googleSearch:feature(true,slots&&f.researchEnabled&&f.toolExecutionEnabled&&yes(env,"AKSARA_GOOGLE_SEARCH_GROUNDING"),"isolated_public_fallback"),codeExecution:feature(true,slots&&f.toolExecutionEnabled&&yes(env,"ENABLE_CODE_EXECUTION",true),"native_explicit"),structuredOutput:feature(true,slots,"native_json"),multimodal:feature(true,slots,"gemini_only_consent"),embeddings:feature(true,configured(env,"GEMINI_API_KEY")&&f.semanticEnabled&&yes(env,"AKSARA_NATIVE_EMBEDDINGS"),"native_semantic"),functionCalling:feature(true,slots&&f.toolExecutionEnabled&&yes(env,"AKSARA_GEMINI_FUNCTIONS_ENABLED",true),"bounded_calculator")}),
    row("groq",{reasoning:feature(true,enabled("groq"),"high_chat"),browserSearch:feature(true,enabled("groq")&&f.toolExecutionEnabled&&yes(env,"AKSARA_GROQ_BROWSER_ENABLED",true),"public_only"),codeExecution:feature(true,enabled("groq")&&f.toolExecutionEnabled&&yes(env,"AKSARA_GROQ_CODE_ENABLED",true),"public_explicit"),structuredOutput:feature(true,enabled("groq"),"json_object"),functionCalling:feature(true,enabled("groq")&&f.toolExecutionEnabled,"bounded_calculator")}),
@@ -100,7 +102,7 @@ async function rerankPublic(q,sources,{ai,env=process.env,signal}={}){
   if(!Array.isArray(rows)||rows.length!==list.length)return sources;
   const scores=new Map();
   for(const x of rows){const i=Number(x.id??x.index);if(!Number.isInteger(i)||i<0||i>=list.length||scores.has(i)||!Number.isFinite(x.score))return sources;scores.set(i,x.score);}
-  return list.map((x,i)=>({...x,rerankScore:scores.get(i)})).sort((a,b)=>b.rerankScore-a.rerankScore);
+  return list.map((x,i)=>({...x,rerankScore:scores.get(i),rerankProvider:"workers_ai"})).sort((a,b)=>b.rerankScore-a.rerankScore);
  }catch(_){return sources;}
 }
 // Metadata-only discovery, manual health refresh, fixed provider endpoints.
@@ -127,4 +129,26 @@ async function discoverModels({env=process.env,providers=[],signal,fetchFn=fetch
   }catch(_){return old?{...old,status:"metadata_stale"}:{id:spec.id,status:"metadata_unavailable",models:[]};}
  }));
 }
-module.exports={NVIDIA_EXTENDED_MODEL,nvidiaExtended,imageConsent,discoverModels,functionTool,functionRequest,executeFunction,rerankPublic,manifest,wantsCode,geminiTools,codeEvidence,googleFallback,safePublicQuery,arithmetic,calculation,validJson};
+async function embedPublic(q,sources,{env=process.env,signal,fetchFn=fetch}={}){
+ if(!yes(env,"AKSARA_NVIDIA_EMBEDDINGS_ENABLED")||!yes(env,"NVIDIA_FREE_CONFIRMED")||env.AKSARA_DISABLE_TOOLS==="true"||!configured(env,"NVIDIA_API_KEY")||!safePublicQuery(q)||signal?.aborted)return sources;
+ const list=sources.slice(0,6);
+ if(list.length<2||list.some(x=>!["search-snippet","tavily-search"].includes(x.kind)||!x.extract))return sources;
+ const timeout=signal?AbortSignal.any([signal,AbortSignal.timeout(2200)]):AbortSignal.timeout(2200);
+ async function vectors(input,input_type){
+  const response=await fetchFn("https://integrate.api.nvidia.com/v1/embeddings",{method:"POST",headers:{Authorization:"Bearer "+env.NVIDIA_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({model:"nvidia/nemotron-3.5-embed-1b",input,input_type,modality:"text",encoding_format:"float",dimensions:256,truncate:"NONE"}),signal:timeout,redirect:"error"});
+  if(!response.ok)throw Error("embedding_unavailable");
+  const d=await response.json();if(!Array.isArray(d.data)||d.data.length!==input.length)throw Error("invalid_embeddings");
+  const rows=[...d.data].sort((a,b)=>a.index-b.index);
+  if(rows.some((row,i)=>row.index!==i||!Array.isArray(row.embedding)||row.embedding.length!==256||row.embedding.some(n=>!Number.isFinite(n))))throw Error("invalid_embeddings");
+  return rows.map(x=>x.embedding);
+ }
+ try{
+  const [query,passages]=await Promise.all([vectors([q],"query"),vectors(list.map(x=>String(x.extract).slice(0,1200)),"passage")]);
+  const a=query[0],normA=Math.sqrt(a.reduce((s,v)=>s+v*v,0));
+  if(!normA)return sources;
+  const ranked=list.map((x,i)=>{const b=passages[i],normB=Math.sqrt(b.reduce((s,v)=>s+v*v,0));if(!normB)throw Error("zero_embedding");return {...x,rerankScore:a.reduce((s,v,j)=>s+v*b[j],0)/(normA*normB),rerankProvider:"nvidia"};});
+  observe("nvidia","embeddings");
+  return ranked.sort((a,b)=>b.rerankScore-a.rerankScore);
+ }catch(_){return sources;}
+}
+module.exports={observe,embedPublic,NVIDIA_EXTENDED_MODEL,nvidiaExtended,imageConsent,discoverModels,functionTool,functionRequest,executeFunction,rerankPublic,manifest,wantsCode,geminiTools,codeEvidence,googleFallback,safePublicQuery,arithmetic,calculation,validJson};
