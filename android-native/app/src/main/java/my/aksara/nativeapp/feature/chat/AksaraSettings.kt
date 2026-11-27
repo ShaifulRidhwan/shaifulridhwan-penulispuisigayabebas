@@ -99,6 +99,7 @@ internal fun AksaraSettings(
                         }
                         SettingsGroup("Aksara Intelligence","Pemerhatian kognitif dan evolusi kecerdasan","research",false,{notice="";expanded="";intelligenceDetail=false;intelligencePage=true}) {}
                         SettingsGroup("Aksara Skill","Katalog playbook dan aktiviti pemilihan","grid",false,{notice="";expanded="Aksara Skill"}) {}
+                        SettingsGroup("Aksara Memory","Ringkasan diri, pilihan dan pengetahuan pengguna","book",false,{notice="";expanded="Aksara Memory"}) {}
                         SettingsGroup("Tentang Aksara","Identiti, seni bina, versi dan status runtime","home",false,{notice="";expanded="Tentang Aksara"}) {}
                         SettingsGroup("Advanced Settings","Seni bina, Explorer, Deep Research dan System Monitor","settings",false,{notice="";expanded="";advancedDetail=false;advancedPage=true}) {}
 
@@ -208,6 +209,7 @@ internal fun AksaraSettings(
                                     SettingsGroup("Privasi & Data","Eksport dan pemadaman data setempat","book",false,{privacyPage=true}) {}
                                 }
                                 "Aksara Skill" -> { AksaraSkillContent(state) }
+                                "Aksara Memory" -> { AksaraMemoryContent(state,onMemory) }
                                 "Tentang Aksara" -> {
                                     AksaraAboutContent(state)
                                 }
