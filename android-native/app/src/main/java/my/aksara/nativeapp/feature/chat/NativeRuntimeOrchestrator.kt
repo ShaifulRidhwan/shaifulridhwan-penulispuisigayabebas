@@ -38,6 +38,15 @@ internal object NativeRuntimePlanner {
     private val blocked=Regex("\\b(padam|hapus|ubah|overwrite|install|pasang|jalankan skrip|sudo|root|hack|serang|puisi|caption|cerita|terjemah)\\b")
     private val follow=Regex("^(?:semak(?:kan)?|check|cek|refresh|segar semula|ulang semakan|cuba lagi)(?: (?:lagi|semula|sekali lagi|balik|yang tadi|tu|itu))?$")
     fun plan(question:String,previous:List<Message> = emptyList()):Plan?{
+        StudioIntent.prompt(question)?.let{return Plan(listOf(NativeToolRouter.Request(NativeToolRouter.Tool.STUDIO_GENERATE,it)))}
+        if(StudioIntent.explicitRepeat(question)){
+            val last=previous.lastOrNull()
+            val prior=previous.getOrNull(previous.size-2)
+            if(last?.role=="assistant" && !last.incomplete && last.studioImageId!=null && last.toolsUsed.contains("studio.generate") && prior?.role=="user"){
+                StudioIntent.prompt(prior.text)?.let{return Plan(listOf(NativeToolRouter.Request(NativeToolRouter.Tool.STUDIO_GENERATE,it)))}
+            }
+            return null
+        }
         val q=norm(question)
         // Explicit compound observations stay local and do not send one tool's output to another.
         if(q.length<=500 && !q.contains('\n') && !blocked.containsMatchIn(q)){

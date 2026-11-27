@@ -21,8 +21,7 @@ internal object LiveExecutionIntent {
     fun nativeQuestion(q:String):String {
         val text=clean(q)
         if(text.length>500 || text.contains('\n'))return q
-        val image=Regex("^(?:tolong )?(?:jana|hasilkan|buatkan) (?:satu )?imej (?:tentang |bertema |bergambar )?(.+)$",RegexOption.IGNORE_CASE).matchEntire(text)
-        if(image!=null && !q.trim().endsWith("?") && !image.groupValues[1].startsWith(":") && !image.groupValues[1].contains('?'))return "jana imej: "+image.groupValues[1]
+        StudioIntent.prompt(q)?.let{return "jana imej: "+it}
         if(Regex("^(?:tolong )?(?:semak|senaraikan|tunjukkan) (?:semua )?(?:compiler|kompiler) (?:dalam )?(?:linux|kali|alpine)(?: aku)?$",RegexOption.IGNORE_CASE).matches(text))return "compiler linux"
         if(Regex("^(?:tolong )?(?:semak|senaraikan|tunjukkan) (?:semua )?pakej (?:dalam )?(?:linux|kali|alpine)(?: aku)?$",RegexOption.IGNORE_CASE).matches(text))return "senarai semua pakej linux"
         if(Regex("^(?:tolong )?(?:semak|tunjukkan|senaraikan) (?:status )?(?:workspace|fail workspace)(?: aku)?$",RegexOption.IGNORE_CASE).matches(text))return "senaraikan fail workspace"

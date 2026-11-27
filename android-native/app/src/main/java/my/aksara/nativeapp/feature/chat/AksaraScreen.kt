@@ -709,7 +709,9 @@ private val ChatTimestampFormatter = DateTimeFormatter.ofPattern("d MMM HH:mm",j
                     if(!initial && message.id!="welcome-expanded") {
                         AksaraText("→",size=12f,color=AksaraColors.gold)
                         val provider=ProviderIdentity.of(message.provider)
-                        if(provider!=null) {
+                        if(message.toolsUsed.contains("studio.generate") && message.studioImageId!=null) {
+                            AksaraText("Studio Antara · Cloud",size=10f,line=14f,color=AksaraColors.muted)
+                        } else if(provider!=null) {
                             val providerColor=when(provider.id) {
                                 "gemini"->Color(0xff96baff)
                                 "groq"->Color(0xfff5b97e)

@@ -22,7 +22,7 @@ internal object NativeRequestPolicy {
         val webFollow=Regex("""\b(buka|baca|lawat|layari|melayari|masuk|tengok|lihat|review|semak|audit|periksa|analisis|check|crawl|crawler|rayap|merayap|teroka)\b""",RegexOption.IGNORE_CASE).containsMatchIn(q)
         val pastUrl=out.optJSONArray("history")?.let{ h -> (0 until h.length()).reversed().any{ i -> h.optJSONObject(i)?.let{ it.optString("role")=="user"&&Regex("""https://[^\s<>]+""").containsMatchIn(it.optString("content")) }==true } }?:false
         val url=directUrl||webFollow&&pastUrl
-        val privateContext=privateWords.containsMatchIn(q)||out.optString("episodicContext").isNotBlank()||out.optString("memoryNotes").isNotBlank()||
+        val privateContext=privateWords.containsMatchIn(q)||out.optString("nativeIntentImageContext").isNotBlank()||out.optString("episodicContext").isNotBlank()||out.optString("memoryNotes").isNotBlank()||
             out.optString("summary").isNotBlank()||out.optString("documentText").isNotBlank()||
             (out.optJSONArray("history")?.length()?:0)>0||
             (out.optJSONArray("thoughtLedger")?.length()?:0)>0||
