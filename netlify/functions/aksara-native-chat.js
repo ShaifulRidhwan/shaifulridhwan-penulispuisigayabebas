@@ -75,7 +75,7 @@ function validate(p){
  const crawlUrl=crawl&&!directUrl&&!followUrl?history.slice(-18).reverse().filter(m=>m.role==="user").map(m=>Cap.safePublicUrl(m.content)).find(Boolean)||officialHistory.slice().reverse().filter(m=>m.role==="user").map(m=>Cap.safePublicUrl(m.content)).find(Boolean):null;
  const url=directUrl||followUrl||crawlUrl||null;
  const explicitWebSearch=webAllowed&&(!privateContext||contextFallback)&&!url&&n.task==="research"&&/\b(cari|carian|search|google|berita|terkini|latest|current|hari ini|hari ni|sekarang|semak fakta|research|penyelidikan|kajian)\b/i.test(q);
- const search=webAllowed&&(!!publicQuery||n.search===true&&(!privateContext||contextFallback)||explicitWebSearch);
+ const search=webAllowed&&(!!publicQuery||n.search===true&&!privateContext||explicitWebSearch||!!url&&n.search===true&&contextFallback);
  const previousTopic=search&&/\b(tu|itu|tadi|tersebut|dia|lagi)\b/i.test(q)?history.slice(-18).reverse().find(m=>m.role==="user"&&m.content.length<=100&&!PRIVATE.test(m.content)&&!Cap.safePublicUrl(m.content)&&!/@|https?:/i.test(m.content))?.content:"";
  const webQuery=publicQuery||((previousTopic?previousTopic+" "+q:q).slice(0,180));
  const effort=purpose==="chat"?"high":n.effort;
