@@ -92,6 +92,20 @@ async function readDetailed(value,options={}){
  return {page,http:r.http,url:r.url,redirects:r.redirects};
 }
 async function readPage(value,options={}){return (await readDetailed(value,options)).page||null;}
+function robotsMatch(pattern,path){
+ const end=pattern.endsWith("$");
+ if(end)pattern=pattern.slice(0,-1);
+ let i=0,j=0,star=-1,retry=0;
+ while(j<path.length){
+  if(i===pattern.length&&!end)return true;
+  if(pattern[i]==="*"){star=i++;retry=j;continue;}
+  if(i<pattern.length&&pattern[i]===path[j]){i++;j++;continue;}
+  if(star>=0){i=star+1;j=++retry;continue;}
+  return false;
+ }
+ while(pattern[i]==="*")i++;
+ return i===pattern.length;
+}
 function robotsPolicy(raw){
  const groups=[];let group=null;const sitemaps=[];
  for(const line of String(raw||"").split(/\r?\n/).slice(0,4000)){
@@ -108,10 +122,7 @@ function robotsPolicy(raw){
  return {sitemaps,delay:applicable.some(g=>g.delay>0),allow(url){
   const p=new URL(url).pathname;let best=null;
   for(const rule of rules){
-   const end=rule.path.endsWith("$"),parts=(end?rule.path.slice(0,-1):rule.path).split("*");
-   if(parts.length>12)continue;
-   const pattern=parts.map(x=>x.replace(/[.*+?^$()|[\]{}\\]/g,"\\$&")).join(".*");
-   if(new RegExp("^"+pattern+(end?"$":"")).test(p)&&(!best||rule.path.length>best.path.length||rule.path.length===best.path.length&&rule.allow))best=rule;
+   if(robotsMatch(rule.path,p)&&(!best||rule.path.length>best.path.length||rule.path.length===best.path.length&&rule.allow))best=rule;
   }
   return best?best.allow:true;
  }};
