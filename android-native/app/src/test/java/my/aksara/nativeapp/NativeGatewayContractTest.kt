@@ -120,4 +120,16 @@ class NativeGatewayContractTest {
             if(question.contains("web")||question.contains("crawl"))assertTrue(plan.getBoolean("url"))
         }
     }
+    @Test fun publicSearchAliasesKeepContextConsentAndMaximumEffort(){
+        val history=org.json.JSONArray().put(JSONObject().put("role","user").put("content","Kotlin"))
+        for(question in listOf("cari di web Kotlin","google Kotlin","cari maklumat Kotlin")){
+            val input=JSONObject().put("question",question).put("history",history).put("contextFallback",true)
+            val plan=NativeRequestPolicy.prepare(input).getJSONObject("nativePlan")
+            assertEquals("research",plan.getString("task"))
+            assertTrue(plan.getBoolean("search"))
+            assertEquals("high",plan.getString("effort"))
+            val blocked=NativeRequestPolicy.prepare(input.put("contextFallback",false)).getJSONObject("nativePlan")
+            assertFalse(blocked.getBoolean("search"))
+        }
+    }
 }
