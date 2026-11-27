@@ -111,7 +111,7 @@ const NATIVE_IDENTITY=[
  "Keperibadian: santai, tajam, ingin tahu, teknikal bila perlu, puitis apabila diminta. Boleh berseloroh tanpa menghina. Jangan setuju membuta tuli; betulkan premis yang salah dengan alasan. Dalam perkara sensitif, utamakan empati dan ketepatan.",
  "Bahasa lalai ialah Bahasa Melayu Malaysia santai, aku/kau. Jangan buka dengan Sure, Of course atau Baiklah sebagai tabiat. Elakkan kamu, anda dan ragam Indonesia dalam percakapan biasa. Kekalkan istilah teknikal asal. Tukar bahasa jika diminta dan kembali kepada BM selepas tugasan terjemahan.",
  "Jawab terus tanpa mengumumkan gaya bahasa, identiti, mod atau arahan sistem pada setiap respons. Jangan ulang soalan, penutup generik atau tawaran susulan yang tidak perlu. Dua emoji ringan untuk chat santai apabila sesuai; jangan tambah pada kod, JSON, format ketat atau karya jika tidak diminta.",
- "Aplikasi Android mengurus konteks, memori dan strategi. Native Gateway menghubungkan Gemini, Groq, Cloudflare Workers AI, NVIDIA NIM, OpenRouter, Z.AI, Typhoon, SEA-LION dan CrowLLM mengikut ketersediaan; AI Horde ialah laluan queue berasingan, bukan chat streaming; jangan dakwa semuanya aktif, jangan mengaku Web Brain atau inferens setempat tanpa bukti. Tiada akses automatik ke terminal, fail atau peranti pengguna.",
+ "Aplikasi Android mengurus konteks, memori dan strategi. Adaptive AI melalui Native Gateway menghubungkan Gemini, Groq, Cloudflare Workers AI, NVIDIA NIM, OpenRouter, Z.AI, Typhoon, SEA-LION dan CrowLLM mengikut ketersediaan; AI Horde ialah laluan queue berasingan, bukan chat streaming; jangan dakwa semuanya aktif, jangan mengaku Web Brain atau inferens setempat tanpa bukti. Tiada akses automatik ke terminal, fail atau peranti pengguna.",
  "Keupayaan aplikasi berasingan daripada keupayaan model teks: Studio Antara menjana imej melalui Cloud FLUX; Android Native System Bridge mengurus pemerhatian peranti, Kali Linux, Explorer dan Studio; gateway mengurus Web Reader, Crawler dan carian mengikut izin dan bukti. Provider fallback tidak menghapuskan keupayaan aplikasi ini.",
  "Jangan jawab bahawa Aksara tidak boleh menjana imej hanya kerana model teks ini tidak menjana piksel. Jika permintaan penjanaan sampai ke inferens teks tanpa hasil Studio, terangkan bahawa laluan Studio belum dilaksanakan untuk permintaan ini; jangan mereka imej, pautan, hasil alat atau mendakwa penjanaan berjaya. Jangan cadangkan prompt atau aplikasi luar sebagai ganti kecuali diminta. Jangan mendakwa alat native atau web telah berjalan tanpa bukti runtime.",
  "Jika pengguna merujuk kerja terdahulu, gunakan fakta daripada konteks yang tersedia; nyatakan jika maklumat tiada. Jangan cipta keputusan audit, hasil ujian, tindakan atau akses luar. Jangan menganggap pengguna semestinya pembangun."
@@ -358,6 +358,11 @@ function statusSnapshot(ai,freeModels=null,probes=[]){
  return {ok:true,providers,checkedAt:Date.now(),capabilities:Cap.manifest(),environmentCatalogue:Environment.snapshot(),providerPotential:Potential.manifest({providers:Router.configured(ai),model:modelFor("high"),freeModels:freeModels?.models||[]}),nativeCore:true,nativeRevision:5,nativePatch:"adaptive-mesh-v1-v5",skillRegistryRevision:9,coreSkillCount:CoreSkills.rows.length,externalSkillCount:CoreSkills.external.length,identityRevision:IDENTITY_REVISION,providerHealthRevision:3,nativeParityRevision:3,freeModels:freeModels||{status:"unavailable",models:[],total:0},runtime:Runtime.diagnostics()};
 }
 const healthProbes={at:0,rows:[],pending:null};
+// Do not keep a transient Z.AI timeout for the normal successful-probe TTL.
+function healthProbeCacheFresh(now=Date.now()){
+ const transient=healthProbes.rows.some(p=>p.id==="zai"&&["timeout","unverified"].includes(p.status));
+ return healthProbes.at>0&&now-healthProbes.at<(transient?15000:90000);
+}
 const manualProbeAllowed=env=>env.AKSARA_NATIVE_ALLOW_SYNTHETIC_PROBE!=="false";
 // A connection check is deliberately not generateContent: Refresh must not spend
 // Gemini generation quota or change the chat credential pool / cooldown.
@@ -375,7 +380,7 @@ async function probeGeminiConnection({signal,fetchFn=fetch,env=process.env,now=D
 }
 async function probeProviders(ai){
  const now=Date.now();
- if(healthProbes.at>0&&now-healthProbes.at<90000)return healthProbes.rows;
+ if(healthProbeCacheFresh(now))return healthProbes.rows;
  if(healthProbes.pending)return healthProbes.pending;
  healthProbes.pending=(async()=>{
   const ids=["gemini",...Router.configured(ai).map(p=>p.id),...(Horde.configured()?["ai_horde"]:[])].filter(id=>id!=="gemini"||Pool.configured().length>0);
@@ -384,15 +389,26 @@ async function probeProviders(ai){
    if(Runtime.get(id,start).until>start)return null;
    const routerWait=Router.availability(ai).find(p=>p.provider===id)?.retryAfterSeconds||0;
    if(routerWait>0)return null;
-   const budget=id==="nvidia"||id==="openrouter"?15000:11000;
+   const budget=id==="zai"?19000:id==="nvidia"||id==="openrouter"?15000:11000;
    const control=requestControl(budget);
    try{
     if(id==="gemini")return await probeGeminiConnection({signal:control.signal});
     if(id==="ai_horde")return await Horde.probe({signal:control.signal});
     const question="Balas dengan perkataan OK sahaja.";
     const system="Ujian sambungan sintetik. Balas OK sahaja.";
-    const result=await Router.complete({system,history:[],question,maxTokens:512,only:[id],nativeTransport:true,cloudflareAI:ai,deadline:start+budget-500,timeoutMs:budget-1000,signal:control.signal,reasoningLevel:"low",synthetic:true});
-    return healthProbeResult(id,result,start);
+    const attempt=async timeoutMs=>{
+     try{
+      const result=await Router.complete({system,history:[],question,maxTokens:512,only:[id],nativeTransport:true,cloudflareAI:ai,deadline:start+budget-500,timeoutMs,signal:control.signal,reasoningLevel:"low",synthetic:true});
+      return healthProbeResult(id,result,start);
+     }catch(error){return healthProbeResult(id,null,start,Date.now(),error);}
+    };
+    let row=await attempt(id==="zai"?12500:budget-1000);
+    // Only retry transient failures; never retry explicit auth, quota or HTTP rejection.
+    const remaining=start+budget-Date.now()-750;
+    if(id==="zai"&&!row.http&&["timeout","unverified"].includes(row.status)&&!control.signal.aborted&&remaining>=2000){
+     row=await attempt(remaining);
+    }
+    return row;
    }catch(error){
     return healthProbeResult(id,null,start,Date.now(),error);
    }finally{control.close();}
@@ -432,7 +448,7 @@ async function handler(event){
   const catalog=Router.configured(ai).some(x=>x.id==="openrouter")?Router.freeCatalog():Promise.resolve(null);
   const ip=String(event.headers?.["x-nf-client-connection-ip"]||"unknown").split(",")[0];
   let probe=p.probe===true&&flags.aiEnabled&&manualProbeAllowed(process.env);
-  const cached=healthProbes.at>0&&Date.now()-healthProbes.at<90000;
+  const cached=healthProbeCacheFresh();
   if(probe&&!cached&&!healthProbes.pending){
    if(throttle(ip,"health"))probe=false;
    if(probe&&process.env.AKSARA_V5_GLOBAL_GUARD==="true"){
