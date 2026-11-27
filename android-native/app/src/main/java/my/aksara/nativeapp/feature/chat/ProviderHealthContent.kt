@@ -197,6 +197,7 @@ import java.util.Date
                                         AksaraText(capabilityLabel(feature.id),size=10f,line=13f)
                                         AksaraText(when{feature.verified->"Verified";feature.configured->"Configured";feature.supported->"Available / not enabled";else->"Unsupported"},size=8.5f,line=11f,color=if(feature.verified)ProviderStatusPalette.online else if(feature.configured)AksaraColors.gold else AksaraColors.muted)
                                         if(feature.execution=="shared_gateway_function")AksaraText("Gateway tool",size=8f,line=10f,color=AksaraColors.muted)
+                                        if(feature.execution=="gateway_json_validation")AksaraText("Gateway validation",size=8f,line=10f,color=AksaraColors.muted)
                                     }
                                 }
                                 if(pair.size==1)Spacer(Modifier.weight(1f))
