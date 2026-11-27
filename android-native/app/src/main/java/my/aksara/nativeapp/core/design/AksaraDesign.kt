@@ -179,6 +179,13 @@ private val iconPaths = mapOf(
     "workers_ai" to listOf("M7 18h11a4 4 0 0 0 .2-8 6 6 0 0 0-11-2A5 5 0 0 0 7 18Z"),
     "nvidia" to listOf("M2 12c4-6 12-6 17 0-5 6-13 6-17 0ZM7 12c2-3 6-3 9 0-3 3-7 3-9 0ZM11 10v4M21 5v14"),
     "openrouter" to listOf("M3 12h11m-4-5 5 5-5 5M16 5h5v14h-5"),
+    // Custom Aksara glyphs, not official provider trademarks. Readable at 15dp.
+    "zai" to listOf("M4 5h16L4 19h16", "M4 9V5h4M16 19h4v-4"),
+    "typhoon" to listOf("M20 7C15 1 5 4 5 11c0 5 5 8 9 5 3-2 2-7-1-7-2 0-3 2-2 4", "M4 17c5 6 15 3 15-4"),
+    "sealion" to listOf("M3 17c4 0 4-3 8-3s4 3 10 3", "M3 21c4 0 4-3 8-3s4 3 10 3", "M7 11l2-6 3 2 3-2 2 6-5 3Z"),
+    "crowllm" to listOf("M3 8l9 4 9-6-4 11-5 3-4-5Z", "M12 12l5 5"),
+    "ai_horde" to listOf("M12 2l5 3v6l-5 3-5-3V5Z", "M6 12l5 3v6H5l-4-3v-4Z", "M18 12l5 2v4l-4 3h-6v-6Z"),
+    "adaptive_ai" to listOf("M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18Z", "M12 7l5 5-5 5-5-5Z", "M12 3v4M17 12h4M12 17v4M3 12h4"),
     "sun" to listOf("M16 12a4 4 0 1 1-8 0a4 4 0 1 1 8 0Z", "M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"),
     "moon" to listOf("M20.5 14.3A8.5 8.5 0 0 1 9.7 3.5 8.5 8.5 0 1 0 20.5 14.3Z"),
     "send" to listOf("m5 12 14-9-3.6 18L11 13l-6-1Z", "m11 13 8-10"),
