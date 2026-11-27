@@ -128,7 +128,7 @@ function blockedClassifierPrefix(text){
 function errorToCooldown(status){
  return status===429?60000:status>=500||status===408?20000:status===401||status===403||status===404?300000:15000;
 }
-async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,bufferedTimeoutMs=timeoutMs,deadline=Date.now()+15000,signal,onDelta,skip=[],only=null,reasoningLevel="medium",task="general",prefer="",reaction=false,firstResponseDeadline=deadline,systemPrefix="",mediaImages=[],cloudflareAI=null,webIntent=null,nativeTransport=true,synthetic=false}){
+async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,bufferedTimeoutMs=timeoutMs,deadline=Date.now()+15000,signal,onDelta,skip=[],only=null,reasoningLevel="medium",task="general",prefer="",reaction=false,firstResponseDeadline=deadline,systemPrefix="",mediaImages=[],cloudflareAI=null,webIntent=null,nativeTransport=true,synthetic=false,format="default"}){
  const images=Array.isArray(mediaImages)?mediaImages.slice(0,3).filter(x=>
    x&&["image/jpeg","image/png","image/webp"].includes(x.mimeType)&&
    typeof x.data==="string"&&x.data.length<=4800000&&/^[A-Za-z0-9+/]+={0,2}$/.test(x.data)):[];
@@ -169,7 +169,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
    if(provider.id==="openrouter"){headers["HTTP-Referer"]="https://shaifulridhwan-penulispuisigayabebas.netlify.app";headers["X-Title"]="Aksara A.I.";}
    // Preserve medium reasoning for concept and follow-up questions. Only genuine
    // low-effort turns should be reduced to the fastest GPT-OSS setting.
-   const simple=!!reaction||(["conversation","general","explain"].includes(task)&&reasoningLevel==="low");
+   const simple=reasoningLevel!=="high"&&(!!reaction||(["conversation","general","explain"].includes(task)&&reasoningLevel==="low"));
    const outputLimit=nativeTransport?Math.max(400,Math.min(4400,maxTokens)):Math.min(reaction?500:simple?1500:6000,Math.max(400,maxTokens,reasoningLevel==="high"&&["technical","critique","hypothetical"].includes(task)?2200:0));
    // Keep the complete intentional personality in an identical first message.
    // Per-turn guidance has its own system message, allowing whole-message
@@ -183,7 +183,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
    if(!nativeTransport&&(provider.id==="openrouter"||provider.id==="workers_ai")){
     providerMessages=[{...providerMessages[0],content:providerMessages[0].content+freeQuality(task,reasoningLevel)},...providerMessages.slice(1)];
    }
-   const builtTools=Capabilities.offered(provider.id,webIntent||{});
+   const builtTools=format==="json"?[]:Capabilities.offered(provider.id,webIntent||{});
    if(builtTools.length){
      // Older fallback prompt claimed web tools were absent. Correct it for this request.
      providerMessages=providerMessages.map((m,i)=>m.role==="system"
@@ -198,6 +198,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
      delete body.stream;
    }
    if(provider.id==="groq"&&builtTools.some(t=>t.type==="browser_search"||t.type==="code_interpreter"))body.tool_choice="required";
+   if(format==="json"&&!builtTools.length){delete body.stream;if(["groq","openrouter"].includes(provider.id))body.response_format={type:"json_object"};}
    if(provider.id==="openrouter")openRouterBody(body,["low","medium","high"].includes(reasoningLevel)?reasoningLevel:"low");
    // Groq GPT-OSS 120B supports bounded effort. Never return hidden reasoning to visitors.
    if(provider.id==="groq"){
@@ -226,7 +227,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
     throw e;
    }
    let data;
-   if(onDelta&&res.body&&/text\/event-stream/i.test(res.headers?.get("content-type")||"")){
+   if(body.stream&&onDelta&&res.body&&/text\/event-stream/i.test(res.headers?.get("content-type")||"")){
     let full="",finish="",model=provider.model,usage=null,started=false,sent=0;
     await readSSE(res.body,chunk=>{
      if(chunk.model)model=chunk.model;
@@ -258,6 +259,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
    const text=typeof reply==="string"?reply:Array.isArray(reply)?reply.filter(p=>p.type==="text").map(p=>p.text).join(""):"";
    if(!text.trim())throw Object.assign(new Error("Empty response"),{reason:"empty_output",finishReason:data?.choices?.[0]?.finish_reason||"",outputTokens:data?.usage?.completion_tokens});
    validateChatReply(text,data.model||provider.model);
+   if(format==="json"){try{JSON.parse(text);}catch(_){throw Object.assign(new Error("Invalid JSON output"),{status:502,reason:"invalid_json"});}}
    if(onDelta&&!emitted){emitted=true;onDelta(text);}
    if(!synthetic){
    cooldown.delete(provider.id);CircuitV7.success(provider.id);
@@ -274,7 +276,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
    }
    const finishReason=String(data?.choices?.[0]?.finish_reason||"");
    return {reply:text.trim().slice(0,40000),provider:provider.id,model:data.model||provider.model,usage:data.usage||null,partial:finishReason==="length"||text.length>40000,task,attempts,elapsedMs:Date.now()-attemptStarted,
-     toolsOffered:builtTools.map(t=>t.type),toolsUsed:Capabilities.executed(provider.id,data)};
+     reasoningRequested:reasoningLevel,reasoningParameterSent:provider.id==="groq"||provider.id==="workers_ai"||!!body.reasoning||!!body.chat_template_kwargs,toolsOffered:builtTools.map(t=>t.type),toolsUsed:Capabilities.executed(provider.id,data)};
   }catch(err){
    if(signal?.aborted)throw err;
    if(emitted){
@@ -351,7 +353,7 @@ async function freeCatalog(){
     return !Array.isArray(outputs)||outputs.includes("text");
    }).map(model=>({
     id:model.id.slice(0,140),
-    name:String(model.name||model.id).slice(0,140)
+    name:String(model.name||model.id).slice(0,140),contextLength:Number(model.context_length)||null,modalities:Array.isArray(model.architecture?.input_modalities)?model.architecture.input_modalities.filter(x=>["text","image","audio","video","file"].includes(x)):[],supportedParameters:Array.isArray(model.supported_parameters)?model.supported_parameters.filter(x=>["tools","tool_choice","reasoning","include_reasoning","response_format","structured_outputs","max_tokens"].includes(x)):[]
    })).sort((a,b)=>a.name.localeCompare(b.name,"ms"));
    const result={status:"ready",models:models.slice(0,150),total:models.length,checkedAt:Date.now()};
    freeCatalogCache.time=Date.now();freeCatalogCache.value=result;
