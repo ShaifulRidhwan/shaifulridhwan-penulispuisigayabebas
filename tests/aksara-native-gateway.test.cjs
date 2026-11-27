@@ -409,7 +409,7 @@ test("MAX web: same origin bounded crawl and private address rejection",async()=
  const page=W.extract('<title>Test</title><main>Public page content <script>hidden</script><a href="/a">A</a><a href="/b">B</a><a href="/c">C</a><a href="/d">D</a><a href="https://other.org/">Other</a></main>',url);
  assert.equal(page.links.length,4);assert.doesNotMatch(page.extract,/hidden/);
  const seen=[];
- const result=await W.read(url,{crawl:true,readImpl:async u=>{seen.push(u);return u===url?page:{...page,url:u,links:[]};}});
+ const result=await W.read(url,{crawl:true,maxPages:4,readImpl:async u=>{seen.push(u);return u===url?page:{...page,url:u,links:[]};}});
  assert.equal(result.sources.length,4);assert.equal(seen.length,4);assert.ok(seen.every(u=>u.startsWith(url)));
  assert.equal(require("../netlify/functions/aksara-evidence-audit").summarize({sources:result.sources,toolsUsed:["native_web_crawl"]}).level,"page_text");
 });
@@ -483,4 +483,39 @@ test("Groq function call round trip sends only allowlisted result and records ex
   const out=await Router.complete({system:"BM",history:[],question:"guna function calling: kira 37*24",only:["groq"],reasoningLevel:"high",functionTask:{expression:"37*24"},deadline:Date.now()+12000,timeoutMs:10000});
   assert.equal(count,2);assert.equal(out.reply,"888");assert.ok(out.toolsUsed.includes("native_function_calculator"));
  }finally{global.fetch=original;names.forEach((k,i)=>saved[i]===undefined?delete process.env[k]:process.env[k]=saved[i]);}
+});
+
+test("web reader V2 recursively visits same-origin HTML and reports partial failures",async()=>{
+ const W=require("../netlify/functions/aksara-native-web-reader"),base="https://example.org/";
+ const html=new Map([[base,'<title>Root</title><main>Root page with useful public text. <a href=/a>A</a><a href="/missing">Missing</a><a href="https://external.org/">External</a></main>'],[base+"a",'<main>Child page with useful public text. <a href="/b">B</a></main>'],[base+"b",'<main>Grandchild page with useful public text. <a href="/">Root</a></main>']]);
+ const seen=[];
+ const result=await W.read(base,{crawl:true,readImpl:async u=>{seen.push(u);return html.has(u)?W.extract(html.get(u),u):null;}});
+ assert.deepEqual(result.sources.map(x=>x.url),[base,base+"a",base+"b"]);
+ assert.equal(result.webReadReport.failed,1);
+ assert.equal(result.webReadReport.attempted,4);
+ assert.equal(result.webReadReport.pages.find(x=>x.url===base+"b").depth,2);
+ assert.ok(seen.every(x=>x.startsWith(base)));
+ assert.match(W.reportText(result.webReadReport),/3 halaman dibaca/);
+});
+test("web reader V2 discovers sitemap and respects robots restrictions",async()=>{
+ const W=require("../netlify/functions/aksara-native-web-reader"),base="https://example.org/";
+ const seen=[];
+ const result=await W.read(base,{crawl:true,fetchImpl:async(url,options)=>{
+  seen.push(url);
+  if(options.accept==="robots")return {http:200,body:"User-agent: *\nDisallow: /private\nSitemap: https://example.org/sitemap.xml",url};
+  if(options.accept==="xml")return {http:200,body:"<urlset><url><loc>https://example.org/from-map</loc></url><url><loc>https://other.org/offsite</loc></url></urlset>",url};
+  return {http:200,url,body:"<main>Useful public content for testing purposes. "+(url===base?'<a href="/private">Private</a>':"")+"</main>"};
+ }});
+ assert.equal(result.webReadReport.sitemap,"read");
+ assert.equal(result.webReadReport.robots,"read");
+ assert.deepEqual(result.sources.map(x=>x.url),[base,base+"from-map"]);
+ assert.equal(result.webReadReport.pages.find(x=>x.url===base+"private").reason,"robots_disallowed");
+ assert.ok(!seen.includes(base+"private")&&!seen.includes("https://other.org/offsite"));
+});
+test("web reader V2 sitemap only accepts safe same-origin URLs",()=>{
+ const W=require("../netlify/functions/aksara-native-web-reader");
+ const s=W.parseSitemap("<urlset><url><loc>https://example.org/a</loc></url><url><loc>https://other.org/a</loc></url><url><loc>https://example.org/a?token=secret</loc></url></urlset>","https://example.org");
+ assert.deepEqual(s.urls,["https://example.org/a"]);
+ assert.equal(W.robotsPolicy("User-agent: *\nDisallow: /private\nAllow: /private/public").allow("https://example.org/private/public"),true);
+ assert.equal(W.robotsPolicy("User-agent: *\nDisallow: /private").allow("https://example.org/private/hidden"),false);
 });
