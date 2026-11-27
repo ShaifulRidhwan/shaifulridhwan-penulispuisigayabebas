@@ -184,6 +184,24 @@ async function embedPublic(q,sources,options={}){
   return [...result.sort((a,b)=>b.rerankScore-a.rerankScore),...ranked.slice(6)];
  }catch(_){return ranked;}
 }
+const AUDIO_MODELS=Object.freeze({groq:{model:"whisper-large-v3",url:"https://api.groq.com/openai/v1/audio/transcriptions",key:"GROQ_API_KEY"},typhoon:{model:"typhoon-asr-realtime",url:"https://api.opentyphoon.ai/v1/audio/transcriptions",key:"TYPHOON_API_KEY"}});
+const AUDIO_EXT=Object.freeze({"audio/mpeg":"mp3","audio/wav":"wav","audio/mp4":"m4a","audio/ogg":"ogg","audio/webm":"webm"});
+function audioRequest(r){
+ const match=/^izin transkripsi (groq|typhoon)\s*:?\s*$/i.exec(String(r.q||"").trim());
+ return match&&r.purpose==="chat"&&!r.episode&&!r.doc&&!r.files?.length&&!r.synthesis&&r.media?.length===1&&Object.hasOwn(AUDIO_EXT,r.media[0].mimeType)&&(match[1].toLowerCase()!=="typhoon"||["audio/mpeg","audio/wav","audio/ogg"].includes(r.media[0].mimeType))?{provider:match[1].toLowerCase(),audio:r.media[0]}:null;
+}
+async function transcribe(request,{env=process.env,signal,fetchFn=fetch}={}){
+ const spec=AUDIO_MODELS[request?.provider],audio=request?.audio;
+ if(!spec||!audio||!Object.hasOwn(AUDIO_EXT,audio.mimeType)||typeof audio.data!=="string"||audio.data.length>4800000||!/^[A-Za-z0-9+/]+={0,2}$/.test(audio.data))throw Object.assign(Error("Fail audio tidak sah."),{status:400});
+ if(env.AKSARA_DISABLE_TOOLS==="true"||env.AKSARA_FREE_FALLBACKS!=="true"||!configured(env,spec.key)||request.provider==="groq"&&env.GROQ_FREE_CONFIRMED!=="true")throw Object.assign(Error("Transkripsi provider belum tersedia."),{status:503});
+ const body=new FormData();body.set("model",spec.model);body.set("file",new Blob([Buffer.from(audio.data,"base64")],{type:audio.mimeType}),"audio."+AUDIO_EXT[audio.mimeType]);
+ const timeout=signal?AbortSignal.any([signal,AbortSignal.timeout(18000)]):AbortSignal.timeout(18000);
+ const res=await fetchFn(spec.url,{method:"POST",headers:{Authorization:"Bearer "+env[spec.key].trim()},body,signal:timeout,redirect:"error"});
+ if(!res.ok)throw Object.assign(Error("Transkripsi ditolak (HTTP "+res.status+")."),{status:res.status});
+ const data=await res.json();
+ if(typeof data.text!=="string"||!data.text.trim()||data.text.length>40000)throw Object.assign(Error("Transkripsi kosong atau tidak sah."),{status:502});
+ observe(request.provider,"speechToText");return {reply:data.text.trim(),provider:request.provider,model:spec.model,toolsUsed:["audio_transcription"],sources:[],researchStatus:"not_requested",reviewApplied:false};
+}
 function groqSources(data){
  const message=data?.choices?.[0]?.message,rows=[];
  for(const t of Array.isArray(message?.executed_tools)?message.executed_tools:[]){
@@ -197,4 +215,4 @@ function groqSources(data){
  const seen=new Set();
  return rows.flatMap(x=>{const url=Evidence.safeUrl(x.url);if(!url||seen.has(url))return [];seen.add(url);return [{url,title:String(x.title||new URL(url).hostname).slice(0,140)}];}).slice(0,6);
 }
-module.exports={imageProvider,groqSources,observe,embedPublic,NVIDIA_EXTENDED_MODEL,nvidiaExtended,imageConsent,discoverModels,functionTool,functionRequest,executeFunction,rerankPublic,manifest,wantsCode,geminiTools,codeEvidence,googleFallback,safePublicQuery,arithmetic,calculation,validJson};
+module.exports={audioRequest,transcribe,imageProvider,groqSources,observe,embedPublic,NVIDIA_EXTENDED_MODEL,nvidiaExtended,imageConsent,discoverModels,functionTool,functionRequest,executeFunction,rerankPublic,manifest,wantsCode,geminiTools,codeEvidence,googleFallback,safePublicQuery,arithmetic,calculation,validJson};
