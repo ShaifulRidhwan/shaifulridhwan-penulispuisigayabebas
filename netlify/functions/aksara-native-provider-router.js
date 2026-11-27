@@ -209,7 +209,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
      body.reasoning_effort=simple?"low":["low","medium","high"].includes(reasoningLevel)?reasoningLevel:"medium";
      body.include_reasoning=false;
    }
-   if(provider.id==="nvidia"&&reasoningLevel==="high"&&!synthetic)body.chat_template_kwargs={enable_thinking:true};
+   if(provider.id==="nvidia"&&reasoningLevel==="high"&&!synthetic)body.reasoning_budget=Math.max(512,outputLimit-1000);
    const send=()=>provider.id==="workers_ai"?runWorkersAI(cloudflareAI,provider.model,{...body,reasoning_effort:simple?"low":reasoningLevel},control.signal):fetch(provider.url,{method:"POST",headers,body:JSON.stringify(body),signal:control.signal});
    const res=await send();
    if(!res.ok){
@@ -292,7 +292,7 @@ async function complete({system,history,question,maxTokens=1500,timeoutMs=5500,b
    }
    const finishReason=String(data?.choices?.[0]?.finish_reason||"");
    return {reply:text.trim().slice(0,40000),provider:provider.id,model:data.model||provider.model,usage:data.usage||null,partial:finishReason==="length"||text.length>40000,task,attempts,elapsedMs:Date.now()-attemptStarted,
-     reasoningRequested:reasoningLevel,reasoningParameterSent:provider.id==="groq"||provider.id==="workers_ai"||!!body.reasoning||!!body.chat_template_kwargs,toolsOffered:builtTools.map(t=>t.type),toolsUsed:[...Capabilities.executed(provider.id,data),...(functionExecuted?["native_function_calculator"]:[])]};
+     reasoningRequested:reasoningLevel,reasoningParameterSent:provider.id==="groq"||provider.id==="workers_ai"||!!body.reasoning||!!body.chat_template_kwargs||Number.isFinite(body.reasoning_budget),toolsOffered:builtTools.map(t=>t.type),toolsUsed:[...Capabilities.executed(provider.id,data),...(functionExecuted?["native_function_calculator"]:[])]};
   }catch(err){
    if(signal?.aborted)throw err;
    if(emitted){
