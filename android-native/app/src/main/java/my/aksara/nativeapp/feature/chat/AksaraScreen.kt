@@ -738,7 +738,7 @@ private val ChatTimestampFormatter = DateTimeFormatter.ofPattern("d MMM HH:mm",j
                         NativeMarkdown(message.text,pad)
                         if(ai && message.provider=="aksara_local" && message.toolsUsed.contains("studio.generate") && message.studioImageId!=null)
                             my.aksara.nativeapp.feature.studio.StudioChatImage(message.studioImageId)
-                        if(ai && message.provider=="aksara_local" && !message.incomplete && message.toolsUsed.contains("autonomous.video"))
+                        if(ai && message.provider=="aksara_local" && !message.incomplete && message.toolsUsed.any{it in setOf("autonomous.video","autonomous.artifact")})
                             AutonomousVideoCard(message.id)
                     }
                 }

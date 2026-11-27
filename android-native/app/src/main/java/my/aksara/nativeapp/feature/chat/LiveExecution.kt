@@ -52,6 +52,13 @@ internal object LiveExecutionIntent {
             state.nativeTrace?.let{trace->AksaraText("Strategi: "+trace.reasoning+" · Effort: "+trace.effort+" · "+trace.mode,size=10f,color=AksaraColors.muted)}
             state.executionTools.entries.take(12).forEach{(id,status)->
                 val label=when(id){
+                    "autonomous.plan"->"Autonomous · perancangan"
+                    "autonomous.content"->"Autonomous · kandungan"
+                    "autonomous.hermes"->"Hermes Agent · headless"
+                    "autonomous.opencode"->"OpenCode · headless"
+                    "autonomous.export"->"Artifact · bina dan sahkan fail"
+                    "autonomous.recover"->"Autonomous · pemulihan render"
+                    "autonomous.task"->"Autonomous · hasil tugasan"
                     "autonomous.prepare"->"Autonomous · sediakan template"
                     "autonomous.render"->"Kali Linux · render FFmpeg"
                     "autonomous.verify"->"Autonomous · sahkan MP4"

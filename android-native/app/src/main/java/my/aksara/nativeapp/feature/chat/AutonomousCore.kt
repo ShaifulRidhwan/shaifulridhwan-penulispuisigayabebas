@@ -1,0 +1,284 @@
+package my.aksara.nativeapp.feature.chat
+
+import android.content.Context
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
+import android.os.SystemClock
+import android.system.Os
+import android.util.AtomicFile
+import kotlinx.coroutines.*
+import my.aksara.nativeapp.core.linux.AksaraLinuxRuntime
+import my.aksara.nativeapp.core.network.ChatApi
+import org.json.JSONObject
+import java.io.File
+import java.nio.file.Files
+import java.util.UUID
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import java.util.zip.ZipFile
+
+/** Explicit task boundary. Only validated formats are executed, never model-produced commands. */
+internal object AutonomousCore {
+    enum class Kind(val nameOnDisk:String,val mime:String) {
+        VIDEO("output.mp4","video/mp4"), PDF("output.pdf","application/pdf"),
+        DOCX("output.docx","application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+        REPORT("output.md","text/markdown"), CODE("output.py","text/x-python"), TEXT("output.txt","text/plain")
+    }
+    enum class Agent { GATEWAY,HERMES,OPENCODE,AUTO,LOCAL }
+    data class Task(val kind:Kind?,val agent:Agent,val objective:String)
+    private val command=Regex("""^/autonomous\s+(?:(run)\s+)?(auto|pdf|docx|report|code|text|video|hermes|opencode|resume)\s*:\s*(.+)$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
+    private val natural=Regex("""^(?:tolong\s+|please\s+)?(?:buat(?:kan)?|jana(?:kan)?|hasilkan|create|generate|tulis(?:kan)?)\s+(?:satu\s+|sebuah\s+)?(?:fail\s+)?(pdf|docx|laporan\s+markdown|skrip\s+python|fail\s+teks|text\s+file)\s+(?:tentang\s+|pasal\s+|mengenai\s+|for\s+)?(.+)$""",RegexOption.IGNORE_CASE)
+    fun isRequest(text:String)=AutonomousVideo.matches(text)||command.matches(text.trim())||natural.matches(text.trim())||text.trim().equals("/autonomous status",true)
+    fun parse(text:String):Task{
+        require(text.length in 1..4000){"Arahan terlalu panjang."}
+        if(AutonomousVideo.matches(text))return Task(Kind.VIDEO,Agent.LOCAL,text)
+        val m=command.matchEntire(text.trim())
+        if(m!=null){
+            val mode=m.groupValues[2].lowercase()
+            val objective=m.groupValues[3].trim()
+            require(objective.isNotBlank()&&!objective.contains('\u0000'))
+            val confirmed=m.groupValues[1].isNotEmpty()
+            return when(mode){
+                "hermes","opencode"->{
+                    require(confirmed){"Agent menggunakan konfigurasi dan provider sendiri serta mungkin mengakses Kali. Untuk membenarkan tugas ini, taip /autonomous run "+mode+": diikuti arahan."}
+                    Task(Kind.TEXT,if(mode=="hermes")Agent.HERMES else Agent.OPENCODE,objective)
+                }
+                "resume"->Task(Kind.VIDEO,Agent.LOCAL,"resume:"+objective)
+                "auto"->Task(null,Agent.AUTO,objective)
+                "video"->Task(Kind.VIDEO,Agent.LOCAL,objective)
+                else->Task(Kind.valueOf(mode.uppercase()),Agent.GATEWAY,objective)
+            }
+        }
+        val n=natural.matchEntire(text.trim())?:error("Gunakan /autonomous auto: arahan")
+        val kind=when(n.groupValues[1].lowercase()){
+            "pdf"->Kind.PDF;"docx"->Kind.DOCX;"laporan markdown"->Kind.REPORT;"skrip python"->Kind.CODE;else->Kind.TEXT
+        }
+        return Task(kind,Agent.GATEWAY,n.groupValues[2])
+    }
+    fun parsePlan(raw:String,objective:String):Task{
+        val json=JSONObject(raw.trim())
+        val kind=Kind.valueOf(json.getString("kind").uppercase())
+        // Model cannot authorize external agents, change the user's objective or execute code.
+        require(json.keys().asSequence().all{it=="kind"})
+        return Task(kind,if(kind==Kind.VIDEO)Agent.LOCAL else Agent.GATEWAY,objective)
+    }
+    private fun videoSpec(objective:String):AutonomousVideo.Spec{
+        val q=if(AutonomousVideo.matches(objective))objective else "Buat video promosi Aksara AI "+objective
+        require(AutonomousVideo.matches(q)){"V5 video template hanya untuk promosi Aksara A.I."}
+        return AutonomousVideo.spec(q)
+    }
+    suspend fun execute(context:Context,api:ChatApi,id:String,task:Task,progress:(String,String)->Unit):File{
+        progress("autonomous.plan","running")
+        val planned=if(task.agent==Agent.AUTO){
+            val response=withTimeout(45_000){DeepResearchEngine.query(api,
+                "Classify the requested artifact only. Return exactly JSON {\"kind\":\"VIDEO|PDF|DOCX|REPORT|CODE|TEXT\"} with one enum value, no markdown. VIDEO is only an Aksara AI promo; CODE is Python source, never executed. Request: "+task.objective)}
+            parsePlan(response.reply,task.objective)
+        }else task
+        progress("autonomous.plan","returned")
+        val kind=requireNotNull(planned.kind)
+        if(kind==Kind.VIDEO){
+            val spec=if(planned.objective.startsWith("resume:")){
+                val source=planned.objective.removePrefix("resume:").trim()
+                AutonomousJournal.resumeSpec(context,source)
+            }else videoSpec(planned.objective)
+            return AutonomousMediaService.runWork(context,id,true,progress){emit->
+                AutonomousJournal.write(context,id,"running",spec)
+                try{
+                    // Only repeat deterministic local rendering, never remote agent calls.
+                    val result=try{AutonomousVideo.render(context,id,spec,emit)}
+                    catch(e:CancellationException){throw e}
+                    catch(e:Exception){
+                        if(!NativeResourceGovernor.allowExtraWork(context))throw e
+                        emit("autonomous.recover","running");delay(350)
+                        AutonomousVideo.render(context,id,spec,emit).also{emit("autonomous.recover","returned")}
+                    }
+                    AutonomousArtifacts.mark(context,id,kind,result)
+                    AutonomousJournal.write(context,id,"complete",spec)
+                    result
+                }catch(e:CancellationException){AutonomousJournal.write(context,id,"cancelled",spec);throw e}
+                catch(e:Exception){AutonomousJournal.write(context,id,"failed",spec);throw e}
+            }
+        }
+        return AutonomousMediaService.runWork(context,id,false,progress){emit->
+            AutonomousJournal.write(context,id,"running",null)
+            try{
+                emit("autonomous.content","running")
+                val content=when(planned.agent){
+                    Agent.HERMES,Agent.OPENCODE->AutonomousHeadlessAgent.run(context,planned,emit)
+                    else->withTimeout(90_000){DeepResearchEngine.query(api,
+                        "Produce the actual requested "+kind.name+" content, not instructions for making the file. "+
+                        (if(kind==Kind.CODE)"Return raw Python source only, no fences. Source will NOT be executed. " else "Use readable plain text with headings and paragraphs. Do not invent research sources. ")+
+                        "User request: "+planned.objective).reply}
+                }
+                require(content.isNotBlank()&&content.length<=40_000){"Kandungan kosong atau terlalu besar."}
+                emit("autonomous.content","returned")
+                emit("autonomous.export","running")
+                val output=withContext(Dispatchers.IO){AutonomousArtifacts.create(context,id,kind,content)}
+                emit("autonomous.export","returned")
+                AutonomousJournal.write(context,id,"complete",null)
+                output
+            }catch(e:CancellationException){AutonomousJournal.write(context,id,"cancelled",null);throw e}
+            catch(e:Exception){AutonomousJournal.write(context,id,"failed",null);throw e}
+        }
+    }
+}
+
+/** No generated shell. Explicit run invokes the installed agent's own permission/configuration policy.
+ * PRoot is NOT isolation; this path is never selected by model or automatic classification. */
+internal object AutonomousHeadlessAgent {
+    suspend fun run(context:Context,task:AutonomousCore.Task,progress:(String,String)->Unit):String=withContext(Dispatchers.IO){
+        require(task.agent in setOf(AutonomousCore.Agent.HERMES,AutonomousCore.Agent.OPENCODE))
+        require(NativeResourceGovernor.allowExtraWork(context)){"Sumber peranti tidak mengizinkan agent."}
+        require(AksaraLinuxRuntime.installed(context)){"Kali belum dipasang."}
+        val root=AksaraLinuxRuntime.rootfs(context)
+        val hermes=task.agent==AutonomousCore.Agent.HERMES
+        val binary=if(hermes)listOf("/root/.local/bin/hermes","/usr/local/bin/hermes").firstOrNull{File(root,it.removePrefix("/")).exists()||Files.isSymbolicLink(File(root,it.removePrefix("/")).toPath())}
+            else "/usr/local/bin/opencode".takeIf{File(root,it.removePrefix("/")).exists()}
+        require(binary!=null){"Agent belum dipasang. Launch melalui Agentic AI dahulu."}
+        val workspace=AksaraLinuxRuntime.workspace(context)
+        val l2s=File(root,".l2s")
+        require(!Files.isSymbolicLink(l2s.toPath())&&(l2s.isDirectory||l2s.mkdirs()))
+        Os.chmod(l2s.absolutePath,0x1c0)
+        val folder=File(workspace,"autonomous-"+UUID.randomUUID())
+        require(folder.mkdir())
+        val stdout=File.createTempFile("agent-out-",".txt",context.cacheDir)
+        val stderr=File.createTempFile("agent-err-",".txt",context.cacheDir)
+        val prompt="User-approved one-shot task. Return the actual final text. Do not change files outside the current workspace; do not expose credentials. Task: "+task.objective
+        val args=listOf(AksaraLinuxRuntime.proot(context).absolutePath,"-0","--kill-on-exit","--link2symlink","-r",root.absolutePath,
+            "-b","/dev","-b","/proc","-b","/sys","-b",folder.absolutePath+":/workspace","-w","/workspace",binary)+
+            if(hermes)listOf("-z",prompt)else listOf("run","--agent","plan",prompt)
+        var process:Process?=null
+        val step=if(hermes)"autonomous.hermes" else "autonomous.opencode"
+        try{
+            progress(step,"running")
+            val pb=ProcessBuilder(args).directory(folder).redirectOutput(stdout).redirectError(stderr)
+            pb.environment().apply{
+                clear();put("HOME","/root");put("HERMES_HOME","/root/.hermes");put("PATH","/usr/local/bin:/root/.local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin");put("LANG","C.UTF-8")
+                put("PROOT_LOADER",AksaraLinuxRuntime.loader(context).absolutePath);put("PROOT_NO_SECCOMP","1");put("PROOT_TMP_DIR",context.cacheDir.absolutePath)
+                put("PROOT_L2S_DIR",l2s.absolutePath);put("TMPDIR","/tmp")
+            }
+            val running=pb.start();process=running;running.outputStream.close()
+            val start=SystemClock.elapsedRealtime()
+            while(running.isAlive){
+                ensureActive()
+                require(SystemClock.elapsedRealtime()-start<120_000&&stdout.length()<128_000&&stderr.length()<128_000){"Agent timeout atau output terlalu besar."}
+                delay(200)
+            }
+            require(running.exitValue()==0&&stdout.length() in 1..128_000){"Agent gagal. Semak provider, API atau permission melalui terminal."}
+            val result=stdout.readText().trim()
+            require(result.isNotBlank()&&result.length<=40_000)
+            progress(step,"returned")
+            result
+        }catch(e:CancellationException){progress(step,"cancelled");throw e}
+        catch(e:Exception){progress(step,"unavailable");throw e}
+        finally{
+            process?.let{if(it.isAlive)it.destroyForcibly()}
+            stdout.delete();stderr.delete()
+            // Agent-created files are deliberately kept in its own workspace, never implicitly imported.
+            if(folder.list()?.isEmpty()==true)folder.delete()
+        }
+    }
+}
+
+/** Small atomic journal, no prompt, key, transcript or private document text. */
+internal object AutonomousJournal {
+    private fun valid(id:String)=runCatching{UUID.fromString(id).toString()==id}.getOrDefault(false)
+    private fun directory(context:Context)=File(context.filesDir,"autonomous-journal").also{require(!Files.isSymbolicLink(it.toPath())&&(it.isDirectory||it.mkdir()))}
+    fun write(context:Context,id:String,status:String,spec:AutonomousVideo.Spec?){
+        require(valid(id))
+        val data=JSONObject().put("id",id).put("status",status).put("at",System.currentTimeMillis())
+        spec?.let{data.put("seconds",it.seconds).put("width",it.width).put("height",it.height)}
+        val atomic=AtomicFile(File(directory(context),id+".json"))
+        val out=atomic.startWrite()
+        try{out.write(data.toString().toByteArray());atomic.finishWrite(out)}catch(e:Exception){atomic.failWrite(out);throw e}
+    }
+    private fun read(context:Context,id:String):JSONObject{
+        require(valid(id)){"ID tugasan tidak sah."}
+        val f=File(directory(context),id+".json")
+        require(!Files.isSymbolicLink(f.toPath())&&f.isFile&&f.length()<=4096)
+        return JSONObject(String(AtomicFile(f).readFully(),Charsets.UTF_8))
+    }
+    fun resumeSpec(context:Context,id:String):AutonomousVideo.Spec{
+        val j=read(context,id)
+        require(j.getString("status") in setOf("running","failed","cancelled")){"Tugasan sudah lengkap atau tidak boleh diulang."}
+        val s=AutonomousVideo.Spec(j.getInt("seconds"),j.getInt("width"),j.getInt("height"))
+        require(s.seconds in 5..60&&(s.width to s.height) in setOf(1280 to 720,1920 to 1080))
+        return s
+    }
+    fun status(context:Context):String{
+        val rows=directory(context).listFiles().orEmpty().filter{it.name.endsWith(".json")&&!Files.isSymbolicLink(it.toPath())}.sortedByDescending{it.lastModified()}.take(10)
+            .mapNotNull{runCatching{read(context,it.name.removeSuffix(".json"))}.getOrNull()}
+        return if(rows.isEmpty())"Tiada checkpoint Autonomous." else rows.joinToString("\n"){it.getString("id")+" · "+it.getString("status")+(if(it.has("seconds"))" · video" else " · artifact/agent")}
+    }
+}
+
+internal object AutonomousArtifacts {
+    private const val MAX=128L*1024*1024
+    data class Artifact(val file:File,val kind:AutonomousCore.Kind)
+    private fun folder(context:Context,id:String):File{
+        require(UUID.fromString(id).toString()==id)
+        val base=File(context.filesDir,"autonomous-artifacts")
+        require(!Files.isSymbolicLink(base.toPath()))
+        return File(base,id).also{require(!Files.isSymbolicLink(it.toPath()))}
+    }
+    fun mark(context:Context,id:String,kind:AutonomousCore.Kind,file:File){
+        require(file==File(folder(context,id),kind.nameOnDisk)&&file.isFile&&!Files.isSymbolicLink(file.toPath())&&file.length() in 1..MAX)
+        val atomic=AtomicFile(File(file.parentFile,"ready.json"));val out=atomic.startWrite()
+        try{out.write(JSONObject().put("kind",kind.name).put("bytes",file.length()).toString().toByteArray());atomic.finishWrite(out)}
+        catch(e:Exception){atomic.failWrite(out);throw e}
+    }
+    fun lookup(context:Context,id:String):Artifact?=runCatching{
+        val dir=folder(context,id);val marker=File(dir,"ready.json")
+        require(!Files.isSymbolicLink(marker.toPath())&&marker.isFile&&marker.length()<=4096)
+        val json=JSONObject(marker.readText());val kind=AutonomousCore.Kind.valueOf(json.getString("kind"))
+        val file=File(dir,kind.nameOnDisk)
+        require(!Files.isSymbolicLink(file.toPath())&&file.isFile&&file.length() in 1..MAX&&file.length()==json.getLong("bytes"))
+        Artifact(file,kind)
+    }.getOrNull()
+    private fun xml(s:String)=s.filter{it=='\t'||it=='\n'||it=='\r'||it.code>=32}.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;")
+    fun create(context:Context,id:String,kind:AutonomousCore.Kind,content:String):File{
+        require(kind!=AutonomousCore.Kind.VIDEO&&content.length in 1..40_000)
+        val dir=folder(context,id);require(dir.mkdirs())
+        val output=File(dir,kind.nameOnDisk)
+        var success=false
+        try{
+            when(kind){
+                AutonomousCore.Kind.PDF->{
+                    val doc=PdfDocument()
+                    try{
+                        val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{textSize=12f;typeface=Typeface.create("sans-serif",Typeface.NORMAL)}
+                        val lines=content.lines().flatMap{line->
+                            if(line.isEmpty())listOf("")else buildList{
+                                var rest=line
+                                while(rest.isNotEmpty()){val count=paint.breakText(rest,true,499f,null).coerceAtLeast(1);add(rest.take(count));rest=rest.drop(count)}
+                            }
+                        }
+                        lines.chunked(43).forEachIndexed{i,chunk->
+                            val page=doc.startPage(PdfDocument.PageInfo.Builder(595,842,i+1).create())
+                            chunk.forEachIndexed{j,line->page.canvas.drawText(line,48f,48f+17*j,paint)}
+                            doc.finishPage(page)
+                        }
+                        output.outputStream().use{doc.writeTo(it)}
+                    }finally{doc.close()}
+                    require(output.inputStream().use{it.readNBytes(5).contentEquals("%PDF-".toByteArray())})
+                }
+                AutonomousCore.Kind.DOCX->{
+                    ZipOutputStream(output.outputStream()).use{zip->
+                        fun entry(name:String,text:String){zip.putNextEntry(ZipEntry(name));zip.write(text.toByteArray(Charsets.UTF_8));zip.closeEntry()}
+                        entry("[Content_Types].xml","""<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>""")
+                        entry("_rels/.rels","""<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>""")
+                        entry("word/document.xml","""<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>"""+content.lines().joinToString(""){"<w:p><w:r><w:t xml:space=\"preserve\">"+xml(it)+"</w:t></w:r></w:p>"}+"<w:sectPr/></w:body></w:document>")
+                    }
+                    ZipFile(output).use{require(it.getEntry("word/document.xml")!=null&&it.getEntry("[Content_Types].xml")!=null)}
+                }
+                AutonomousCore.Kind.CODE->{
+                    val cleaned=content.trim().removePrefix("```python").removePrefix("```").removeSuffix("```").trim()
+                    require(cleaned.isNotBlank());output.writeText(cleaned)
+                }
+                else->output.writeText(content)
+            }
+            mark(context,id,kind,output);success=true;return output
+        }finally{if(!success){output.delete();File(dir,"ready.json").delete();dir.delete()}}
+    }
+}

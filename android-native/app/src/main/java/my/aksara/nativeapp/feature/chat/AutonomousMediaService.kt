@@ -128,18 +128,18 @@ class AutonomousMediaService:Service(){
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private var job:Job?=null
     private var current:Work?=null
-    private data class Work(val id:String,val spec:AutonomousVideo.Spec,val progress:(String,String)->Unit,val result:CompletableDeferred<File>)
+    private data class Work(val id:String,val media:Boolean,val progress:(String,String)->Unit,val result:CompletableDeferred<File>,val execute:suspend ((String,String)->Unit)->File)
     companion object{
         private const val CHANNEL="aksara_autonomous_media"
         private const val NOTIFICATION=6107
         private const val CANCEL="my.aksara.nativeapp.CANCEL_AUTONOMOUS"
         private val pending=AtomicReference<Work?>(null)
-        internal suspend fun run(context:Context,id:String,spec:AutonomousVideo.Spec,progress:(String,String)->Unit):File{
-            val work=Work(id,spec,progress,CompletableDeferred())
+        internal suspend fun runWork(context:Context,id:String,media:Boolean,progress:(String,String)->Unit,execute:suspend ((String,String)->Unit)->File):File{
+            val work=Work(id,media,progress,CompletableDeferred(),execute)
             require(pending.compareAndSet(null,work)){"Tugasan Autonomous lain masih berjalan."}
             try{
                 context.startForegroundService(Intent(context,AutonomousMediaService::class.java))
-                return withTimeout(270_000){work.result.await()}
+                return withTimeout(540_000){work.result.await()}
             }finally{
                 if(!work.result.isCompleted){work.result.cancel();context.stopService(Intent(context,AutonomousMediaService::class.java))}
                 pending.compareAndSet(work,null)
@@ -162,14 +162,14 @@ class AutonomousMediaService:Service(){
         val manager=getSystemService(NotificationManager::class.java)
         try{
             manager.createNotificationChannel(NotificationChannel(CHANNEL,"Aksara Autonomous",NotificationManager.IMPORTANCE_LOW))
-            val type=if(Build.VERSION.SDK_INT>=35)ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-            startForeground(NOTIFICATION,notification("Menyediakan video"),type)
+            val type=if(work.media&&Build.VERSION.SDK_INT>=35)ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            startForeground(NOTIFICATION,notification("Menjalankan tugasan"),type)
         }catch(e:Exception){work.result.completeExceptionally(e);stopSelf();return START_NOT_STICKY}
         job=scope.launch{
             try{
-                val file=AutonomousVideo.render(applicationContext,work.id,work.spec){step,state->
+                val file=work.execute{step,state->
                     work.progress(step,state)
-                    if(state=="running")manager.notify(NOTIFICATION,notification(when(step){"autonomous.render"->"Rendering FFmpeg";"autonomous.verify"->"Mengesahkan MP4";else->"Menyediakan video"}))
+                    if(state=="running")manager.notify(NOTIFICATION,notification(when(step){"autonomous.render"->"Rendering FFmpeg";"autonomous.verify"->"Mengesahkan MP4";"autonomous.hermes"->"Hermes Agent";"autonomous.opencode"->"OpenCode";"autonomous.export"->"Menjana fail";else->"Menjalankan tugasan"}))
                 }
                 work.result.complete(file)
             }catch(e:CancellationException){work.result.cancel(e);throw e}

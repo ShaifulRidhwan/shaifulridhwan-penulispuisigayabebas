@@ -345,23 +345,27 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 val automaticAgent=if(!publicOnly&&BuildConfig.NATIVE_CORE_ENABLED&&effective==null&&documentText.isBlank())LiveExecutionIntent.agentObjective(question)else null
                 val nativeAgent=explicitAgent || automaticAgent!=null
                 val nativeEligible=!publicOnly&&BuildConfig.NATIVE_CORE_ENABLED&&effective==null&&documentText.isBlank()
-                if(nativeEligible && AutonomousVideo.matches(question)){
+                if(nativeEligible && AutonomousCore.isRequest(question)){
                     val ctx=getApplication<Application>()
                     val progress:(String,String)->Unit={step,status->
                         if(activeRequestId==requestId)mutable.update{it.copy(executionTools=it.executionTools+(step to status))}
                     }
-                    mutable.update{it.copy(responsePhase="native_tool",executionTools=mapOf("autonomous.prepare" to "queued","autonomous.render" to "queued","autonomous.verify" to "queued"))}
+                    mutable.update{it.copy(responsePhase="native_tool",executionTools=mapOf("autonomous.plan" to "queued"))}
                     val result=try{
-                        val spec=AutonomousVideo.spec(question)
-                        AutonomousMediaService.run(ctx,assistant.id,spec,progress)
-                        "**Aksara Autonomous · video siap**\n\n"+spec.width+"×"+spec.height+" · "+spec.seconds+" saat · MP4\nTemplate promosi emas/hitam, senyap. FFmpeg dan pengesahan fail selesai. Play atau Save di bawah." to true
+                        if(question.trim().equals("/autonomous status",true)){
+                            "**Aksara Autonomous · checkpoint**\n\n"+withContext(Dispatchers.IO){AutonomousJournal.status(ctx)} to true
+                        }else{
+                            val task=AutonomousCore.parse(question)
+                            val file=AutonomousCore.execute(ctx,api,assistant.id,task,progress)
+                            "**Aksara Autonomous · hasil tersedia**\n\n"+file.name+" · "+file.length()+" bytes\n"+(if(task.kind==AutonomousCore.Kind.CODE)"Kod sumber sahaja, tidak dijalankan.\n" else "")+"Gunakan Play (video), Save atau Share." to true
+                        }
                     }catch(e:CancellationException){throw e}catch(e:Exception){
-                        progress("autonomous.render","unavailable")
-                        "**Aksara Autonomous · gagal**\n\n"+(e.message?.take(200)?:"Runtime tidak tersedia.") to false
+                        progress("autonomous.task","unavailable")
+                        "**Aksara Autonomous · gagal**\n\n"+(e.message?.take(200)?:"Runtime tidak tersedia.")+"\nID: "+assistant.id to false
                     }
                     ensureActive()
                     if(activeRequestId!=requestId)return@launch
-                    mutable.update{v->v.copy(messages=v.messages.map{if(it.id==assistant.id)it.copy(text=result.first,incomplete=false,provider="aksara_local",model="autonomous-media-v1",researchStatus=if(result.second)"native_observation" else "native_unavailable",toolsUsed=listOf("autonomous.video"))else it},lastProvider="aksara_local",lastModel="autonomous-media-v1",completedRequests=v.completedRequests+1,responsePhase="finalizing")}
+                    mutable.update{v->v.copy(messages=v.messages.map{if(it.id==assistant.id)it.copy(text=result.first,incomplete=false,provider="aksara_local",model="autonomous-core-v5",researchStatus=if(result.second)"native_observation" else "native_unavailable",toolsUsed=listOf("autonomous.artifact"))else it},lastProvider="aksara_local",lastModel="autonomous-core-v5",completedRequests=v.completedRequests+1,responsePhase="finalizing")}
                     return@launch
                 }
                 val localCandidate=if(nativeEligible)
