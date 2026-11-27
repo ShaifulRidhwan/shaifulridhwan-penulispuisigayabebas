@@ -272,6 +272,9 @@ jobs:
           grep -Fxq 'lib/arm64-v8a/libstockfish.so' <<< "$entries"
           grep -Fxq 'assets/linux/kali-payload.properties' <<< "$entries"
           grep -Fxq 'assets/linux/kali-dragon.png' <<< "$entries"
+          grep -Fxq 'assets/linux/first-setup.sh' <<< "$entries"
+          unzip -p "$apk" assets/linux/first-setup.sh | grep -F 'Taip SETUJU untuk meneruskan.'
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | grep -F "targetSdkVersion:'28'"
           grep -Fxq 'assets/linux/KALI-TRADEMARK.txt' <<< "$entries"
           ! grep -E 'assets/linux/.*\.(bundle|tar|tar\.gz|tar\.xz)$' <<< "$entries"
           unzip -p "$apk" assets/linux/kali-payload.properties | cmp - "$RUNNER_TEMP/kali-delivery/kali-payload.properties"
@@ -292,6 +295,13 @@ jobs:
             --title 'Aksara AI Beta Kali Linux ARM64 (QA)' \
             --notes "APK and checksum-pinned payload from $GITHUB_SHA. ARM64 CI only; device QA pending."
           curl --fail --location --head --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/$AKSARA_KALI_RELEASE_TAG/kali-arm64.bundle"
+          mkdir -p verified-kali-release
+          gh release download "$AKSARA_KALI_RELEASE_TAG" -R "$GITHUB_REPOSITORY" --pattern 'Aksara-AI-Beta-Kali-Linux.apk' --dir verified-kali-release
+          cmp delivery/Aksara-AI-Beta-Kali-Linux.apk verified-kali-release/Aksara-AI-Beta-Kali-Linux.apk
+          if [ "$GITHUB_REF" = 'refs/heads/feature/aksara-native-v5' ]; then
+            gh release edit "$AKSARA_KALI_RELEASE_TAG" -R "$GITHUB_REPOSITORY" --prerelease=false --latest
+          fi
+          echo "Verified Kali APK: https://github.com/$GITHUB_REPOSITORY/releases/download/$AKSARA_KALI_RELEASE_TAG/Aksara-AI-Beta-Kali-Linux.apk" >> "$GITHUB_STEP_SUMMARY"
       - name: Summarize actual build phases
         if: always()
         run: |
