@@ -127,7 +127,7 @@ internal fun ReactiveVoiceChip(status: VoiceLinkState, compact: Boolean, motionV
 
 /** Draw-phase animation only: no per-frame layout or chat recomposition. */
 @Composable
-private fun iconPhase(enabled: Boolean, duration: Int): State<Float> {
+internal fun iconPhase(enabled: Boolean, duration: Int): State<Float> {
     val allowMotion = Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled()
     if (!enabled || !allowMotion) return rememberUpdatedState(0f)
     val transition = rememberInfiniteTransition(label = "aksara-icon-motion")
@@ -169,17 +169,24 @@ private fun ReactiveVoiceWave(status: VoiceLinkState, modifier: Modifier, motion
 internal fun ReactiveAdaptiveIcon(
     active: Boolean, motionVisible: Boolean, modifier: Modifier = Modifier.size(15.dp)
 ) {
-    val phase = iconPhase(motionVisible, if(active) 1300 else 5200)
-    Box(modifier) {
-        AksaraIcon("adaptive_ai", Modifier.fillMaxSize(), AksaraColors.gold)
-        Canvas(Modifier.fillMaxSize()) {
-            val angle = phase.value * 2 * Math.PI - Math.PI / 2
-            val radius = size.minDimension * .375f
-            val orbit = Offset(center.x + radius * kotlin.math.cos(angle).toFloat(),
-                center.y + radius * kotlin.math.sin(angle).toFloat())
-            drawCircle(AksaraColors.gold.copy(alpha = if(active) .23f else .12f),
-                radius = size.minDimension * .12f, center = orbit)
-            drawCircle(AksaraColors.gold, radius = size.minDimension * .056f, center = orbit)
+    val phase = iconPhase(motionVisible, if(active) 620 else 1800)
+    Canvas(modifier) {
+        val unit = size.minDimension
+        val radius = unit * .35f
+        val gold = AksaraColors.gold
+        for (i in 0 until 6) {
+            val a = i * Math.PI / 3 - Math.PI / 2
+            val node = Offset(center.x + radius * kotlin.math.cos(a).toFloat(),
+                center.y + radius * kotlin.math.sin(a).toFloat())
+            drawLine(gold.copy(alpha=.58f), center, node, strokeWidth=unit*.045f)
+            drawCircle(gold, unit*.067f, node)
         }
+        val a = phase.value * 2 * Math.PI - Math.PI / 2
+        val orbit = Offset(center.x + radius * kotlin.math.cos(a).toFloat(),
+            center.y + radius * kotlin.math.sin(a).toFloat())
+        drawCircle(gold.copy(alpha=if(active) .38f else .17f),unit*.14f,orbit)
+        drawCircle(gold,unit*.072f,orbit)
+        drawCircle(gold.copy(alpha=if(active) .32f else .17f),unit*.21f,center)
+        drawCircle(gold,unit*.10f,center)
     }
 }

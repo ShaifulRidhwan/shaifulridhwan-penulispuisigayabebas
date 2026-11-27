@@ -119,8 +119,13 @@ import my.aksara.nativeapp.feature.tools.*
                         AksaraText("Autonomous reasoning, adaptive learning and code execution.",size=11f,line=16f,color=Color(0xffc4bfba))
                     }else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                         Column(Modifier.weight(1f)) {
-                            AksaraText(title,size=16f,line=20.8f,weight=700,tracking=.4f)
-                            val subtitle=when(kind){"connection"->if(expandedProviderId.isBlank()) "Aksara mengurus 10 provider AI dengan routing adaptif, memilih model ikut tugasan, latency dan kemampuan, serta tukar laluan secara automatik bila provider bermasalah." else "";"code"->"Lima runtime untuk menjalankan kod termasuk C++20. Pratonton HTML/CSS diasingkan dalam sandbox. Runtime lain hanya disahkan selepas kod berjaya dijalankan.";"terminal"->"Terminal native dalam proses berasingan. Shell Android, bukan shell server.";"thinking"->"Strategi kognitif dan jejak permintaan sebenar.";"attachments"->"Pilih bahan untuk dihantar bersama mesej.";"game-hub"->"Pilih permainan";else->""}
+                            if(kind=="connection" && expandedProviderId.isBlank()){
+                                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                                    ReactiveAdaptiveIcon(state.providerRefreshing || state.busy,true,Modifier.size(23.dp))
+                                    AksaraText(title,size=16f,line=20.8f,weight=700,tracking=.4f)
+                                }
+                            }else AksaraText(title,size=16f,line=20.8f,weight=700,tracking=.4f)
+                            val subtitle=when(kind){"connection"->if(expandedProviderId.isBlank()) "10 AI · 1 Intelligence. Routing ikut tugasan, latency dan kemampuan." else "";"code"->"Lima runtime untuk menjalankan kod termasuk C++20. Pratonton HTML/CSS diasingkan dalam sandbox. Runtime lain hanya disahkan selepas kod berjaya dijalankan.";"terminal"->"Terminal native dalam proses berasingan. Shell Android, bukan shell server.";"thinking"->"Strategi kognitif dan jejak permintaan sebenar.";"attachments"->"Pilih bahan untuk dihantar bersama mesej.";"game-hub"->"Pilih permainan";else->""}
                             if(subtitle.isNotEmpty()){Spacer(Modifier.height(8.dp));AksaraText(subtitle,size=if(kind=="code")11.5f else 12f,line=18.6f,color=Color(0xffc4bfba))}
                         }
                         AksaraButton("×",onClose,Modifier.width(36.dp),size=22f,height=37.dp,radius=10.dp)
