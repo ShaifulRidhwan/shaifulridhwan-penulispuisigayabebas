@@ -58,16 +58,18 @@ internal object StudioGateway {
         val body=JSONObject().put("prompt",prompt.trim()).put("model",model)
             .put("style",style).put("quality",if(model=="horde")"balanced" else quality).put("ratio",ratio).apply { if(seed!=null) put("seed",seed) }
         if(edit!=null){require(model=="horde"&&edit.mode in setOf("img2img","inpainting")&&edit.image.length in 1..600000&&((edit.mode=="inpainting"&&edit.mask!=null&&edit.mask.length in 1..600000)||(edit.mode=="img2img"&&edit.mask==null))){"Edit Horde tidak sah."};body.put("hordeEdit",JSONObject().put("mode",edit.mode).put("image",edit.image).apply{edit.mask?.let{put("mask",it)}})}
-        val request=Request.Builder().url(endpoint).post(body.toString().toRequestBody("application/json".toMediaType()))
-            .header("Accept","application/json").header("Origin",BackendRoutes.configuredOrigin).build()
+        val origin=if(edit!=null)BackendRoutes.nativeGatewayOrigin else BackendRoutes.configuredOrigin
+        val route=origin+BackendRoutes.STUDIO_IMAGE
+        val request=Request.Builder().url(route).post(body.toString().toRequestBody("application/json".toMediaType()))
+            .header("Accept","application/json").header("Origin",origin).build()
         val started=android.os.SystemClock.elapsedRealtime()
-        var response=try{client.newCall(request).awaitBoundedText(7_000_000)}catch(e:IOException){throw BackendNetworkErrors.translate(e,BackendRoutes.configuredOrigin)}
+        var response=try{client.newCall(request).awaitBoundedText(7_000_000)}catch(e:IOException){throw BackendNetworkErrors.translate(e,origin)}
         if(model=="horde"&&response.code==202){
             val ticket=JSONObject(response.text).optString("ticket")
             require(ticket.isNotBlank()&&ticket.length<=160){"Tiket queue Horde tidak sah."}
-            fun action(name:String)=Request.Builder().url(endpoint)
+            fun action(name:String)=Request.Builder().url(route)
                 .post(JSONObject().put("hordeAction",name).put("ticket",ticket).toString().toRequestBody("application/json".toMediaType()))
-                .header("Accept","application/json").header("Origin",BackendRoutes.configuredOrigin).build()
+                .header("Accept","application/json").header("Origin",origin).build()
             var completed=false
             try{
                 while(response.code==202&&android.os.SystemClock.elapsedRealtime()-started<240000){
@@ -109,7 +111,8 @@ internal object StudioGateway {
     suspend fun speech(text:String,provider:String,language:String):Speech=withContext(Dispatchers.IO){
         require(text.trim().length in 1..200){"Teks audio mesti 1–200 aksara."}
         val body=JSONObject().put("speechAction","generate").put("provider",provider).put("language",language).put("text",text.trim())
-        val req=Request.Builder().url(endpoint).post(body.toString().toRequestBody("application/json".toMediaType())).header("Accept","application/json").header("Origin",BackendRoutes.configuredOrigin).build()
+        val origin=BackendRoutes.nativeGatewayOrigin
+        val req=Request.Builder().url(origin+BackendRoutes.STUDIO_IMAGE).post(body.toString().toRequestBody("application/json".toMediaType())).header("Accept","application/json").header("Origin",origin).build()
         val response=client.newCall(req).awaitBoundedText(4_800_000)
         val json=JSONObject(response.text)
         if(!response.isSuccessful||!json.optBoolean("ok"))throw IOException(json.optString("error","Audio gagal (HTTP "+response.code+")."))
