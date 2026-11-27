@@ -173,4 +173,18 @@ async function read(url,{crawl=false,signal:outerSignal,readImpl=null,fetchImpl=
  const report={revision:2,mode:crawl?"crawl":"read",target,attempted:pages.length,read:sources.length,failed:pages.filter(p=>p.status==="failed").length,duplicates:pages.filter(p=>p.status==="duplicate").length,maxPages:limit,maxDepth:MAX_DEPTH,pending:queue.length,stopReason:signal.aborted?"time_budget":queue.length&&pages.length>=limit?"page_limit":"queue_exhausted",robots,sitemap,pages};
  return {status:sources.length?"page-read":"native-page-unavailable",sources,webReadReport:report};
 }
-module.exports={read,readPage,readDetailed,fetchPublic,extract,publicIp,safeTarget,parseSitemap,robotsPolicy};
+function reportText(report){
+ const reasons={http_error:"HTTP gagal",dns_unavailable:"DNS tidak tersedia",non_public_address:"Alamat bukan awam",timeout:"Timeout",cancelled:"Had masa / dibatalkan",cancelled_or_unsafe:"Dibatalkan atau URL tidak selamat",redirect_blocked:"Redirect di luar origin / tidak selamat",redirect_loop:"Redirect berulang",redirect_limit:"Had redirect",unsupported_content:"Format tidak disokong",size_limit:"Saiz halaman melebihi had",insufficient_text:"Teks terlalu sedikit",robots_disallowed:"Disekat robots.txt",robots_unavailable:"robots.txt tidak dapat disemak",crawl_delay:"Crawl-delay memerlukan masa tambahan",connection_error:"Sambungan gagal",page_unavailable:"Halaman tidak tersedia"};
+ const safeDisplay=u=>String(u||"").replace(/[\r\n\u0000-\u001f<>]/g,"").replace(/[\x60]/g,"%60").slice(0,1800);
+ const stop={time_budget:"Had masa",page_limit:"Had halaman",queue_exhausted:"Giliran URL selesai"}[report.stopReason]||"Tidak diketahui";
+ const lines=["**Laporan Native Web "+(report.mode==="crawl"?"Crawler":"Reader")+" V2**",report.read+" halaman dibaca · "+report.failed+" gagal / disekat · "+report.duplicates+" duplikasi."];
+ for(const p of report.pages){
+  const status=p.status==="read"?"Dibaca":p.status==="duplicate"?"Duplikasi":reasons[p.reason]||"Tidak dapat dibaca";
+  lines.push("- "+status+(p.http?" · HTTP "+p.http:"")+": "+safeDisplay(p.url)+(p.finalUrl&&p.finalUrl!==p.url?" → "+safeDisplay(p.finalUrl):""));
+ }
+ lines.push("Berhenti: "+stop+". "+report.pending+" URL dalam giliran yang belum diperiksa.");
+ if(report.mode==="crawl")lines.push("robots.txt: "+report.robots+" · Sitemap: "+report.sitemap+".");
+ lines.push("Skop: teks HTTPS awam, bukan render JavaScript atau audit seluruh website.");
+ return lines.join("\n");
+}
+module.exports={read,readPage,readDetailed,fetchPublic,extract,publicIp,safeTarget,parseSitemap,robotsPolicy,reportText};
