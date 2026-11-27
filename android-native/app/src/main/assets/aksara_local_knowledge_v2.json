@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "updated": "2026-11-24",
+  "updated": "2026-11-27",
   "policy": {
     "scope": "bundled-offline-curated",
-    "memory_default": false,
+    "memory_default": true,
     "live_status": "never-claim",
     "generated_model": false
   },
@@ -49,7 +49,7 @@
       "facts": [
         "Chat Engine Android Native mengurus sejarah sesi dan konteks untuk soalan susulan.",
         "Pertukaran penyedia tidak bermakna model berkongsi memori secara langsung; konteks relevan perlu dihantar semula.",
-        "Memori jangka panjang tidak sama dengan sejarah sesi dan default memori kekal OFF."
+        "Memori jangka panjang berbeza daripada sejarah sesi dan ON secara lalai."
       ]
     },
     {
@@ -65,7 +65,8 @@
       "facts": [
         "Gemini, Groq, OpenRouter, Cloudflare Workers AI dan NVIDIA NIM (Native, jika disahkan) ialah integrasi penyedia Aksara.",
         "Status online, kuota dan model semasa hanya boleh disahkan daripada runtime.",
-        "Routing dan fallback tidak menjamin semua penyedia mempunyai kebolehan sama."
+        "Routing dan fallback tidak menjamin semua penyedia mempunyai kebolehan sama.",
+        "Fallback konteks penuh untuk chat teks terpilih membenarkan nota memori, ringkasan dan sejarah dihantar kepada provider sandaran apabila diaktifkan."
       ]
     },
     {
@@ -142,14 +143,14 @@
       "id": "privacy",
       "title": "Sesi Memori dan Privasi",
       "aliases": [
-        "memory off",
+        "memory on",
         "data control",
         "sejarah sesi",
         "padam data"
       ],
       "facts": [
         "Sejarah sesi, konteks sementara dan memori kekal ialah konsep berbeza.",
-        "Memori default OFF mesti dihormati; jangan simpan maklumat sensitif tanpa kebenaran.",
+        "Memori ON secara lalai; pengguna boleh mengurus nota dan pilihan privasi.",
         "Kawalan pemadaman dan eksport data mesti berfungsi mengikut UI sebenar."
       ]
     },
@@ -231,6 +232,32 @@
       "facts": [
         "Media Engine menggunakan FFmpeg dalam runtime Linux yang disahkan untuk ekstrak WAV dan klip MP4 daripada media dipilih pengguna, tanpa upload.",
         "Codec, had input dan ketersediaan FFmpeg menentukan kejayaan operasi."
+      ]
+    },
+    {
+      "id": "memory-profile",
+      "title": "Aksara Memory",
+      "aliases": [
+        "ringkasan memori",
+        "profil memori",
+        "aksara memory"
+      ],
+      "facts": [
+        "Aksara Memory memaparkan nota pengguna sebenar mengikut kategori, dengan edit dan pembelajaran setempat daripada kenyataan yang jelas.",
+        "Nota disimpan melalui stor tersulit Android; tiada sintesis automatik seluruh arkib atau panggilan API tambahan untuk pembelajaran setempat."
+      ]
+    },
+    {
+      "id": "agents",
+      "title": "Agentic AI",
+      "aliases": [
+        "opencode",
+        "openclaw",
+        "hermes agent"
+      ],
+      "facts": [
+        "Aksara menyediakan akses OpenCode, OpenClaw dan Hermes Agent melalui persekitaran Kali; status pemasangan dan konfigurasi mesti disemak.",
+        "Tetingkap agen yang bermula tidak membuktikan agen telah bersedia atau mempunyai API yang sah."
       ]
     }
   ]

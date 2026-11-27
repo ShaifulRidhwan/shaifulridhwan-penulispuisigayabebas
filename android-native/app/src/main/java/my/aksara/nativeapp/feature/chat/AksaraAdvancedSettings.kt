@@ -36,7 +36,7 @@ internal object AksaraTechRegistry {
     val groups = listOf(
         Triple(SYSTEM, "code", "Context, reasoning, routing dan recovery"),
         Triple(CAPABILITIES, "network", "Chat, Voice, Studio, Tools dan Memory"),
-        Triple(DIAGNOSTICS, "activity", "Android, prestasi dan sambungan backend")
+        Triple(DIAGNOSTICS, "activity", "Prestasi, sumber peranti dan status runtime")
     )
     val moduleIcons=mapOf("intelligence-v8" to "brain","context" to "book","router" to "network","thinking" to "moon","recovery" to "activity","chat" to "chat","voice" to "voice","studio" to "image","research" to "research","memory" to "shield","compose" to "grid","network" to "external","metrics" to "clock","explorer" to "file-text","media" to "video")
     // Each reference is relative to android-native/app/src/main/java/my/aksara/nativeapp.

@@ -182,7 +182,7 @@ fun AksaraLinuxScreen(
                         LinuxDeckStat("SESSIONS", "${vm.slots.count { !it.ended }}/${vm.slots.size} LIVE",
                             LinuxDeckCrimson, Modifier.weight(1f))
                         LinuxDeckStat("STORAGE", if (vm.installed) "/workspace" else "PRIVATE",
-                            LinuxDeckMint, Modifier.weight(1f))
+                            LinuxDeckCrimson, Modifier.weight(1f))
                 }
 
                 AksaraGlassSurface(Modifier.fillMaxWidth(), radius = 16.dp, blur = 8.dp) {
@@ -361,7 +361,7 @@ fun AksaraLinuxScreen(
                                     horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                     LinuxDeckStat("USERLAND", if (vm.installed) "KALI" else "NOT INSTALLED", LinuxDeckBlue)
                                     LinuxDeckStat("ISOLATION", "PROOT · NO ROOT", LinuxDeckCrimson)
-                                    LinuxDeckStat("STORAGE", "APP PRIVATE", LinuxDeckMint)
+                                    LinuxDeckStat("STORAGE", "APP PRIVATE", LinuxDeckCrimson)
                                 }
                                 AksaraText("SAF File Bridge → /workspace/imports · Storan Linux kekal dalam sandbox aplikasi.",
                                     size = 9.2f, color = AksaraColors.muted)
