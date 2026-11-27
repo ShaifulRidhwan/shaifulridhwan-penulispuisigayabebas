@@ -100,6 +100,7 @@ run_agent(){
   valid "$agent"
   if ! command -v "$agent" >/dev/null; then
     consent "Install $agent now?" || return 0
+    if [ "$agent" = hermes ]; then touch "$state/setup-pending-hermes"; fi
     install_agent "$agent" || return 1
     fresh=1
   else
@@ -107,8 +108,9 @@ run_agent(){
   fi
   cd "/workspace/agents/$agent"
   if [ "$agent" = hermes ]; then
-    if [ "$fresh" = 1 ] || [ ! -f "$HERMES_HOME/config.yaml" ]; then
+    if [ "$fresh" = 1 ] || [ -f "$state/setup-pending-hermes" ] || [ ! -f "$HERMES_HOME/config.yaml" ]; then
       configure_hermes || return 1
+      rm -f "$state/setup-pending-hermes"
       if consent "Run one inference test now?"; then test_hermes || :; fi
     fi
     step "Starting Hermes. Initial startup can take time; Ctrl+C cancels."
@@ -139,6 +141,7 @@ case "${1:-status}" in
     command -v hermes >/dev/null
     rm -f "$state/ready-hermes"
     configure_hermes
+    rm -f "$state/setup-pending-hermes"
     if consent "Run one inference test now?"; then test_hermes; fi
     ;;
   test) [ "${2:-}" = hermes ] || exit 2; test_hermes ;;
