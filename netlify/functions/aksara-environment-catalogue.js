@@ -25,6 +25,7 @@ const rows=[
  ["Tools & Intelligence","AKSARA_IMAGE_FALLBACK_ENABLED","true","native","Benarkan fallback imej dengan izin khusus"],
  ["Tools & Intelligence","AKSARA_DISABLE_KNOWLEDGE","false","native + web","True mematikan knowledge / semantik"],
  ["Tools & Intelligence","AKSARA_NATIVE_EMBEDDINGS","false","native","Gemini semantic embeddings"],
+ ["Tools & Intelligence","AKSARA_SEALION_EMBEDDINGS_ENABLED","false","native","SEA-LION public search embedding reranking"],
  ["Tools & Intelligence","AKSARA_NVIDIA_EMBEDDINGS_ENABLED","false","native","NVIDIA public embeddings"],
  ["Tools & Intelligence","AKSARA_WORKERS_RERANK_ENABLED","false","native + web","Cloudflare semantic reranking"],
  ["Tools & Intelligence","AKSARA_WORKERS_GATEWAY_ENABLED","false","web","Cloudflare AI Gateway opt-in"],
