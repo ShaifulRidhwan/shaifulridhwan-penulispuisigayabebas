@@ -46,7 +46,7 @@ function crowZeroPrice(payload,model){
 }
 async function crowFree(model,{fetchFn=fetch,signal,now=Date.now()}={}){
  if(![NEW_PROVIDERS.find(p=>p.id==="crowllm").model,CROW_TOOL_MODEL].includes(model))return false;
- const old=priceCache.get(model);if(old&&now-old.at<60000)return old.allowed;
+ const old=priceCache.get(model);if(old&&now>=old.at&&now-old.at<60000)return old.allowed;
  let allowed=false;
  try{
   const response=await fetchFn("https://crowllm.com/api/pricing",{signal:signal?AbortSignal.any([signal,AbortSignal.timeout(2500)]):AbortSignal.timeout(2500),redirect:"error"});
