@@ -23,15 +23,16 @@ import my.aksara.nativeapp.core.design.*
     var playing by remember(id){mutableStateOf(false)}
     var status by remember(id){mutableStateOf("")}
     val filename="Aksara_"+file.name
-    val aspect=remember(file){
-        if(artifact.kind!=AutonomousCore.Kind.VIDEO)16f/9f else runCatching{
+    val aspect by produceState(16f/9f,file){
+        if(artifact.kind!=AutonomousCore.Kind.VIDEO)return@produceState
+        value=withContext(Dispatchers.IO){runCatching{
             val metadata=android.media.MediaMetadataRetriever()
             try{metadata.setDataSource(file.absolutePath)
                 val w=metadata.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toFloatOrNull()?:16f
                 val h=metadata.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toFloatOrNull()?:9f
                 (w/h).coerceIn(9f/16f,16f/9f)
             }finally{metadata.release()}
-        }.getOrDefault(16f/9f)
+        }.getOrDefault(16f/9f)}
     }
     val save=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(artifact.kind.mime)){uri->
         if(uri!=null)scope.launch{
