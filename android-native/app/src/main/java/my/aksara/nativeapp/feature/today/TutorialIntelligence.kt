@@ -80,7 +80,7 @@ internal object TutorialIntelligence {
                 TutorialRegistry.Route.AGENT->{val task=AutonomousCore.parse(q);"PASS" to (task.agent.name+" / "+(task.kind?.name?:"AUTO"))}
                 TutorialRegistry.Route.TEMPLATE->{
                     val id="12345678-1234-1234-1234-123456789abc"
-                    val command=q.replace(Regex("ID_(?:PROJEK|QUEUE|ARTIFAK)"),id)
+                    val command=q.replace(Regex("ID_(?:PROJEK|QUEUE|ARTIFAK|VIDEO)"),id)
                     if(command.startsWith("/agent artifact:"))"MANUAL" to "Artifact lookup memerlukan ID sebenar"
                     else{AutonomousCore.parse(command);"PASS" to "Template parser; ID sebenar diperlukan"}
                 }
