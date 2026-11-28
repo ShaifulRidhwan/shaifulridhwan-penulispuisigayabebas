@@ -4,6 +4,10 @@ import android.os.Bundle
 import android.content.Intent
 import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
+import androidx.activity.result.contract.ActivityResultContracts
+import kotlinx.coroutines.delay
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.os.Build
 import android.view.animation.DecelerateInterpolator
@@ -28,10 +32,65 @@ class MainActivity : ComponentActivity() {
         my.aksara.nativeapp.feature.chat.AutonomousMediaService.openFromIntent(intent)
         launchRequest.value=runCatching{NativeEntry.parse(intent)}.getOrNull()
     }
-    private val missingPermissions=MutableStateFlow<List<String>>(emptyList())
+    // Permission UI must never replace the initial Chat composition: its backdrop
+    // only exists after AksaraApp has rendered. Use platform dialogs independently.
+    private var chatReady=false
+    private var permissionRequestInFlight=false
+    private var permissionDialog:android.app.AlertDialog?=null
+    private val permissionAttempted=linkedSetOf<String>()
+    private val permissionStep=Runnable{advancePermissions()}
+    private val permissionLauncher=registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){
+        permissionRequestInFlight=false
+        refreshEntryPermissions()
+        schedulePermissionStep()
+    }
     private fun refreshEntryPermissions(){
-        missingPermissions.value=AksaraEntryPermissions.missing(this)
-        my.aksara.nativeapp.feature.chat.DeviceLinkForeground.active.value=missingPermissions.value.isEmpty()&&!vaultLocked.value&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+        val granted=AksaraEntryPermissions.missing(this).isEmpty()
+        if(granted){
+            permissionDialog?.dismiss()
+            permissionDialog=null
+            permissionAttempted.clear()
+        }
+        my.aksara.nativeapp.feature.chat.DeviceLinkForeground.active.value=granted&&!vaultLocked.value&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+    }
+    private fun schedulePermissionStep(){
+        if(!chatReady||vaultLocked.value||isFinishing||isDestroyed||permissionRequestInFlight)return
+        window.decorView.removeCallbacks(permissionStep)
+        window.decorView.postDelayed(permissionStep,350L)
+    }
+    private fun advancePermissions(){
+        if(!chatReady||vaultLocked.value||isFinishing||isDestroyed||permissionRequestInFlight||
+            !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)||!hasWindowFocus())return
+        if(AksaraEntryPermissions.missing(this).isEmpty()){refreshEntryPermissions();return}
+        if(permissionDialog?.isShowing==true)return
+        val next=AksaraEntryPermissions.nextGroup(this,permissionAttempted)
+        if(next.isNotEmpty()){
+            permissionAttempted.addAll(next)
+            permissionRequestInFlight=true
+            try{permissionLauncher.launch(next.toTypedArray())}
+            catch(e:Exception){
+                permissionRequestInFlight=false
+                android.util.Log.w("AksaraPermissions","Permission request could not start",e)
+                schedulePermissionStep()
+            }
+            return
+        }
+        val dialog=android.app.AlertDialog.Builder(this)
+            .setTitle("Aksara AI · Permission Required")
+            .setMessage("Lengkapkan permission berikut sebelum menggunakan fungsi Aksara.\\n\\n"+
+                AksaraEntryPermissions.missingLabels(this).joinToString("\\n"){"• "+it}+
+                "\\n\\nLokasi anggaran diterima. Kalendar hanya dibaca. Jika Android tidak memaparkan dialog lagi, buka tetapan.")
+            .setCancelable(false)
+            .setPositiveButton("Benarkan semula"){_,_->permissionAttempted.clear();schedulePermissionStep()}
+            .setNeutralButton("Tetapan Android"){_,_->
+                runCatching{startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:"+packageName)))}.onFailure{schedulePermissionStep()}
+            }
+            .setNegativeButton("Keluar"){_,_->finish()}
+            .create()
+        dialog.setOnDismissListener{if(permissionDialog===dialog)permissionDialog=null}
+        permissionDialog=dialog
+        dialog.show()
     }
     private val vaultLocked=MutableStateFlow(false)
     private val vaultEnabled=MutableStateFlow(false)
@@ -86,6 +145,7 @@ class MainActivity : ComponentActivity() {
     private var startupPulse: AnimatorSet? = null
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        permissionAttempted.addAll(savedInstanceState?.getStringArrayList("aksara_permission_attempted").orEmpty())
         my.aksara.nativeapp.feature.chat.AutonomousMediaService.openFromIntent(intent)
         // The platform splash remains visible until the first app frame is ready.
         // Animate its exit, not a second artificial loading screen.
@@ -128,11 +188,20 @@ class MainActivity : ComponentActivity() {
         setContent {
             val request by launchRequest.collectAsStateWithLifecycle()
             val locked by vaultLocked.collectAsStateWithLifecycle()
-            val missing by missingPermissions.collectAsStateWithLifecycle()
             val notice by vaultStatus.collectAsStateWithLifecycle()
             if(locked) my.aksara.nativeapp.feature.chat.AksaraVaultGate(notice){authenticateVault{vaultLocked.value=false;refreshEntryPermissions()}}
-            else if(missing.isNotEmpty()) AksaraPermissionGate(missing,::refreshEntryPermissions)
-            else AksaraApp(vm=my.aksara.nativeapp.feature.chat.ChatRuntimeOwner.model(application),nativeRequest=request,onNativeConsumed={ id -> if(launchRequest.value?.id==id)launchRequest.value=null })
+            else {
+                AksaraApp(vm=my.aksara.nativeapp.feature.chat.ChatRuntimeOwner.model(application),nativeRequest=request,onNativeConsumed={ id -> if(launchRequest.value?.id==id)launchRequest.value=null })
+                LaunchedEffect(Unit){
+                    // Let Chat and its wallpaper complete composition and first draw.
+                    withFrameNanos{}
+                    withFrameNanos{}
+                    delay(650L)
+                    chatReady=true
+                    refreshEntryPermissions()
+                    schedulePermissionStep()
+                }
+            }
         }
         // Debug-only, explicit opt-in. Never record personal content or location.
         if (BuildConfig.DEBUG && intent?.getBooleanExtra("aksara_perf_trace", false) == true) {
@@ -142,15 +211,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onResume(){super.onResume();refreshEntryPermissions()}
-    override fun onPause(){my.aksara.nativeapp.feature.chat.DeviceLinkForeground.active.value=false;super.onPause()}
+    override fun onResume(){super.onResume();refreshEntryPermissions();schedulePermissionStep()}
+    override fun onWindowFocusChanged(hasFocus:Boolean){super.onWindowFocusChanged(hasFocus);if(hasFocus)schedulePermissionStep()}
+    override fun onPause(){window.decorView.removeCallbacks(permissionStep);my.aksara.nativeapp.feature.chat.DeviceLinkForeground.active.value=false;super.onPause()}
+    override fun onSaveInstanceState(outState:Bundle){outState.putStringArrayList("aksara_permission_attempted",ArrayList(permissionAttempted));super.onSaveInstanceState(outState)}
     override fun onStop() {
         backgroundAt=android.os.SystemClock.elapsedRealtime()
         perfStats?.isTrackingEnabled = false
         super.onStop()
     }
 
-    override fun onDestroy(){authentication?.cancel();authentication=null;super.onDestroy()}
+    override fun onDestroy(){window.decorView.removeCallbacks(permissionStep);permissionDialog?.dismiss();permissionDialog=null;authentication?.cancel();authentication=null;super.onDestroy()}
 
     override fun onStart() {
         super.onStart()
