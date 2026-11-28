@@ -169,7 +169,8 @@ internal object AutonomousCore {
         return base.copy(scene=scene,backgroundArtifactId=task.backgroundArtifactId)
     }
     suspend fun execute(context:Context,api:ChatApi,id:String,task:Task,progress:(String,String)->Unit):File =
-        AutonomousMediaService.runWork(context,id,task.kind==Kind.VIDEO||task.kind==Kind.ZIP||task.agent==Agent.AUTO,progress,timeoutMs=if(task.kind==Kind.ZIP||task.agent==Agent.SETUP)7_200_000L else 2_100_000L){emit->
+        AutonomousMediaService.runWork(context,id,task.kind==Kind.VIDEO||task.kind==Kind.ZIP||task.agent==Agent.AUTO,progress,timeoutMs=if(task.kind==Kind.ZIP||task.agent==Agent.SETUP)7_200_000L else 2_100_000L,
+            resumeProjectId=when(task.agent){Agent.PROJECT->id;Agent.PROJECT_RESUME->task.objective.trim();else->null}){emit->
             when(task.agent){
                 Agent.PROJECT,Agent.PROJECT_RESUME,Agent.PROJECT_AGENT,Agent.PROJECT_TEAM->AutonomousWorkspace.run(context,api,id,task,emit)
                 else->executeInline(context,api,id,task,emit)
