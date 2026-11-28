@@ -28,7 +28,7 @@ internal object AutonomousCore {
         XLSX("output.xlsx","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"), PPTX("output.pptx","application/vnd.openxmlformats-officedocument.presentationml.presentation"),
         IMAGE("output.png","image/png"), ZIP("output.zip","application/zip")
     }
-    enum class Agent { GATEWAY,HERMES,OPENCODE,AUTO,LOCAL,AGENTIC_AUTO,PYTHON,MEDIA_AGENT,PROJECT,PROJECT_RESUME,PROJECT_AGENT,PROJECT_TEAM,SETUP,BENCHMARK }
+    enum class Agent { GATEWAY,HERMES,OPENCODE,AUTO,LOCAL,AGENTIC_AUTO,PYTHON,MEDIA_AGENT,PROJECT,PROJECT_RESUME,PROJECT_AGENT,PROJECT_TEAM,SETUP,BENCHMARK,QUEUE,QUEUE_RESUME }
     data class Task(val kind:Kind?,val agent:Agent,val objective:String,val backgroundArtifactId:String?=null)
     private val command=Regex("""^/agent\s+(?:(run)\s+)?(auto|pdf|docx|report|code|text|video|hermes|opencode|autoagent|python|media|image|csv|json|html|xlsx|pptx|project|team|setup|benchmark|projectresume|resume)\s*:\s*(.+)$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
     // Natural requests are explicit creation/execution intents, not every mention of a file or agent.
@@ -75,12 +75,14 @@ internal object AutonomousCore {
         require(q.length<=16000&&!q.contains('\u0000')){"Arahan tidak sah atau terlalu panjang."}
         return q.replaceFirst(entry,"").trim()
     }
-    fun isStatus(text:String)=isRequest(text)&&objective(text).let{it.equals("status",true)||it.equals("projects",true)||it.equals("capabilities",true)||it.equals("stop",true)||it.equals("skills",true)||it.equals("metrics",true)||it.equals("knowledge",true)||status.matches(it)}
+    fun isStatus(text:String)=isRequest(text)&&objective(text).let{it.equals("status",true)||it.equals("projects",true)||it.equals("capabilities",true)||it.equals("stop",true)||it.equals("skills",true)||it.equals("metrics",true)||it.equals("knowledge",true)||it.equals("queue status",true)||it.equals("diagnostics",true)||it.equals("artifacts",true)||it.equals("pause",true)||it.equals("continue",true)||status.matches(it)}
     fun statusMode(text:String)=objective(text).lowercase()
     fun parse(text:String):Task{
         val q=objective(text)
         require(q.isNotBlank()){"Contoh: /agent buat PDF tentang Aksara AI · /agent guna Hermes untuk analisis · /agent status"}
         require(!noRun.containsMatchIn(q)){"Tiada pelaksanaan apabila pengguna meminta jangan jalankan."}
+        if(q.startsWith("queue resume:",true))return Task(Kind.TEXT,Agent.QUEUE_RESUME,q.substringAfter(":").trim())
+        if(q.startsWith("queue:",true)){val body=q.substringAfter(":").trim();AutonomousTaskQueue.parse(body);return Task(Kind.TEXT,Agent.QUEUE,body)}
         val m=command.matchEntire("/agent "+q)
         if(m!=null){
             val mode=m.groupValues[2].lowercase()
@@ -169,16 +171,17 @@ internal object AutonomousCore {
         return base.copy(scene=scene,backgroundArtifactId=task.backgroundArtifactId)
     }
     suspend fun execute(context:Context,api:ChatApi,id:String,task:Task,progress:(String,String)->Unit):File =
-        AutonomousMediaService.runWork(context,id,task.kind==Kind.VIDEO||task.kind==Kind.ZIP||task.agent==Agent.AUTO,progress,timeoutMs=if(task.kind==Kind.ZIP||task.agent==Agent.SETUP)7_200_000L else 2_100_000L,
-            resumeProjectId=when(task.agent){Agent.PROJECT->id;Agent.PROJECT_RESUME->task.objective.trim();else->null}){emit->
+        AutonomousMediaService.runWork(context,id,task.kind==Kind.VIDEO||task.kind==Kind.ZIP||task.agent in setOf(Agent.AUTO,Agent.QUEUE,Agent.QUEUE_RESUME),progress,timeoutMs=if(task.kind==Kind.ZIP||task.agent in setOf(Agent.SETUP,Agent.QUEUE,Agent.QUEUE_RESUME))7_200_000L else 2_100_000L,
+            resumeProjectId=when(task.agent){Agent.PROJECT,Agent.QUEUE->id;Agent.PROJECT_RESUME,Agent.QUEUE_RESUME->task.objective.trim();else->null}){emit->
             when(task.agent){
+                Agent.QUEUE,Agent.QUEUE_RESUME->AutonomousTaskQueue.run(context,api,id,task,emit)
                 Agent.PROJECT,Agent.PROJECT_RESUME,Agent.PROJECT_AGENT,Agent.PROJECT_TEAM->AutonomousWorkspace.run(context,api,id,task,emit)
                 else->executeInline(context,api,id,task,emit)
             }
         }
 
     internal suspend fun executeInline(context:Context,api:ChatApi,id:String,task:Task,emit:(String,String)->Unit):File {
-            require(task.agent !in setOf(Agent.PROJECT,Agent.PROJECT_RESUME,Agent.PROJECT_AGENT,Agent.PROJECT_TEAM))
+            require(task.agent !in setOf(Agent.PROJECT,Agent.PROJECT_RESUME,Agent.PROJECT_AGENT,Agent.PROJECT_TEAM,Agent.QUEUE,Agent.QUEUE_RESUME))
             return coroutineScope {
             emit("autonomous.plan","running")
             val planned=if(task.agent==Agent.AUTO){
