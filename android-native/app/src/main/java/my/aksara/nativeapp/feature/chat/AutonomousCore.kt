@@ -333,7 +333,7 @@ internal object AutonomousHeadlessAgent {
                 put("PROOT_LOADER",AksaraLinuxRuntime.loader(context).absolutePath);put("PROOT_NO_SECCOMP","1");put("PROOT_TMP_DIR",context.cacheDir.absolutePath)
                 put("PROOT_L2S_DIR",l2s.absolutePath);put("TMPDIR","/tmp")
             }
-            val running=pb.start();process=running;running.outputStream.close()
+            val running=AutonomousProcessSupervisor.track(pb.start(),if(python)"Python" else if(hermes)"Hermes" else "OpenCode");process=running;running.outputStream.close()
             val start=SystemClock.elapsedRealtime()
             var resourceChecked=start
             while(running.isAlive){
@@ -385,7 +385,7 @@ internal object AutonomousHeadlessAgent {
         }catch(e:CancellationException){progress(step,"cancelled");throw e}
         catch(e:Exception){progress(step,"unavailable");throw e}
         finally{
-            process?.let{if(it.isAlive)it.destroyForcibly()}
+            AutonomousProcessSupervisor.release(process)
             stdout.delete();stderr.delete()
             // Agent-created files are deliberately kept in its own workspace, never implicitly imported.
             if(folder.list()?.isEmpty()==true)folder.delete()
