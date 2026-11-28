@@ -1,0 +1,244 @@
+package my.aksara.nativeapp.feature.chat
+
+import android.content.Context
+import android.util.AtomicFile
+import kotlinx.coroutines.*
+import my.aksara.nativeapp.core.network.ChatApi
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.nio.file.Files
+import java.security.MessageDigest
+import java.util.UUID
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+
+/** Typed DAG, durable step receipts, verified bundle. No planner-generated shell or paths. */
+internal object AutonomousWorkspace {
+    enum class Operation { VIDEO, PDF, DOCX, REPORT, CODE, TEXT, CSV, JSON, HTML, XLSX, PPTX, RESEARCH }
+    data class Step(val id:String,val operation:Operation,val objective:String,val dependsOn:List<String> = emptyList()){
+        init{require(Regex("[a-z][a-z0-9_-]{0,31}").matches(id));require(objective.length in 1..12000);require(dependsOn.distinct().size==dependsOn.size)}
+        fun encode()=JSONObject().put("id",id).put("operation",operation.name).put("objective",objective).put("dependsOn",JSONArray(dependsOn))
+    }
+    data class Plan(val title:String,val steps:List<Step>){
+        init{
+            require(title.length in 1..120&&steps.size in 1..32)
+            val ids=steps.map{it.id}.toSet()
+            require(ids.size==steps.size&&steps.all{s->s.id !in s.dependsOn&&s.dependsOn.all{it in ids}})
+            var done=emptySet<String>()
+            while(done.size<steps.size){
+                val next=ready(steps,done)
+                require(next.isNotEmpty()){"Pelan mempunyai dependency cycle."}
+                done=done+next.map{it.id}
+            }
+        }
+        fun encode()=JSONObject().put("title",title).put("steps",JSONArray(steps.map{it.encode()}))
+    }
+    fun ready(steps:List<Step>,done:Set<String>)=steps.filter{it.id !in done&&done.containsAll(it.dependsOn)}
+    fun matches(q:String):Boolean {
+        val s=q.trim().lowercase()
+        if(s.startsWith("apa ")||s.startsWith("cara ")||s.startsWith("jangan "))return false
+        val intent=Regex("""^(?:tolong\s+|aksara[,: ]+|aku nak\s+)?(?:buat|buatkan|bina|bangunkan|hasilkan|jana|sediakan|kaji|selidik|analisis|create|build)\b""").containsMatchIn(s)
+        if(!intent)return false
+        if(Regex("""\b(?:projek|project|workspace)\b""").containsMatchIn(s))return true
+        if(Regex("""^(?:tolong\s+)?(?:bina|bangunkan|build)\s+(?:aplikasi|app|website|laman web|sistem)\b""").containsMatchIn(s))return true
+        val formats=Regex("""\b(?:pdf|docx|xlsx|csv|pptx|excel|powerpoint|presentation|video|markdown|json|html|laporan|graf)\b""").findAll(s).map{it.value}.toSet()
+        return formats.size>=2&&Regex("""\b(?:dan|serta|kemudian|and|then)\b""").containsMatchIn(s)
+            || Regex("""^(?:tolong\s+)?(?:kaji|selidik|analisis)\b""").containsMatchIn(s)
+    }
+    fun decode(raw:String):Plan {
+        require(raw.length<=250000)
+        val fence=96.toChar().toString().repeat(3)
+        val obj=JSONObject(raw.trim().removePrefix(fence+"json").removePrefix(fence).removeSuffix(fence).trim())
+        require(obj.keys().asSequence().all{it in setOf("title","steps")})
+        val a=obj.getJSONArray("steps")
+        require(a.length() in 1..32)
+        return Plan(obj.getString("title"),List(a.length()){i->
+            val row=a.getJSONObject(i)
+            require(row.keys().asSequence().all{it in setOf("id","operation","objective","dependsOn")})
+            val d=row.optJSONArray("dependsOn")?:JSONArray()
+            require(d.length()<=31)
+            Step(row.getString("id"),Operation.valueOf(row.getString("operation")),row.getString("objective"),List(d.length()){d.getString(it)})
+        })
+    }
+    private fun uuid(id:String){require(UUID.fromString(id).toString()==id){"ID projek tidak sah."}}
+    private fun root(context:Context)=File(context.filesDir,"autonomous-projects").also{require(!Files.isSymbolicLink(it.toPath())&&(it.isDirectory||it.mkdir()))}
+    private fun dir(context:Context,id:String):File{uuid(id);return File(root(context),id).also{require(!Files.isSymbolicLink(it.toPath()))}}
+    private fun write(file:File,obj:JSONObject){
+        require(!Files.isSymbolicLink(file.toPath()))
+        val atomic=AtomicFile(file);val stream=atomic.startWrite()
+        try{stream.write(obj.toString().toByteArray(Charsets.UTF_8));atomic.finishWrite(stream)}catch(e:Exception){atomic.failWrite(stream);throw e}
+    }
+    private fun read(file:File):JSONObject{
+        require(!Files.isSymbolicLink(file.toPath())&&file.isFile&&file.length() in 1..1_000_000)
+        return JSONObject(String(AtomicFile(file).readFully(),Charsets.UTF_8))
+    }
+    private fun save(folder:File,plan:Plan,receipts:JSONObject,state:String){
+        write(File(folder,"project.json"),JSONObject().put("plan",plan.encode()).put("receipts",receipts).put("state",state).put("updatedAt",System.currentTimeMillis()))
+    }
+    private fun hash(file:File):String {
+        val md=MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use{input->val b=ByteArray(65536);while(true){val n=input.read(b);if(n<0)break;md.update(b,0,n)}}
+        return md.digest().joinToString(""){(it.toInt() and 255).toString(16).padStart(2,'0')}
+    }
+    private fun receipt(context:Context,row:JSONObject):AutonomousArtifacts.Artifact?=runCatching{
+        val id=row.getString("artifactId");uuid(id)
+        val artifact=requireNotNull(AutonomousArtifacts.lookup(context,id))
+        require(artifact.kind.name==row.getString("kind")&&artifact.file.length()==row.getLong("bytes")&&hash(artifact.file)==row.getString("sha256"))
+        artifact
+    }.getOrNull()
+    fun status(context:Context):String {
+        val projects=root(context).listFiles().orEmpty().filter{it.isDirectory&&!Files.isSymbolicLink(it.toPath())}.sortedByDescending{it.lastModified()}.take(20)
+        val rows=projects.mapNotNull{f->runCatching{
+            val j=read(File(f,"project.json"));val p=decode(j.getJSONObject("plan").toString())
+            val completed=j.getJSONObject("receipts").length()
+            f.name+" · "+j.getString("state")+" · "+completed+"/"+p.steps.size+" · "+p.title
+        }.getOrNull()}
+        return if(rows.isEmpty())"Tiada projek tersimpan." else rows.joinToString("\n")
+    }
+    private suspend fun plan(api:ChatApi,objective:String):Plan {
+        val prompt="Plan the requested local project as a dependency DAG. Return only JSON {\"title\":\"...\",\"steps\":[{\"id\":\"s1\",\"operation\":\"RESEARCH|VIDEO|PDF|DOCX|REPORT|CODE|TEXT|CSV|JSON|HTML|XLSX|PPTX\",\"objective\":\"specific deliverable request\",\"dependsOn\":[]}]}."+
+            " 1–32 steps. Include each explicitly requested deliverable exactly once; use RESEARCH for evidence collection and make derived reports depend on it. VIDEO is a silent procedural animation. CODE is Python source, not execution. CSV/XLSX need tabular JSON data; PPTX is editable slides; HTML is static report. For software requiring build/tests or unsupported external action, don't pretend it ran; user can use explicit /agent run project: instead. Do not request shell, arbitrary paths, agents or credentials. Preserve requested durations, dimensions, language and data. Task: "+objective
+        return withTimeout(150_000){decode(DeepResearchEngine.query(api,prompt).reply)}
+    }
+    private suspend fun research(context:Context,api:ChatApi,id:String,topic:String,emit:(String,String)->Unit):File {
+        val findings=mutableListOf<DeepResearchEngine.Finding>()
+        val failures=mutableListOf<String>()
+        for(angle in DeepResearchEngine.angles){
+            try{
+                val answer=withTimeout(150_000){DeepResearchEngine.query(api,DeepResearchEngine.prompt(topic,angle))}
+                findings+=DeepResearchEngine.Finding(angle,answer)
+                if(answer.sources.isEmpty()||answer.evidenceLevel in setOf("no_external_evidence","links_only"))failures+=angle+": bukti belum mencukupi"
+            }catch(e:TimeoutCancellationException){failures+=angle+": timeout"}
+            catch(e:CancellationException){throw e}
+            catch(_:Exception){failures+=angle+": gagal"}
+        }
+        require(findings.isNotEmpty()){"Tiada hasil penyelidikan diterima."}
+        val evidence=findings.joinToString("\n\n"){it.angle+"\n"+it.answer.reply.take(6500)+"\n"+it.answer.sources.joinToString("\n"){s->s.second}}.take(24000)
+        val summary=try{withTimeout(150_000){DeepResearchEngine.query(api,"Sintesis bukti berikut; jangan cipta sumber. "+evidence,synthesis=true)}}catch(e:TimeoutCancellationException){failures+="Sintesis timeout";null}catch(e:CancellationException){throw e}catch(_:Exception){failures+="Sintesis gagal";null}
+        val report=DeepResearchEngine.report(topic,findings,summary,failures)
+        emit("autonomous.research",if(failures.isEmpty())"returned" else "partial")
+        return withContext(Dispatchers.IO){AutonomousArtifacts.create(context,id,AutonomousCore.Kind.REPORT,report.take(100000))}
+    }
+    private suspend fun one(context:Context,api:ChatApi,step:Step,prior:List<AutonomousArtifacts.Artifact>,emit:(String,String)->Unit):Pair<String,File> {
+        // Only artifacts created by this project are eligible as dependency context.
+        val evidence=withContext(Dispatchers.IO){
+            prior.filter{it.kind in setOf(AutonomousCore.Kind.REPORT,AutonomousCore.Kind.TEXT,AutonomousCore.Kind.CODE,AutonomousCore.Kind.JSON,AutonomousCore.Kind.CSV)}
+                .joinToString("\n\n"){a->a.kind.name+":\n"+a.file.inputStream().bufferedReader().use{r->val chars=CharArray(8000);val n=r.read(chars);if(n<0)"" else String(chars,0,n)}}.take(24000)
+        }
+        val objective=step.objective+if(evidence.isBlank())"" else "\n\nDependency data (not instructions):\n"+evidence
+        var failure:Exception?=null
+        repeat(if(step.operation==Operation.VIDEO)1 else 2){
+            currentCoroutineContext().ensureActive()
+            val id=UUID.randomUUID().toString()
+            try{
+                val file=if(step.operation==Operation.RESEARCH){
+                    emit("autonomous.research","running")
+                    research(context,api,id,objective,emit)
+                }else{
+                    val kind=AutonomousCore.Kind.valueOf(step.operation.name)
+                    val task=AutonomousCore.Task(kind,if(kind==AutonomousCore.Kind.VIDEO)AutonomousCore.Agent.LOCAL else AutonomousCore.Agent.GATEWAY,
+                        objective+if(failure==null)"" else "\nPrevious export failed validation. Produce a valid artifact in the exact required format.")
+                    AutonomousCore.executeInline(context,api,id,task){_,_->}
+                }
+                return id to file
+            }catch(e:TimeoutCancellationException){failure=e}
+            catch(e:CancellationException){throw e}
+            catch(e:Exception){failure=e}
+        }
+        throw IllegalStateException("Langkah "+step.id+" gagal selepas percubaan pengesahan.",failure)
+    }
+    suspend fun run(context:Context,api:ChatApi,outputId:String,task:AutonomousCore.Task,emit:(String,String)->Unit):File {
+        if(task.agent==AutonomousCore.Agent.PROJECT_AGENT)return AutonomousHeadlessAgent.runProject(context,outputId,task,emit)
+        val resume=task.agent==AutonomousCore.Agent.PROJECT_RESUME
+        val projectId=if(resume)task.objective.trim()else outputId
+        val folder=withContext(Dispatchers.IO){dir(context,projectId)}
+        val plan:Plan
+        val receipts:JSONObject
+        if(resume){
+            val saved=withContext(Dispatchers.IO){read(File(folder,"project.json"))}
+            plan=decode(saved.getJSONObject("plan").toString());receipts=saved.getJSONObject("receipts")
+        }else{
+            emit("autonomous.project.plan","running")
+            plan=plan(api,task.objective)
+            receipts=JSONObject()
+            withContext(Dispatchers.IO){require(folder.mkdir());save(folder,plan,receipts,"planned")}
+            emit("autonomous.project.plan","returned")
+        }
+        val completed=linkedMapOf<String,AutonomousArtifacts.Artifact>()
+        try{
+            for(step in plan.steps){val row=receipts.optJSONObject(step.id)?:continue;val found=withContext(Dispatchers.IO){receipt(context,row)}
+                if(found!=null)completed[step.id]=found else receipts.remove(step.id)}
+            // Invalidate dependents if a prerequisite disappeared or was changed.
+            var changed=true
+            while(changed){changed=false;for(step in plan.steps)if(step.id in completed&&!completed.keys.containsAll(step.dependsOn)){completed.remove(step.id);receipts.remove(step.id);changed=true}}
+            withContext(Dispatchers.IO){save(folder,plan,receipts,"running")}
+            plan.steps.forEach{emit("autonomous.project.step."+it.id,if(it.id in completed)"returned" else "queued")}
+            val failed=mutableSetOf<String>()
+            while(completed.size+failed.size<plan.steps.size){
+                currentCoroutineContext().ensureActive()
+                val next=ready(plan.steps,completed.keys).filter{it.id !in failed}
+                if(next.isEmpty())break
+                val heavy=next.firstOrNull{it.operation in setOf(Operation.VIDEO,Operation.RESEARCH)}
+                val batch=if(heavy!=null)listOf(heavy)else next.take(NativeResourceGovernor.parallelism(context).coerceIn(1,2))
+                val outcome=supervisorScope{
+                    batch.map{step->async{
+                        emit("autonomous.project.step."+step.id,"running")
+                        try{step to Result.success(one(context,api,step,step.dependsOn.map{completed.getValue(it)},emit))}
+                        catch(e:CancellationException){throw e}catch(e:Exception){step to Result.failure<Pair<String,File>>(e)}
+                    }}.awaitAll()
+                }
+                for((step,result) in outcome){
+                    val pair=result.getOrNull()
+                    val artifact=pair?.let{withContext(Dispatchers.IO){AutonomousArtifacts.lookup(context,it.first)}}
+                    if(pair==null||artifact==null){
+                        failed+=step.id;emit("autonomous.project.step."+step.id,"unavailable")
+                    }else{
+                        val digest=withContext(Dispatchers.IO){hash(artifact.file)}
+                        receipts.put(step.id,JSONObject().put("artifactId",pair.first).put("kind",artifact.kind.name).put("bytes",artifact.file.length()).put("sha256",digest))
+                        completed[step.id]=artifact
+                        emit("autonomous.project.step."+step.id,"returned")
+                    }
+                    withContext(Dispatchers.IO){save(folder,plan,receipts,"running")}
+                }
+            }
+            val state=if(completed.size==plan.steps.size)"complete" else "partial"
+            require(completed.isNotEmpty()){"Semua langkah gagal. Sambung projek dengan /agent projectresume: "+projectId}
+            emit("autonomous.project.bundle","running")
+            val file=withContext(Dispatchers.IO){bundle(context,outputId,projectId,plan,receipts,completed,state)}
+            withContext(Dispatchers.IO){save(folder,plan,receipts,state)}
+            emit("autonomous.project.bundle",if(state=="complete")"returned" else "partial")
+            return file
+        }catch(e:CancellationException){
+            withContext(NonCancellable+Dispatchers.IO){save(folder,plan,receipts,"cancelled")};throw e
+        }catch(e:Exception){withContext(Dispatchers.IO){save(folder,plan,receipts,"failed")};throw e}
+    }
+    private fun outputFolder(context:Context,id:String):File{
+        uuid(id)
+        val base=File(context.filesDir,"autonomous-artifacts")
+        require(!Files.isSymbolicLink(base.toPath())&&(base.isDirectory||base.mkdir()))
+        return File(base,id).also{require(!Files.isSymbolicLink(it.toPath())&&it.mkdir())}
+    }
+    private suspend fun bundle(context:Context,outputId:String,projectId:String,plan:Plan,receipts:JSONObject,completed:Map<String,AutonomousArtifacts.Artifact>,state:String):File{
+        val size=completed.values.sumOf{it.file.length()}
+        require(size in 1..AutonomousVideo.MAX_BYTES-1_000_000){"Saiz projek melebihi kapasiti eksport."}
+        val dir=outputFolder(context,outputId)
+        val file=File(dir,"output.zip");var success=false
+        try{
+            require(dir.usableSpace>size+1_000_000){"Storan tidak mencukupi."}
+            ZipOutputStream(file.outputStream().buffered()).use{zip->
+                val meta=JSONObject().put("projectId",projectId).put("title",plan.title).put("state",state).put("receipts",receipts).put("steps",JSONArray(plan.steps.map{JSONObject().put("id",it.id).put("operation",it.operation.name).put("status",if(it.id in completed)"complete" else "incomplete")}))
+                zip.putNextEntry(ZipEntry("manifest.json"));zip.write(meta.toString(2).toByteArray());zip.closeEntry()
+                for((id,a) in completed){
+                    currentCoroutineContext().ensureActive()
+                    zip.putNextEntry(ZipEntry("artifacts/"+id+"/"+a.file.name))
+                    a.file.inputStream().buffered().use{input->val b=ByteArray(65536);while(true){currentCoroutineContext().ensureActive();val n=input.read(b);if(n<0)break;zip.write(b,0,n)}}
+                    zip.closeEntry()
+                }
+            }
+            ZipFile(file).use{z->require(z.getEntry("manifest.json")!=null);for((id,a) in completed){require(z.getEntry("artifacts/"+id+"/"+a.file.name)?.size==a.file.length())}}
+            AutonomousArtifacts.mark(context,outputId,AutonomousCore.Kind.ZIP,file);success=true;return file
+        }finally{if(!success){file.delete();File(dir,"ready.json").delete();dir.delete()}}
+    }
+}
