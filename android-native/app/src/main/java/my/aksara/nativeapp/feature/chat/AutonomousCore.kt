@@ -105,6 +105,9 @@ internal object AutonomousCore {
         }
         require(!noRun.containsMatchIn(q)){"Tiada pelaksanaan apabila pengguna meminta jangan jalankan."}
         resume.matchEntire(q)?.let{return Task(Kind.VIDEO,Agent.LOCAL,"resume:"+it.groupValues[1].lowercase())}
+        AutonomousWorkspace.executionRoute(q)?.let{route->
+            return Task(if(route==Agent.MEDIA_AGENT)Kind.VIDEO else Kind.ZIP,route,q)
+        }
         naturalAgent.matchEntire(q)?.let{
             val objective=it.groupValues[2].trim()
             return Task(requestedKind(objective),agent(it.groupValues[1]),objective)
