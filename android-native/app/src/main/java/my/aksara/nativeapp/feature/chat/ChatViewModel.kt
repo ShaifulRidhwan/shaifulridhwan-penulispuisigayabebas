@@ -390,6 +390,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                                     "stop"->if(AutonomousMediaService.stop(ctx))"Stop dihantar kepada tugasan aktif." else "Tiada tugasan aktif."
                                     "skills"->AutonomousRuntimeCatalog.inventory(ctx)
                                     "metrics"->AutonomousRuntimeCatalog.metrics()
+                                    "knowledge"->AutonomousWorkspace.knowledge(ctx)
                                     "capabilities"->AutonomousWorkspace.capabilities(ctx)
                                     "projects"->AutonomousWorkspace.status(ctx)
                                     else->"Active: "+(AutonomousMediaService.activeId()?:"none")+"\n\n"+AutonomousJournal.status(ctx)+"\n\nProjects:\n"+AutonomousWorkspace.status(ctx)
