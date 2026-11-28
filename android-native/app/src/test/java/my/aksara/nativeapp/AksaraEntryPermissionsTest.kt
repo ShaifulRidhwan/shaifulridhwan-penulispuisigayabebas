@@ -16,6 +16,25 @@ class AksaraEntryPermissionsTest {
         assertTrue(AksaraEntryPermissions.missing(35){it in granted}.isEmpty())
         assertEquals(listOf(Manifest.permission.READ_CALENDAR),AksaraEntryPermissions.missing(35){it in granted&&it!=Manifest.permission.READ_CALENDAR})
     }
+    @Test fun requestsGroupsSequentiallyAndDoesNotLoopDeniedPermissions(){
+        val attempted=linkedSetOf<String>()
+        val granted=setOf(Manifest.permission.RECORD_AUDIO)
+        val expected=listOf(
+            listOf(Manifest.permission.POST_NOTIFICATIONS),
+            listOf(Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION),
+            listOf(Manifest.permission.READ_CALENDAR),
+            listOf(Manifest.permission.BLUETOOTH_CONNECT)
+        )
+        expected.forEach{group->
+            val next=AksaraEntryPermissions.nextGroup(35,attempted){it in granted}
+            assertEquals(group,next)
+            attempted.addAll(next)
+        }
+        assertTrue(AksaraEntryPermissions.nextGroup(35,attempted){it in granted}.isEmpty())
+        assertFalse(AksaraEntryPermissions.missing(35){it in granted}.isEmpty())
+        attempted.clear()
+        assertEquals(expected.first(),AksaraEntryPermissions.nextGroup(35,attempted){it in granted})
+    }
     @Test fun olderAndroidDoesNotRequestUnsupportedPermissions(){
         val missing=AksaraEntryPermissions.missing(30){false}
         assertFalse(Manifest.permission.POST_NOTIFICATIONS in missing)
