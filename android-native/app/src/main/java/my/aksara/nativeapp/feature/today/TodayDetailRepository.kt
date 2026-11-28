@@ -176,6 +176,11 @@ internal class TodayDetailRepository(context:Context) {
                 "&timezone=auto&forecast_days=7")
         }
     }
+    suspend fun malaysiaCalendar(force:Boolean=false):TodayFeed<List<MalaysiaCalendarEvent>> =
+        cached("malaysia-calendar",24L*60L*60_000L,MalaysiaCalendarEvents::parse,force){
+            get(MalaysiaCalendarEvents.publicFeed)
+        }
+
     suspend fun btcHistory():TodayFeed<List<Double>> =
         cached("btc-history-24h",15L*60_000L,TodayDetailParsers::btcHistory) {
             get("https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=usd&days=1")
