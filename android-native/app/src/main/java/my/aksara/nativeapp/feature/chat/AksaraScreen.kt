@@ -256,7 +256,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
             // Do not carry sent media into the next message or discard it on a rejected turn.
             attachments = emptyList()
             attachmentError = null
-            if(AutonomousCore.isRequest(q)&&!AutonomousCore.isStatus(q)&&android.os.Build.VERSION.SDK_INT>=33&&
+            if(!AutonomousCore.isStatus(q)&&android.os.Build.VERSION.SDK_INT>=33&&
                 context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED&&
                 !context.getSharedPreferences("autonomous_notification",Context.MODE_PRIVATE).getBoolean("asked",false)){
                 context.getSharedPreferences("autonomous_notification",Context.MODE_PRIVATE).edit().putBoolean("asked",true).apply()
