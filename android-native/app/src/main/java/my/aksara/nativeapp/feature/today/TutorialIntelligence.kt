@@ -133,5 +133,5 @@ internal object TutorialIntelligence {
         "Autonomous Master V6" to "Dynamic scene, Python runtime dan advanced media execution.",
         "Tutorial V1–V10" to "Kad Today, jam/cuaca gabungan, registry offline, carian, contoh dan draf chat.",
         "Tutorial V11–V20" to "Intent search, command builder, readiness, guided steps, troubleshooting, local knowledge dan parser checks.",
-        "Tutorial V21" to "Kad jam dan cuaca berasingan, glyph tutorial khusus, validasi input dan panduan setup mengikut jenis arahan.")
+        "Tutorial V21" to "Kad jam dan cuaca berasingan, glyph tutorial khusus, validasi input, panduan setup mengikut jenis arahan dan bacaan tutorial scroll berterusan tanpa butang langkah.")
 }
