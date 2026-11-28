@@ -51,12 +51,12 @@ internal object TutorialIntelligence {
         require(topic.isNotBlank()&&topic.length<=2000&&!topic.contains('\u0000'))
         val command=when(r.type){
             Builder.VIDEO->{
-                require(r.seconds in 1..300&&r.resolution in setOf("720p","1080p","1440p","4K")&&r.fps in setOf(24,30,60)&&r.ratio in setOf("16:9","9:16","1:1"))
+                require(r.seconds in 1..300&&r.resolution in AutonomousVideo.resolutions&&r.fps in AutonomousVideo.frameRates&&r.ratio in AutonomousVideo.ratios)
                 require(!topic.contains('\n')&&!topic.contains('\r'))
                 val objective="buat video animasi "+topic+" "+r.seconds+" saat "+r.resolution+" "+r.fps+" FPS "+r.ratio
                 val spec=AutonomousVideo.spec(objective)
-                val short=when(r.resolution){"720p"->720;"1080p"->1080;"1440p"->1440;else->2160}
-                val long=when(short){720->1280;1080->1920;1440->2560;else->3840}
+                val short=if(r.resolution=="720p")720 else 1080
+                val long=if(short==720)1280 else 1920
                 require(spec.seconds==r.seconds&&spec.fps==r.fps&&spec.width==(if(r.ratio=="16:9")long else short)&&spec.height==(if(r.ratio=="9:16")long else short)){"Subjek mengandungi parameter bercanggah; masukkan subjek sahaja."}
                 "/agent video: "+objective
             }
