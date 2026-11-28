@@ -32,3 +32,5 @@ An explicit /agent prefix is still required. Normal chat cannot enter autonomous
 
 ## Verification
 Source-level regression cases cover parser, consent, scene schema, bounds, chart source, aspect and checkpoint scene round-trip. Host FFmpeg raw RGBA pipe smoke test encoded 120 frames, 5 seconds, H.264. This does not validate the Android Canvas or Kali PRoot path. Android Gradle, actual device render, agent/provider access, timing/resource use and cancellation/resume QA remain required before declaring production readiness. Adaptive Orbit and literary UI untouched.
+
+> V20 profile update supersedes the historical V6 profiles above: new native and explicit agent video generation is limited to 720p/1080p, 24/30 FPS and 16:9/9:16. Old outputs are not deleted. Duration remains 1–300 seconds.
