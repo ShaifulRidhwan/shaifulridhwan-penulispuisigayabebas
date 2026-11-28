@@ -28,7 +28,7 @@ internal object AutonomousTaskQueue {
             val priority=when{raw.startsWith("! ")->2;raw.startsWith("~ ")->0;else->1}
             val text=if(priority!=1)raw.drop(2).trim()else raw
             val command=if(AutonomousCore.isRequest(text))text else "/agent "+text
-            require(!command.removePrefix("/agent").trimStart().startsWith("queue",true)){"Queue bersarang tidak disokong."}
+            require(!command.substringAfter(' ',"").trimStart().startsWith("queue",true)){"Queue bersarang tidak disokong."}
             require(!AutonomousCore.isStatus(command))
             val task=AutonomousCore.parse(command)
             require(task.agent !in setOf(AutonomousCore.Agent.QUEUE,AutonomousCore.Agent.QUEUE_RESUME)){"Queue bersarang tidak disokong."}
@@ -55,12 +55,28 @@ internal object AutonomousTaskQueue {
         require(entries.map{it.id}.distinct().size==entries.size&&entries.all{valid(it.id)&&it.priority in 0..2})
         return Queue(id,entries,j.getString("state"))
     }
-    fun canRecover(c:Context,id:String)=runCatching{load(c,id).state in setOf("queued","running")}.getOrDefault(false)
+    fun canRecover(c:Context,id:String)=runCatching{load(c,id).state in setOf("queued","running")&&!paused(c,id)}.getOrDefault(false)
     fun exists(c:Context,id:String)=runCatching{load(c,id);true}.getOrDefault(false)
     fun isPartial(c:Context,id:String)=runCatching{load(c,id).state=="partial"}.getOrDefault(false)
-    private val pauseIds=java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-    fun pause(id:String,paused:Boolean){if(paused)pauseIds.add(id)else pauseIds.remove(id)}
-    fun paused(id:String)=id in pauseIds
+    private fun pausePrefs(c:Context)=c.getSharedPreferences("autonomous_queue_pause",Context.MODE_PRIVATE)
+    fun pause(c:Context,id:String,paused:Boolean){require(valid(id));pausePrefs(c).edit().putBoolean(id,paused).commit()}
+    fun paused(c:Context,id:String)=pausePrefs(c).getBoolean(id,false)
+    fun isControl(text:String):Boolean=text.trim().let{it.startsWith("/agent queue add:",true)||it.equals("/agent pause",true)||it.equals("/agent continue",true)||it.equals("/agent stop",true)||it.equals("/agent queue status",true)}
+    @Synchronized fun append(c:Context,id:String,raw:String):Int{
+        val q=load(c,id);require(q.state in setOf("queued","running")){"Queue sudah tamat."}
+        val additions=parse(raw).map{(priority,command)->Entry(UUID.randomUUID().toString(),command,priority)}
+        require(q.entries.size+additions.size<=64){"Kapasiti queue 64 tugasan."}
+        save(c,q.copy(entries=q.entries+additions));return additions.size
+    }
+    @Synchronized private fun merge(c:Context,q:Queue):Queue{
+        val latest=load(c,q.id);val known=q.entries.map{it.id}.toSet()
+        return q.copy(entries=q.entries+latest.entries.filter{it.id !in known}).also{save(c,it)}
+    }
+    @Synchronized private fun finishIfIdle(c:Context,id:String):Queue{
+        val latest=load(c,id)
+        if(latest.entries.any{it.state in setOf("queued","recoverable")})return latest
+        return latest.copy(state=if(latest.entries.all{it.state=="complete"})"complete" else "partial").also{save(c,it)}
+    }
     fun status(c:Context):String{
         val files=folder(c).listFiles().orEmpty().filter{it.name.endsWith(".json")}.sortedByDescending{it.lastModified()}.take(20)
         return files.mapNotNull{f->runCatching{
@@ -83,10 +99,11 @@ internal object AutonomousTaskQueue {
             if(resume)load(c,id)else Queue(id,parse(task.objective).map{(priority,command)->Entry(UUID.randomUUID().toString(),command,priority)}).also{save(c,it)}
         }
         suspend fun update(state:String=q.state,entries:List<Entry> = q.entries){
-            q=q.copy(state=state,entries=entries);withContext(NonCancellable+Dispatchers.IO){save(c,q)}
+            q=withContext(NonCancellable+Dispatchers.IO){merge(c,q.copy(state=state,entries=entries))}
         }
         suspend fun change(e:Entry){update(entries=q.entries.map{if(it.id==e.id)e else it})}
         try{
+            if(resume)withContext(Dispatchers.IO){pause(c,id,false)}
             val normalized=withContext(Dispatchers.IO){q.entries.map{e->
                 val artifact=AutonomousArtifacts.lookup(c,e.id)!=null
                 val checkpoint=AutonomousWorkspace.canRecover(c,e.id)
@@ -94,12 +111,14 @@ internal object AutonomousTaskQueue {
             }}
             update("running",normalized)
             q.entries.forEach{emit("autonomous.project.step."+it.id.take(8),when(it.state){"complete"->"returned";"queued","recoverable"->"queued";else->"unavailable"})}
-            val order=q.entries.filter{it.state in setOf("queued","recoverable")}.sortedByDescending{it.priority}
-            for(original in order){
+            while(true){
                 currentCoroutineContext().ensureActive()
-                while(paused(outputId)){emit("autonomous.queue.pause","running");delay(500)}
+                q=withContext(Dispatchers.IO){load(c,id)}
+                q.entries.filter{it.state in setOf("queued","recoverable")}.forEach{emit("autonomous.project.step."+it.id.take(8),"queued")}
+                while(paused(c,id)){emit("autonomous.queue.pause","running");delay(500)}
                 emit("autonomous.queue.pause","returned")
-                val e=q.entries.first{it.id==original.id}
+                val e=q.entries.filter{it.state in setOf("queued","recoverable")}.maxByOrNull{it.priority}
+                if(e==null){q=withContext(Dispatchers.IO){finishIfIdle(c,id)};if(q.state in setOf("complete","partial"))break else continue}
                 val key="autonomous.project.step."+e.id.take(8)
                 val started=android.os.SystemClock.elapsedRealtime()
                 var attempt=AutonomousCore.parse(e.command)
@@ -125,11 +144,10 @@ internal object AutonomousTaskQueue {
                 }catch(e2:CancellationException){throw e2}
                 catch(e2:Exception){change(e.copy(state="failed",elapsed=android.os.SystemClock.elapsedRealtime()-started,error=e2.javaClass.simpleName));emit(key,"unavailable")}
             }
-            update(if(q.entries.all{it.state=="complete"})"complete" else "partial")
             val report="Queue "+q.id+" · "+q.state+"\n\n"+q.entries.joinToString("\n"){e->e.id+" · "+e.state+" · "+e.elapsed+" ms"+if(e.error.isBlank())"" else " · "+e.error}+"\n\nGunakan /agent queue status dan /agent artifact: ID untuk hasil individu."
             return withContext(Dispatchers.IO){AutonomousArtifactIndex.cleanInterrupted(c,outputId,"output.txt");AutonomousArtifacts.create(c,outputId,AutonomousCore.Kind.TEXT,report)}
         }catch(e:CancellationException){update("paused",q.entries.map{if(it.state=="running")it.copy(state="interrupted")else it});throw e}
         catch(e:Exception){update("failed");throw e}
-        finally{pauseIds.remove(outputId)}
+        finally{if(q.state in setOf("complete","partial"))pause(c,id,false)}
     }
 }
