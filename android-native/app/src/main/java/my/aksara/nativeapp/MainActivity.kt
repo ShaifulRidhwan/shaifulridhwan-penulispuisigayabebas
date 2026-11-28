@@ -77,9 +77,9 @@ class MainActivity : ComponentActivity() {
         }
         val dialog=android.app.AlertDialog.Builder(this)
             .setTitle("Aksara AI · Permission Required")
-            .setMessage("Lengkapkan permission berikut sebelum menggunakan fungsi Aksara.\\n\\n"+
-                AksaraEntryPermissions.missingLabels(this).joinToString("\\n"){"• "+it}+
-                "\\n\\nLokasi anggaran diterima. Kalendar hanya dibaca. Jika Android tidak memaparkan dialog lagi, buka tetapan.")
+            .setMessage("Lengkapkan permission berikut sebelum menggunakan fungsi Aksara.\n\n"+
+                AksaraEntryPermissions.missingLabels(this).joinToString("\n"){"• "+it}+
+                "\n\nLokasi anggaran diterima. Kalendar hanya dibaca. Jika Android tidak memaparkan dialog lagi, buka tetapan.")
             .setCancelable(false)
             .setPositiveButton("Benarkan semula"){_,_->permissionAttempted.clear();schedulePermissionStep()}
             .setNeutralButton("Tetapan Android"){_,_->
