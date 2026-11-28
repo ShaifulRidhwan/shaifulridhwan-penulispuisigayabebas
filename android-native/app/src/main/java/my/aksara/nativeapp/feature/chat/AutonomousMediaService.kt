@@ -18,17 +18,35 @@ import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 
+internal class AutonomousRenderException(message:String,cause:Throwable?=null):Exception(message,cause)
+
 /** Explicit, local-only video job. Never turn model/user text into executable shell. */
 internal object AutonomousVideo {
-    data class Spec(val seconds:Int,val width:Int,val height:Int)
-    private val request=Regex("""^(?:(?:aksara|tolong|please|aku\s+nak|aku\s+mahu|boleh\s+kau|boleh\s+tak|cuba)\s*[,:\s]+\s*)*(?:buat(?:kan)?|jana(?:kan)?|hasilkan|create|generate|render)\s+(?:aku\s+)?(?:satu\s+)?video\s+(?:(?:promosi|promo)\s+)?(?:tentang\s+|pasal\s+|mengenai\s+|untuk\s+)?aksara\s+a\.?i\.?(?:\s|[,.!]|$)""",RegexOption.IGNORE_CASE)
-    fun matches(text:String):Boolean=text.length<=600&&!text.contains('\n')&&request.containsMatchIn(text.trim())
+    data class Spec(val seconds:Int,val width:Int,val height:Int,
+        val scene:AutonomousScene.Plan=AutonomousScene.Plan(AutonomousScene.Style.PROMO,"Aksara A.I."),val fps:Int=24)
+    private val request=Regex("""^(?:(?:aksara|tolong|please|aku\s+nak|aku\s+mahu|boleh\s+kau|boleh\s+tak|cuba)\s*[,:\s]+\s*)*(?:buat(?:kan)?|jana(?:kan)?|hasilkan|create|generate|render|animasikan)\s+(?:aku\s+)?(?:satu\s+|sebuah\s+)?(?:video|animasi|animation)\s+.+$""",RegexOption.IGNORE_CASE)
+    fun matches(text:String):Boolean=text.length<=4000&&!text.contains('\n')&&request.matches(text.trim())
+    fun valid(s:Spec)=s.seconds in 1..300&&s.fps in setOf(24,30,60)&&(s.width to s.height) in setOf(1280 to 720,1920 to 1080,2560 to 1440,3840 to 2160,720 to 1280,1080 to 1920,1440 to 2560,2160 to 3840,720 to 720,1080 to 1080,1440 to 1440,2160 to 2160)
     fun spec(text:String):Spec {
-        require(matches(text))
+        require(matches(text)){"Nyatakan subjek video atau animasi."}
         val duration=Regex("""(\d{1,4})\s*(?:saat|seconds?|sec)\b""",RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.toInt()?:20
-        require(duration in 5..60){"Video V1 menyokong 5 hingga 60 saat."}
-        require(!Regex("""\b(?:4k|2160p|1440p|portrait|potret|9:16|vertical|audio|muzik|music|suara|voice)\b""",RegexOption.IGNORE_CASE).containsMatchIn(text)){"V1 hanya video senyap landscape 720p/1080p."}
-        return if(text.contains("720p",true))Spec(duration,1280,720)else Spec(duration,1920,1080)
+        require(duration in 1..300){"Developer renderer menyokong 1 hingga 300 saat."}
+        require(!Regex("""\b(?:audio|muzik|music|suara|voice|photorealistic|fotorealistik)\b""",RegexOption.IGNORE_CASE).containsMatchIn(text)){"Renderer ini menjana animasi senyap; untuk projek media bebas gunakan agent pelaksana."}
+        val scene=AutonomousScene.known(text)
+        val hd=text.contains("1080p",true)||(scene?.style==AutonomousScene.Style.PROMO&&!text.contains("720p",true))
+        val portrait=Regex("""\b(?:portrait|potret|vertical|9:16)\b""",RegexOption.IGNORE_CASE).containsMatchIn(text)
+        val square=Regex("""\b(?:square|1:1)\b""",RegexOption.IGNORE_CASE).containsMatchIn(text)
+        require(!(portrait&&square)){"Pilih satu nisbah video."}
+        val (short,long)=when {
+            text.contains("4k",true)||text.contains("2160p",true)->2160 to 3840
+            text.contains("1440p",true)||text.contains("2k",true)->1440 to 2560
+            hd->1080 to 1920
+            else->720 to 1280
+        }
+        val fps=Regex("""(\d{1,3})\s*fps\b""",RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.toInt()?:24
+        require(fps in setOf(24,30,60)){"Pilih 24, 30 atau 60 FPS."}
+        return Spec(duration,if(portrait||square)short else long,if(portrait)long else short,
+            scene?:AutonomousScene.Plan(AutonomousScene.Style.PROMO,"Aksara A.I."),fps)
     }
     fun file(context:Context,id:String):File? {
         if(runCatching{UUID.fromString(id).toString()==id}.getOrDefault(false).not())return null
@@ -37,56 +55,36 @@ internal object AutonomousVideo {
         val file=File(folder,"output.mp4")
         return file.takeIf{!Files.isSymbolicLink(base.toPath())&&!Files.isSymbolicLink(folder.toPath())&&!Files.isSymbolicLink(it.toPath())&&it.isFile&&it.length() in 1..MAX_BYTES}
     }
-    private const val MAX_BYTES=128L*1024*1024
-    private val titles=listOf("AKSARA A.I.","INTELLIGENCE","AGENTIC A.I.","THE CODER POET")
-    private val subtitles=listOf("Intelligence beyond words","Multi A.I. / Native Intelligence","Kali Linux / Hermes / OpenCode","Antara Aksara dan Code")
-    private fun card(folder:File,index:Int,spec:Spec){
-        val image=Bitmap.createBitmap(spec.width,spec.height,Bitmap.Config.ARGB_8888)
-        try{
-            val canvas=Canvas(image);canvas.scale(spec.width/1920f,spec.height/1080f)
-            val paint=Paint(Paint.ANTI_ALIAS_FLAG)
-            canvas.drawColor(Color.rgb(10,10,14))
-            paint.shader=RadialGradient(960f,480f,850f,intArrayOf(Color.rgb(60,43,21),Color.rgb(10,10,14)),null,Shader.TileMode.CLAMP)
-            canvas.drawRect(0f,0f,1920f,1080f,paint);paint.shader=null
-            paint.color=Color.rgb(205,166,84);paint.style=Paint.Style.STROKE;paint.strokeWidth=3f
-            canvas.drawRoundRect(95f,95f,1825f,985f,36f,36f,paint);paint.style=Paint.Style.FILL
-            paint.textAlign=Paint.Align.CENTER;paint.typeface=Typeface.create("sans-serif",Typeface.BOLD)
-            paint.textSize=100f;canvas.drawText(titles[index],960f,505f,paint)
-            paint.color=Color.rgb(235,221,190);paint.typeface=Typeface.create("sans-serif",Typeface.NORMAL)
-            paint.textSize=47f;canvas.drawText(subtitles[index],960f,605f,paint)
-            paint.textSize=25f;canvas.drawText("0"+(index+1)+"  /  04",960f,885f,paint)
-            File(folder,"card"+index+".png").outputStream().use{require(image.compress(Bitmap.CompressFormat.PNG,100,it))}
-        }finally{image.recycle()}
-    }
+    internal const val MAX_BYTES=2L*1024*1024*1024
     suspend fun render(context:Context,id:String,spec:Spec,progress:(String,String)->Unit):File=withContext(Dispatchers.IO){
         require(UUID.fromString(id).toString()==id)
+        require(valid(spec)){"Spesifikasi video tidak sah."}
         require(NativeResourceGovernor.allowExtraWork(context)){"Sumber peranti tidak mencukupi atau bateri/thermal tidak sesuai."}
         require(AksaraLinuxRuntime.installed(context)){"Kali Linux belum dipasang."}
         val root=AksaraLinuxRuntime.rootfs(context)
         require(File(root,"usr/bin/ffmpeg").exists()){"FFmpeg belum dipasang."}
         val base=File(context.filesDir,"autonomous-artifacts")
         require(!Files.isSymbolicLink(base.toPath())&&(base.isDirectory||base.mkdir()))
-        require(base.usableSpace>=MAX_BYTES*2){"Storan tidak mencukupi."}
+        val estimated=(spec.width.toLong()*spec.height*spec.fps*spec.seconds/24).coerceIn(64L*1024*1024,MAX_BYTES)
+        require(base.usableSpace>=estimated+128L*1024*1024){"Storan tidak mencukupi untuk profil render."}
         val folder=File(base,id);require(folder.mkdir()){"ID tugasan sudah digunakan."}
         val output=File(folder,"output.mp4");val log=File(folder,"render.log")
         var process:Process?=null;var success=false
         try{
             progress("autonomous.prepare","running")
-            for(i in titles.indices){ensureActive();card(folder,i,spec)}
-            val duration=spec.seconds/4.0
-            File(folder,"frames.txt").writeText(buildString{
-                for(i in titles.indices){append("file card"+i+".png\n");append("duration "+duration+"\n")}
-                append("file card3.png\n")
-            })
+            val fps=spec.fps
+            val renderer=AutonomousScene.Renderer(spec.scene,spec.width,spec.height,spec.seconds)
+            val frames=spec.seconds*fps
             progress("autonomous.prepare","returned")
             val l2s=File(root,".l2s")
             require(!Files.isSymbolicLink(l2s.toPath())&&(l2s.isDirectory||l2s.mkdirs()))
             Os.chmod(l2s.absolutePath,0x1c0)
             val args=listOf(AksaraLinuxRuntime.proot(context).absolutePath,"-0","--kill-on-exit","--link2symlink","-r",root.absolutePath,
                 "-b","/dev","-b","/proc","-b","/sys","-b",folder.absolutePath+":/workspace","-w","/workspace",
-                "/usr/bin/ffmpeg","-nostdin","-hide_banner","-loglevel","error","-protocol_whitelist","file,pipe","-f","concat","-safe","1","-i","frames.txt",
-                "-vf","fps=24,format=yuv420p,fade=t=in:st=0:d=0.5,fade=t=out:st="+(spec.seconds-0.5)+":d=0.5",
-                "-an","-c:v","libx264","-preset","ultrafast","-crf","23","-threads","2","-movflags","+faststart","-t",spec.seconds.toString(),"-fs",MAX_BYTES.toString(),"output.mp4")
+                "/usr/bin/ffmpeg","-nostdin","-hide_banner","-loglevel","error","-protocol_whitelist","file,pipe",
+                "-f","rawvideo","-pixel_format","rgba","-video_size","${spec.width}x${spec.height}","-framerate",fps.toString(),"-i","pipe:0",
+                "-vf","format=yuv420p","-an","-c:v","libx264","-preset","ultrafast","-crf","23","-threads","2",
+                "-movflags","+faststart","-frames:v",frames.toString(),"-fs",MAX_BYTES.toString(),"output.mp4")
             progress("autonomous.render","running")
             val builder=ProcessBuilder(args).directory(folder).redirectErrorStream(true).redirectOutput(log)
             builder.environment().apply{
@@ -94,14 +92,48 @@ internal object AutonomousVideo {
                 put("PROOT_LOADER",AksaraLinuxRuntime.loader(context).absolutePath);put("PROOT_NO_SECCOMP","1");put("PROOT_TMP_DIR",context.cacheDir.absolutePath)
                 put("PROOT_L2S_DIR",l2s.absolutePath);put("TMPDIR","/tmp")
             }
-            val running=builder.start();process=running
-            val start=SystemClock.elapsedRealtime()
-            while(running.isAlive){
-                ensureActive()
-                require(SystemClock.elapsedRealtime()-start<240_000&&log.length()<65536&&output.length()<=MAX_BYTES){"Render melebihi had masa atau saiz."}
-                delay(200)
+            val running=try{builder.start()}catch(e:java.io.IOException){throw AutonomousRenderException("FFmpeg tidak dapat dimulakan.",e)};process=running
+            coroutineScope {
+                val writer=async(Dispatchers.IO) {
+                    val bitmap=Bitmap.createBitmap(spec.width,spec.height,Bitmap.Config.ARGB_8888)
+                    try {
+                        val canvas=Canvas(bitmap)
+                        require(bitmap.rowBytes==spec.width*4){"Format buffer video tidak sepadan."}
+                        val bytes=ByteArray(bitmap.byteCount)
+                        val buffer=java.nio.ByteBuffer.wrap(bytes)
+                        running.outputStream.buffered(64*1024).use { stream ->
+                            repeat(frames){frame->
+                                ensureActive()
+                                renderer.draw(canvas,frame,fps)
+                                buffer.clear()
+                                bitmap.copyPixelsToBuffer(buffer)
+                                stream.write(bytes,0,buffer.position())
+                            }
+                        }
+                    } catch(e:java.io.IOException){
+                        throw AutonomousRenderException("Sambungan frame ke FFmpeg terputus.",e)
+                    } finally { bitmap.recycle() }
+                }
+                try {
+                    val start=SystemClock.elapsedRealtime()
+                    var checked=start
+                    while(running.isAlive||!writer.isCompleted){
+                        ensureActive()
+                        val now=SystemClock.elapsedRealtime()
+                        require(now-start<1_800_000&&log.length()<65536&&output.length()<=MAX_BYTES){"Render melebihi had masa atau saiz."}
+                        if(now-checked>=5000){checked=now;require(NativeResourceGovernor.allowExtraWork(context)){"Render dihentikan: bateri, memori atau thermal tidak sesuai."}}
+                        delay(200)
+                    }
+                    writer.await()
+                } catch(e:java.io.IOException){
+                    throw AutonomousRenderException("Sambungan frame ke FFmpeg terputus.",e)
+                } finally {
+                    // Destroy the consumer before waiting for a writer blocked on a full pipe.
+                    if(running.isAlive)running.destroyForcibly()
+                    writer.cancel()
+                }
             }
-            require(running.exitValue()==0&&output.length() in 1..MAX_BYTES){"FFmpeg gagal menghasilkan video."}
+            if(running.exitValue()!=0||output.length() !in 1..MAX_BYTES)throw AutonomousRenderException("FFmpeg gagal menghasilkan video.")
             progress("autonomous.render","returned");progress("autonomous.verify","running")
             val retriever=MediaMetadataRetriever()
             try{
@@ -110,14 +142,13 @@ internal object AutonomousVideo {
                 require(kotlin.math.abs(ms-spec.seconds*1000L)<=500){"Durasi video gagal disahkan."}
                 require(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()==spec.width)
                 require(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()==spec.height)
-                val frame=retriever.getFrameAtTime(0)?:error("Video tidak boleh didekod.");frame.recycle()
+                for(time in listOf(0L,spec.seconds*500_000L)){val frame=retriever.getFrameAtTime(time,MediaMetadataRetriever.OPTION_CLOSEST)?:error("Video tidak boleh didekod.");frame.recycle()}
             }finally{retriever.release()}
             ensureActive();progress("autonomous.verify","returned")
             success=true;output
         }finally{
             process?.let{if(it.isAlive)it.destroyForcibly()}
-            for(i in titles.indices)File(folder,"card"+i+".png").delete()
-            File(folder,"frames.txt").delete();log.delete()
+            log.delete()
             if(!success){output.delete();folder.delete()}
         }
     }
@@ -139,7 +170,7 @@ class AutonomousMediaService:Service(){
             require(pending.compareAndSet(null,work)){"Tugasan Autonomous lain masih berjalan."}
             try{
                 context.startForegroundService(Intent(context,AutonomousMediaService::class.java))
-                return withTimeout(540_000){work.result.await()}
+                return withTimeout(2_100_000){work.result.await()}
             }finally{
                 if(!work.result.isCompleted){work.result.cancel();context.stopService(Intent(context,AutonomousMediaService::class.java))}
                 pending.compareAndSet(work,null)
@@ -169,7 +200,7 @@ class AutonomousMediaService:Service(){
             try{
                 val file=work.execute{step,state->
                     work.progress(step,state)
-                    if(state=="running")manager.notify(NOTIFICATION,notification(when(step){"autonomous.render"->"Rendering FFmpeg";"autonomous.verify"->"Mengesahkan MP4";"autonomous.hermes"->"Hermes Agent";"autonomous.opencode"->"OpenCode";"autonomous.export"->"Menjana fail";else->"Menjalankan tugasan"}))
+                    if(state=="running")manager.notify(NOTIFICATION,notification(when(step){"autonomous.scene"->"Merancang scene";"autonomous.render"->"Rendering FFmpeg";"autonomous.verify"->"Mengesahkan MP4";"autonomous.hermes"->"Hermes Agent";"autonomous.opencode"->"OpenCode";"autonomous.python"->"Python Runtime";"autonomous.export"->"Menjana fail";else->"Menjalankan tugasan"}))
                 }
                 work.result.complete(file)
             }catch(e:CancellationException){work.result.cancel(e);throw e}

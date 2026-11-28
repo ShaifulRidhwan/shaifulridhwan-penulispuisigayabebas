@@ -25,21 +25,26 @@ internal object AutonomousCore {
         DOCX("output.docx","application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
         REPORT("output.md","text/markdown"), CODE("output.py","text/x-python"), TEXT("output.txt","text/plain")
     }
-    enum class Agent { GATEWAY,HERMES,OPENCODE,AUTO,LOCAL }
+    enum class Agent { GATEWAY,HERMES,OPENCODE,AUTO,LOCAL,AGENTIC_AUTO,PYTHON,MEDIA_AGENT }
     data class Task(val kind:Kind?,val agent:Agent,val objective:String)
-    private val command=Regex("""^/agent\s+(?:(run)\s+)?(auto|pdf|docx|report|code|text|video|hermes|opencode|resume)\s*:\s*(.+)$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
+    private val command=Regex("""^/agent\s+(?:(run)\s+)?(auto|pdf|docx|report|code|text|video|hermes|opencode|autoagent|python|media|resume)\s*:\s*(.+)$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
     // Natural requests are explicit creation/execution intents, not every mention of a file or agent.
     private val prefix="""(?:(?:aksara|tolong|please|aku\s+nak|aku\s+mahu|boleh\s+kau|boleh\s+tak|cuba)\s*[,:\s]+\s*)*"""
     private val verb="""(?:buat(?:kan)?|jana(?:kan)?|hasilkan|sediakan|create|generate|tulis(?:kan)?)"""
     private val formats="""(?:pdf|docx|dokumen\s+word|word\s+document|laporan\s+markdown|laporan\s+dalam\s+fail|skrip\s+python|fail\s+python|fail\s+teks|text\s+file|fail\s+markdown)"""
     private val natural=Regex("^"+prefix+verb+"""\s+(?:aku\s+)?(?:satu\s+|sebuah\s+)?(?:fail\s+)?("""+formats+""")\s*(?:[:,-]\s*|\s+)(?:tentang\s+|pasal\s+|mengenai\s+|for\s+)?(.+)$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
-    private val naturalAgent=Regex("^"+prefix+"""(?:guna(?:kan)?|jalankan|run|gunakan\s+khidmat)\s+(hermes(?:\s+agent)?|opencode)(?:\s+di\s+linux|\s+di\s+kali)?\s*(?:untuk\s+|bagi\s+|supaya\s+|:\s*|,\s*)(.+)$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
-    private val trailingAgent=Regex("""^(.+?)\s+(?:guna(?:kan)?|menggunakan|dengan\s+bantuan)\s+(hermes(?:\s+agent)?|opencode)\s*[.!]?$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
+    private val naturalAgent=Regex("^"+prefix+"""(?:guna(?:kan)?|jalankan|run|gunakan\s+khidmat)\s+(hermes(?:\s+agent)?|opencode|agent(?:\s+terbaik)?|agentic\s+ai)(?:\s+di\s+linux|\s+di\s+kali)?\s*(?:untuk\s+|bagi\s+|supaya\s+|:\s*|,\s*)(.+)$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
+    private val trailingAgent=Regex("""^(.+?)\s+(?:guna(?:kan)?|menggunakan|dengan\s+bantuan)\s+(hermes(?:\s+agent)?|opencode|agent(?:\s+terbaik)?|agentic\s+ai)\s*[.!]?$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
     private val auto=Regex("^"+prefix+verb+"""\s+(?:aku\s+)?(?:satu\s+|sebuah\s+)?(?:fail|artifak|artifact)\s*(?:[:,-]\s*|\s+)(.+)$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
     private val resume=Regex("^"+prefix+"""(?:sambung(?:kan)?|pulihkan|resume|ulang)\s+(?:semula\s+)?(?:tugasan|task|checkpoint)\s+(?:autonomous\s+)?(?:id\s+)?([a-f0-9-]{36})[.!]?$""",RegexOption.IGNORE_CASE)
     private val status=Regex("^"+prefix+"""(?:(?:semak|cek|check|tunjuk(?:kan)?|lihat|senaraikan)\s+)?(?:status\s+(?:tugasan\s+)?autonomous(?:\s+core)?|checkpoint\s+autonomous|tugasan\s+autonomous|autonomous\s+status)[?.!]*$""",RegexOption.IGNORE_CASE)
     private val noRun=Regex("""(?:^|\s)(?:jangan|don't|do not|tanpa)\s+(?:guna(?:kan)?|jalankan|run|buat|jana|hermes|opencode)\b""",RegexOption.IGNORE_CASE)
-    private fun agent(name:String)=if(name.startsWith("hermes",true))Agent.HERMES else Agent.OPENCODE
+    private fun agent(name:String)=when {
+        name.startsWith("hermes",true)->Agent.HERMES
+        name.equals("opencode",true)->Agent.OPENCODE
+        else->Agent.AGENTIC_AUTO
+    }
+    private fun requestedKind(text:String)=if(AutonomousVideo.matches(text))Kind.VIDEO else typed(text)?:Kind.TEXT
     private fun typed(text:String):Kind?=natural.matchEntire(text)?.groupValues?.get(1)?.lowercase()?.let{
         when(it){
             "pdf"->Kind.PDF
@@ -59,7 +64,7 @@ internal object AutonomousCore {
     private fun objective(text:String):String{
         val q=text.trim()
         require(isRequest(q)){"Gunakan /agent di awal arahan."}
-        require(q.length<=4000&&!q.contains('\u0000')){"Arahan tidak sah atau terlalu panjang."}
+        require(q.length<=16000&&!q.contains('\u0000')){"Arahan tidak sah atau terlalu panjang."}
         return q.replaceFirst(entry,"").trim()
     }
     fun isStatus(text:String)=isRequest(text)&&objective(text).let{it.equals("status",true)||status.matches(it)}
@@ -74,10 +79,12 @@ internal object AutonomousCore {
             require(objective.isNotBlank())
             val confirmed=m.groupValues[1].isNotEmpty()
             return when(mode){
-                "hermes","opencode"->{
-                    require(confirmed){"Agent menggunakan konfigurasi dan provider sendiri serta mungkin mengakses Kali. Untuk membenarkan, tulis: /agent jalankan "+mode+" untuk diikuti tugasan."}
-                    Task(Kind.TEXT,agent(mode),objective)
+                "hermes","opencode","autoagent"->{
+                    require(confirmed){"Agent menggunakan konfigurasi dan provider sendiri serta mungkin mengakses Kali. Untuk membenarkan, tulis: /agent run "+mode+": tugasan."}
+                    Task(requestedKind(objective),agent(mode),objective)
                 }
+                "media"->{require(confirmed){"Gunakan /agent run media: diikuti projek video yang mahu dijalankan melalui agent."};Task(Kind.VIDEO,Agent.MEDIA_AGENT,objective)}
+                "python"->{require(confirmed){"Gunakan /agent run python: diikuti kod Python yang kau mahu jalankan."};Task(Kind.TEXT,Agent.PYTHON,objective)}
                 "resume"->Task(Kind.VIDEO,Agent.LOCAL,"resume:"+objective)
                 "auto"->Task(null,Agent.AUTO,objective)
                 "video"->Task(Kind.VIDEO,Agent.LOCAL,objective)
@@ -88,54 +95,86 @@ internal object AutonomousCore {
         resume.matchEntire(q)?.let{return Task(Kind.VIDEO,Agent.LOCAL,"resume:"+it.groupValues[1].lowercase())}
         naturalAgent.matchEntire(q)?.let{
             val objective=it.groupValues[2].trim()
-            val kind=typed(objective)?:Kind.TEXT
-            require(!AutonomousVideo.matches(objective)){"Agent headless kini mengembalikan teks sahaja. Untuk video promosi, minta Aksara buat video tanpa agent."}
-            return Task(kind,agent(it.groupValues[1]),objective)
+            return Task(requestedKind(objective),agent(it.groupValues[1]),objective)
         }
         trailingAgent.matchEntire(q)?.let{
             val objective=it.groupValues[1].trim()
-            if(AutonomousVideo.matches(objective))error("Agent headless kini mengembalikan teks sahaja. Untuk video promosi, minta Aksara buat video tanpa agent.")
-            typed(objective)?.let{kind->return Task(kind,agent(it.groupValues[2]),objective)}
+            if(AutonomousVideo.matches(objective)||Regex("^"+prefix+verb+"\\s+.+$",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL)).matches(objective))
+                return Task(requestedKind(objective),agent(it.groupValues[2]),objective)
         }
         if(AutonomousVideo.matches(q))return Task(Kind.VIDEO,Agent.LOCAL,q)
         natural.matchEntire(q)?.let{return Task(requireNotNull(typed(q)),Agent.GATEWAY,it.groupValues[2])}
         auto.matchEntire(q)?.let{return Task(null,Agent.AUTO,it.groupValues[1])}
-        error("Contoh: /agent buat PDF tentang Aksara AI atau /agent jalankan Hermes untuk sesuatu tugasan.")
+        if(Regex("^"+prefix+verb+"\\s+.+$",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL)).matches(q))return Task(null,Agent.AUTO,q)
+        error("Arahan belum dikenali. Gunakan /agent buat video, PDF, DOCX, laporan, fail kod atau jalankan Hermes/OpenCode secara jelas.")
     }
     fun parsePlan(raw:String,objective:String):Task{
+        require(raw.length<=4000){"Pelan tugasan terlalu besar."}
         val clean=raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
         val json=JSONObject(clean)
-        val kind=Kind.valueOf(json.getString("kind").uppercase())
+        val name=json.getString("kind").uppercase()
+        require(name!="UNSUPPORTED"){"Jenis tugasan ini belum disokong. Tiada pelaksanaan dilakukan."}
+        val kind=Kind.valueOf(name)
         // Model cannot authorize external agents, change the user's objective or execute code.
         require(json.keys().asSequence().all{it=="kind"})
         return Task(kind,if(kind==Kind.VIDEO)Agent.LOCAL else Agent.GATEWAY,objective)
     }
-    private fun videoSpec(objective:String):AutonomousVideo.Spec{
-        require(AutonomousVideo.matches(objective)||Regex("""\baksara\s+a\.?i\.?\b""",RegexOption.IGNORE_CASE).containsMatchIn(objective)){"Video V5 hanya menyokong promosi Aksara A.I."}
-        val q=if(AutonomousVideo.matches(objective))objective else "Buat video promosi Aksara AI "+objective
-        require(AutonomousVideo.matches(q)){"V5 video template hanya untuk promosi Aksara A.I."}
-        return AutonomousVideo.spec(q)
+    private suspend fun videoSpec(context:Context,api:ChatApi,task:Task,progress:(String,String)->Unit):AutonomousVideo.Spec {
+        val objective=task.objective
+        val request=if(AutonomousVideo.matches(objective))objective else "Buat video "+objective
+        val base=AutonomousVideo.spec(request)
+        val known=AutonomousScene.known(request)
+        progress("autonomous.scene","running")
+        val explicitAgent=task.agent in setOf(Agent.HERMES,Agent.OPENCODE,Agent.AGENTIC_AUTO)
+        val customDetails=Regex("""\b(?:dengan|warna|label|teks|tambah|gabung|with|color|colour|custom)\b""",RegexOption.IGNORE_CASE).containsMatchIn(request)
+        val scene=if(known!=null && !explicitAgent && (!customDetails || known.style==AutonomousScene.Style.PROMO || known.style==AutonomousScene.Style.BARS))known else withTimeout(if(explicitAgent)135_000 else 60_000){
+            val prompt=
+                "Plan a silent local procedural animation. Return only JSON with keys style,title,labels,values,elements. "+
+                "Allowed styles: PROMO (only for explicitly requested Aksara promo), NEURON (abstract neural signals), SOLAR (illustrative solar system), WAVE (sine wave), NETWORK (abstract network), PARTICLES (abstract particles), PROJECTILE (illustrative projectile), PENDULUM (small-angle pendulum), GEOMETRY3D (projected rotating cube), TEXT (animated text), BARS (bar chart), CUSTOM (animated shapes and diagrams), UNSUPPORTED. "+
+                "CUSTOM: elements is an array of 1..96 objects with shape CIRCLE|RECT|LINE|ARROW|TEXT, tone GOLD|AQUA|BLUE|WHITE|RED|PURPLE, from and to each four numbers in [0,1], start/end normalized time (0..1, end-start >=0.05), cycles 1..20 (one smooth transition or repeating back-and-forth), label max 80 chars. "+
+                "Coordinates are x,y,size,width for circle (third is radius, fourth ignored), x,y,width,height for rectangle, x1,y1,x2,y2 for line/arrow, x,y,fontScale,0 for text. Choose non-overlapping shapes, keep text short, use keyframe changes that depict the actual request. "+
+                "BARS only with data explicitly supplied as label=number; copy values exactly. TEXT labels contain the requested text. Other styles should have empty elements. Title <=100 chars, labels <=24 of <=64 chars, values <=24 nonnegative numbers. "+
+                "Use UNSUPPORTED for unrepresentable requests (photorealism, general 3D beyond the rotating cube, audio, external footage, exact scientific simulation, missing data). Never invent data, code, commands, paths, or tools. Request: "+request
+            val raw=if(explicitAgent)AutonomousHeadlessAgent.run(context,task.copy(kind=Kind.TEXT,objective=prompt),progress,selectionTask=task)
+                else DeepResearchEngine.query(api,prompt).reply
+            AutonomousScene.decode(raw,allowPromo=known?.style==AutonomousScene.Style.PROMO).also{plan->
+                if(plan.style==AutonomousScene.Style.BARS)require(AutonomousScene.matchesBarData(request,plan)){
+                    "Carta memerlukan data tepat dalam bentuk label=nombor, dipisahkan dengan koma."}
+            }
+        }
+        progress("autonomous.scene","returned")
+        return base.copy(scene=scene)
     }
     suspend fun execute(context:Context,api:ChatApi,id:String,task:Task,progress:(String,String)->Unit):File =
         AutonomousMediaService.runWork(context,id,task.kind==Kind.VIDEO||task.agent==Agent.AUTO,progress){emit->
             emit("autonomous.plan","running")
             val planned=if(task.agent==Agent.AUTO){
                 val response=withTimeout(45_000){DeepResearchEngine.query(api,
-                    "Classify the requested artifact only. Return exactly JSON {\"kind\":\"VIDEO|PDF|DOCX|REPORT|CODE|TEXT\"} with one enum value, no markdown. VIDEO is only an Aksara AI promo; CODE is Python source, never executed. Request: "+task.objective)}
+                    "Classify the requested artifact only. Return exactly JSON {\"kind\":\"VIDEO|PDF|DOCX|REPORT|CODE|TEXT|UNSUPPORTED\"} with one enum value, no markdown. VIDEO is silent procedural animation; CODE is Python source, never executed. Use UNSUPPORTED when a requested action or artifact is outside this list; do not substitute a text answer. Request: "+task.objective)}
                 parsePlan(response.reply,task.objective)
             }else task
             emit("autonomous.plan","returned")
             val resumeId=planned.objective.takeIf{planned.agent==Agent.LOCAL&&it.startsWith("resume:")}?.removePrefix("resume:")?.trim()
             val staged=resumeId?.let{withContext(Dispatchers.IO){AutonomousJournal.staged(context,it)}}
             val kind=staged?.first?:requireNotNull(planned.kind)
+            if(kind==Kind.VIDEO&&planned.agent==Agent.MEDIA_AGENT){
+                AutonomousJournal.write(context,id,"running",null)
+                try{
+                    val file=AutonomousHeadlessAgent.runMedia(context,id,planned,emit)
+                    AutonomousArtifacts.mark(context,id,kind,file)
+                    AutonomousJournal.write(context,id,"complete",null)
+                    return@runWork file
+                }catch(e:CancellationException){AutonomousJournal.write(context,id,"cancelled",null);throw e}
+                catch(e:Exception){AutonomousJournal.write(context,id,"failed",null);throw e}
+            }
             if(kind==Kind.VIDEO){
-                val spec=if(resumeId!=null)AutonomousJournal.resumeSpec(context,resumeId)else videoSpec(planned.objective)
+                val spec=if(resumeId!=null)AutonomousJournal.resumeSpec(context,resumeId)else videoSpec(context,api,planned,emit)
                 AutonomousJournal.write(context,id,"running",spec)
                 try{
                     val result=try{AutonomousVideo.render(context,id,spec,emit)}
                     catch(e:CancellationException){throw e}
                     catch(e:Exception){
-                        if(!NativeResourceGovernor.allowExtraWork(context))throw e
+                        if(e !is AutonomousRenderException || !NativeResourceGovernor.allowExtraWork(context))throw e
                         emit("autonomous.recover","running");delay(350)
                         AutonomousVideo.render(context,id,spec,emit).also{emit("autonomous.recover","returned")}
                     }
@@ -149,13 +188,13 @@ internal object AutonomousCore {
                 try{
                     emit("autonomous.content","running")
                     val content=staged?.second?:when(planned.agent){
-                        Agent.HERMES,Agent.OPENCODE->AutonomousHeadlessAgent.run(context,planned,emit)
+                        Agent.PYTHON,Agent.HERMES,Agent.OPENCODE,Agent.AGENTIC_AUTO->AutonomousHeadlessAgent.run(context,planned,emit)
                         else->withTimeout(90_000){DeepResearchEngine.query(api,
                             "Produce the actual requested "+kind.name+" content, not instructions for making the file. "+
                             (if(kind==Kind.CODE)"Return raw Python source only, no fences. Source will NOT be executed. " else "Use readable plain text with headings and paragraphs. Do not invent research sources. ")+
                             "User request: "+planned.objective).reply}
                     }
-                    require(content.isNotBlank()&&content.length<=40_000){"Kandungan kosong atau terlalu besar."}
+                    require(content.isNotBlank()&&content.length<=100_000){"Kandungan kosong atau terlalu besar."}
                     withContext(Dispatchers.IO){AutonomousJournal.stage(context,id,kind,content)}
                     emit("autonomous.content","returned")
                     emit("autonomous.export","running")
@@ -173,14 +212,39 @@ internal object AutonomousCore {
 /** No generated shell. Explicit run invokes the installed agent's own permission/configuration policy.
  * PRoot is NOT isolation; this path is never selected by model or automatic classification. */
 internal object AutonomousHeadlessAgent {
-    suspend fun run(context:Context,task:AutonomousCore.Task,progress:(String,String)->Unit):String=withContext(Dispatchers.IO){
-        require(task.agent in setOf(AutonomousCore.Agent.HERMES,AutonomousCore.Agent.OPENCODE))
+    private fun binary(root:File,agent:AutonomousCore.Agent):String? {
+        val choices=when(agent){
+            AutonomousCore.Agent.HERMES->listOf("/root/.local/bin/hermes","/usr/local/bin/hermes")
+            AutonomousCore.Agent.OPENCODE->listOf("/usr/local/bin/opencode")
+            AutonomousCore.Agent.PYTHON->listOf("/usr/bin/python3","/usr/local/bin/python3")
+            else->emptyList()
+        }
+        return choices.firstOrNull{File(root,it.removePrefix("/")).exists()||Files.isSymbolicLink(File(root,it.removePrefix("/")).toPath())}
+    }
+    fun preferred(task:AutonomousCore.Task):AutonomousCore.Agent =
+        if(task.kind==AutonomousCore.Kind.CODE||Regex("""\b(kod|coding|code|python|program|debug|kalkulator|aplikasi|script)\b""",RegexOption.IGNORE_CASE).containsMatchIn(task.objective))
+            AutonomousCore.Agent.OPENCODE else AutonomousCore.Agent.HERMES
+
+    suspend fun runMedia(context:Context,id:String,task:AutonomousCore.Task,progress:(String,String)->Unit):File {
+        run(context,task,progress,mediaId=id)
+        return requireNotNull(AutonomousVideo.file(context,id)){"Agent belum menghasilkan MP4 yang disahkan."}
+    }
+
+    suspend fun run(context:Context,task:AutonomousCore.Task,progress:(String,String)->Unit,selectionTask:AutonomousCore.Task=task,mediaId:String?=null):String=withContext(Dispatchers.IO){
+        require(task.agent in setOf(AutonomousCore.Agent.HERMES,AutonomousCore.Agent.OPENCODE,AutonomousCore.Agent.AGENTIC_AUTO,AutonomousCore.Agent.PYTHON,AutonomousCore.Agent.MEDIA_AGENT))
         require(NativeResourceGovernor.allowExtraWork(context)){"Sumber peranti tidak mengizinkan agent."}
         require(AksaraLinuxRuntime.installed(context)){"Kali belum dipasang."}
         val root=AksaraLinuxRuntime.rootfs(context)
-        val hermes=task.agent==AutonomousCore.Agent.HERMES
-        val binary=if(hermes)listOf("/root/.local/bin/hermes","/usr/local/bin/hermes").firstOrNull{File(root,it.removePrefix("/")).exists()||Files.isSymbolicLink(File(root,it.removePrefix("/")).toPath())}
-            else "/usr/local/bin/opencode".takeIf{File(root,it.removePrefix("/")).exists()}
+        val media=task.agent==AutonomousCore.Agent.MEDIA_AGENT
+        require(media==(mediaId!=null))
+        val selected=if(task.agent==AutonomousCore.Agent.AGENTIC_AUTO||media){
+            val first=if(media)AutonomousCore.Agent.OPENCODE else preferred(selectionTask)
+            val other=if(first==AutonomousCore.Agent.HERMES)AutonomousCore.Agent.OPENCODE else AutonomousCore.Agent.HERMES
+            listOf(first,other).firstOrNull{binary(root,it)!=null}?:error("Hermes dan OpenCode belum dipasang. Launch melalui Agentic AI dahulu.")
+        }else task.agent
+        val hermes=selected==AutonomousCore.Agent.HERMES
+        val python=selected==AutonomousCore.Agent.PYTHON
+        val binary=binary(root,selected)
         require(binary!=null){"Agent belum dipasang. Launch melalui Agentic AI dahulu."}
         val workspace=AksaraLinuxRuntime.workspace(context)
         val l2s=File(root,".l2s")
@@ -190,12 +254,12 @@ internal object AutonomousHeadlessAgent {
         require(folder.mkdir())
         val stdout=File.createTempFile("agent-out-",".txt",context.cacheDir)
         val stderr=File.createTempFile("agent-err-",".txt",context.cacheDir)
-        val prompt="User-approved one-shot task. Return the actual final text. Do not change files outside the current workspace; do not expose credentials. Task: "+task.objective
+        val prompt=if(media)"User explicitly approved this media project. Use installed tools to create an actual MP4 at /workspace/output.mp4. You may write and run project scripts in /workspace under your existing permission policy. Do not access unrelated files or credentials; do not install packages or make paid requests without permission. Report failure rather than substitute an unrelated clip. Task: "+task.objective else "User-approved one-shot task. Return the actual final text. Do not change files outside the current workspace; do not expose credentials. Task: "+task.objective
         val args=listOf(AksaraLinuxRuntime.proot(context).absolutePath,"-0","--kill-on-exit","--link2symlink","-r",root.absolutePath,
             "-b","/dev","-b","/proc","-b","/sys","-b",folder.absolutePath+":/workspace","-w","/workspace",binary)+
-            if(hermes)listOf("-z",prompt)else listOf("run","--agent","plan",prompt)
+            if(python)listOf("-I","-u","-c",task.objective)else if(hermes)listOf("-z",prompt)else listOf("run","--agent",if(media)"build" else "plan",prompt)
         var process:Process?=null
-        val step=if(hermes)"autonomous.hermes" else "autonomous.opencode"
+        val step=if(python)"autonomous.python" else if(hermes)"autonomous.hermes" else "autonomous.opencode"
         try{
             progress(step,"running")
             val pb=ProcessBuilder(args).directory(folder).redirectOutput(stdout).redirectError(stderr)
@@ -208,12 +272,19 @@ internal object AutonomousHeadlessAgent {
             val start=SystemClock.elapsedRealtime()
             while(running.isAlive){
                 ensureActive()
-                require(SystemClock.elapsedRealtime()-start<120_000&&stdout.length()<128_000&&stderr.length()<128_000){"Agent timeout atau output terlalu besar."}
+                require(SystemClock.elapsedRealtime()-start<(if(media)1_800_000 else if(python)600_000 else 120_000)&&stdout.length()<512_000&&stderr.length()<512_000){"Agent timeout atau output terlalu besar."}
                 delay(200)
             }
-            require(running.exitValue()==0&&stdout.length() in 1..128_000){"Agent gagal. Semak provider, API atau permission melalui terminal."}
-            val result=stdout.readText().trim()
-            require(result.isNotBlank()&&result.length<=40_000)
+            require(running.exitValue()==0&&stdout.length()<=512_000){"Proses gagal (exit "+running.exitValue()+"). Semak terminal."}
+            if(media){
+                progress(step,"returned")
+                progress("autonomous.verify","running")
+                importMedia(context,requireNotNull(mediaId),folder)
+                progress("autonomous.verify","returned")
+                return@withContext "MP4 disahkan."
+            }
+            val result=stdout.readText().trim().ifBlank{if(python)"Python selesai (exit 0); tiada stdout." else error("Agent tidak mengembalikan hasil.")}
+            require(result.isNotBlank()&&result.length<=100_000)
             progress(step,"returned")
             result
         }catch(e:CancellationException){progress(step,"cancelled");throw e}
@@ -225,16 +296,48 @@ internal object AutonomousHeadlessAgent {
             if(folder.list()?.isEmpty()==true)folder.delete()
         }
     }
+    private fun importMedia(context:Context,id:String,folder:File) {
+        require(UUID.fromString(id).toString()==id)
+        val source=File(folder,"output.mp4")
+        require(!Files.isSymbolicLink(folder.toPath())&&!Files.isSymbolicLink(source.toPath())&&source.isFile&&source.canonicalFile.parentFile==folder.canonicalFile&&source.length() in 1..AutonomousVideo.MAX_BYTES){"Agent tidak menghasilkan output.mp4 yang sah."}
+        val base=File(context.filesDir,"autonomous-artifacts")
+        require(!Files.isSymbolicLink(base.toPath())&&(base.isDirectory||base.mkdir()))
+        require(base.usableSpace>source.length()+32L*1024*1024){"Storan tidak cukup untuk import."}
+        val dest=File(base,id)
+        require(!Files.isSymbolicLink(dest.toPath())&&dest.mkdir())
+        val output=File(dest,"output.mp4")
+        var success=false
+        try {
+            source.inputStream().use{input->output.outputStream().use{out->
+                val buf=ByteArray(65536);var total=0L
+                while(true){val n=input.read(buf);if(n<0)break;total+=n;require(total<=AutonomousVideo.MAX_BYTES);out.write(buf,0,n)}
+            }}
+            val metadata=android.media.MediaMetadataRetriever()
+            try{
+                metadata.setDataSource(output.absolutePath)
+                val ms=metadata.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?:0
+                val w=metadata.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()?:0
+                val h=metadata.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()?:0
+                require(ms>0&&w>0&&h>0){"Artifak bukan video yang boleh dibaca."}
+                for(time in listOf(0L,ms*500L)){
+                    val frame=metadata.getFrameAtTime(time,android.media.MediaMetadataRetriever.OPTION_CLOSEST)?:error("Frame MP4 tidak boleh didekod.")
+                    frame.recycle()
+                }
+            }finally{metadata.release()}
+            success=true
+        }finally{if(!success){output.delete();dest.delete()}}
+    }
+
 }
 
-/** Small atomic journal, no prompt, key, transcript or private document text. */
+/** Atomic private checkpoint: validated scene data only, not full prompts or credentials. */
 internal object AutonomousJournal {
     private fun valid(id:String)=runCatching{UUID.fromString(id).toString()==id}.getOrDefault(false)
     private fun directory(context:Context)=File(context.filesDir,"autonomous-journal").also{require(!Files.isSymbolicLink(it.toPath())&&(it.isDirectory||it.mkdir()))}
     fun write(context:Context,id:String,status:String,spec:AutonomousVideo.Spec?){
         require(valid(id))
         val data=JSONObject().put("id",id).put("status",status).put("at",System.currentTimeMillis())
-        spec?.let{data.put("seconds",it.seconds).put("width",it.width).put("height",it.height)}
+        spec?.let{data.put("seconds",it.seconds).put("width",it.width).put("height",it.height).put("fps",it.fps).put("scene",AutonomousScene.encode(it.scene))}
         val atomic=AtomicFile(File(directory(context),id+".json"))
         val out=atomic.startWrite()
         try{out.write(data.toString().toByteArray());atomic.finishWrite(out)}catch(e:Exception){atomic.failWrite(out);throw e}
@@ -242,18 +345,18 @@ internal object AutonomousJournal {
     private fun read(context:Context,id:String):JSONObject{
         require(valid(id)){"ID tugasan tidak sah."}
         val f=File(directory(context),id+".json")
-        require(!Files.isSymbolicLink(f.toPath())&&f.isFile&&f.length()<=4096)
+        require(!Files.isSymbolicLink(f.toPath())&&f.isFile&&f.length()<=262144)
         return JSONObject(String(AtomicFile(f).readFully(),Charsets.UTF_8))
     }
     fun resumeSpec(context:Context,id:String):AutonomousVideo.Spec{
         val j=read(context,id)
         require(j.getString("status") in setOf("running","failed","cancelled")&&j.has("seconds")){"Tiada checkpoint yang boleh diulang; agent dan panggilan provider tidak dimainkan semula."}
-        val s=AutonomousVideo.Spec(j.getInt("seconds"),j.getInt("width"),j.getInt("height"))
-        require(s.seconds in 5..60&&(s.width to s.height) in setOf(1280 to 720,1920 to 1080))
+        val s=AutonomousVideo.Spec(j.getInt("seconds"),j.getInt("width"),j.getInt("height"),j.optJSONObject("scene")?.let(AutonomousScene::restore)?:AutonomousScene.Plan(AutonomousScene.Style.PROMO,"Aksara A.I."),j.optInt("fps",24))
+        require(AutonomousVideo.valid(s))
         return s
     }
     fun stage(context:Context,id:String,kind:AutonomousCore.Kind,content:String){
-        require(valid(id)&&kind!=AutonomousCore.Kind.VIDEO&&content.length in 1..40_000)
+        require(valid(id)&&kind!=AutonomousCore.Kind.VIDEO&&content.length in 1..100_000)
         val f=File(directory(context),id+".stage");require(!Files.isSymbolicLink(f.toPath()))
         val atomic=AtomicFile(f);val out=atomic.startWrite()
         try{out.write(JSONObject().put("kind",kind.name).put("content",content).toString().toByteArray());atomic.finishWrite(out)}
@@ -264,11 +367,11 @@ internal object AutonomousJournal {
         require(j.getString("status") in setOf("running","failed","cancelled")){"Tugasan telah lengkap."}
         val f=File(directory(context),id+".stage")
         if(!f.exists())return null
-        require(!Files.isSymbolicLink(f.toPath())&&f.isFile&&f.length()<=400_000)
+        require(!Files.isSymbolicLink(f.toPath())&&f.isFile&&f.length()<=800_000)
         val data=JSONObject(String(AtomicFile(f).readFully(),Charsets.UTF_8))
         val kind=AutonomousCore.Kind.valueOf(data.getString("kind"))
         val content=data.getString("content")
-        require(kind!=AutonomousCore.Kind.VIDEO&&content.length in 1..40_000)
+        require(kind!=AutonomousCore.Kind.VIDEO&&content.length in 1..100_000)
         return kind to content
     }
     fun clearStage(context:Context,id:String){require(valid(id));AtomicFile(File(directory(context),id+".stage")).delete()}
@@ -280,7 +383,7 @@ internal object AutonomousJournal {
 }
 
 internal object AutonomousArtifacts {
-    private const val MAX=128L*1024*1024
+    private const val MAX=AutonomousVideo.MAX_BYTES
     data class Artifact(val file:File,val kind:AutonomousCore.Kind)
     private fun folder(context:Context,id:String):File{
         require(UUID.fromString(id).toString()==id)
@@ -304,7 +407,7 @@ internal object AutonomousArtifacts {
     }.getOrNull()
     private fun xml(s:String)=s.filter{it=='\t'||it=='\n'||it=='\r'||it.code>=32}.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;")
     fun create(context:Context,id:String,kind:AutonomousCore.Kind,content:String):File{
-        require(kind!=AutonomousCore.Kind.VIDEO&&content.length in 1..40_000)
+        require(kind!=AutonomousCore.Kind.VIDEO&&content.length in 1..100_000)
         val dir=folder(context,id);require(dir.mkdirs())
         val output=File(dir,kind.nameOnDisk)
         var success=false

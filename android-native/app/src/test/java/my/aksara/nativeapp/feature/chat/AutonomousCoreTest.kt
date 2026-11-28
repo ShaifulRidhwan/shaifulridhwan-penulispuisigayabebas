@@ -34,11 +34,38 @@ class AutonomousCoreTest{
             assertFalse(it,AutonomousCore.isRequest(it))
             assertTrue(it,runCatching{AutonomousCore.parse(it)}.isFailure)
         }
-        listOf("/agent","/agent Apa itu Hermes?","/agent Jangan jalankan Hermes untuk tugas ini","/agent Buat PDF tentang Aksara tanpa guna Hermes","/agent Buat video Aksara AI guna Hermes").forEach{
+        listOf("/agent","/agent Apa itu Hermes?","/agent Jangan jalankan Hermes untuk tugas ini","/agent Buat PDF tentang Aksara tanpa guna Hermes").forEach{
             assertTrue(it,AutonomousCore.isRequest(it))
             assertTrue(it,runCatching{AutonomousCore.parse(it)}.isFailure)
         }
         assertTrue(AutonomousCore.isLegacy("/autonomous status"))
         assertFalse(AutonomousCore.isStatus("status autonomous"))
+    }
+    @Test fun masterNaturalTasks(){
+        val neuron=AutonomousCore.parse("/agent buat video animasi neuron 10 saat")
+        assertEquals(AutonomousCore.Kind.VIDEO,neuron.kind)
+        assertEquals(AutonomousCore.Agent.LOCAL,neuron.agent)
+        assertEquals(AutonomousCore.Kind.VIDEO,AutonomousCore.parse("/agent hasilkan animasi sistem suria").kind)
+        assertEquals(AutonomousCore.Agent.AUTO,AutonomousCore.parse("/agent buat visual kustom").agent)
+        val auto=AutonomousCore.parse("/agent guna agent untuk buat skrip Python tentang kalkulator")
+        assertEquals(AutonomousCore.Agent.AGENTIC_AUTO,auto.agent)
+        assertEquals(AutonomousHeadlessAgent.preferred(auto),AutonomousCore.Agent.OPENCODE)
+        val video=AutonomousCore.parse("/agent buat video animasi neuron 10 saat guna Hermes")
+        assertEquals(AutonomousCore.Agent.HERMES,video.agent)
+        assertEquals(AutonomousCore.Kind.VIDEO,video.kind)
+        assertTrue(runCatching{AutonomousCore.parse("/agent autoagent: buat laporan")}.isFailure)
+        assertTrue(runCatching{AutonomousCore.parse("/agent apa itu guna Hermes")}.isFailure)
+        assertTrue(runCatching{AutonomousCore.parsePlan("""{"kind":"UNSUPPORTED"}""","unknown")}.isFailure)
+        assertTrue(runCatching{AutonomousCore.parsePlan("""{"kind":"VIDEO","command":"run"}""","unknown")}.isFailure)
+    }
+    @Test fun developerExecutionRequiresExplicitRun(){
+        val python=AutonomousCore.parse("/agent run python: print(2+2)")
+        assertEquals(AutonomousCore.Agent.PYTHON,python.agent)
+        assertEquals("print(2+2)",python.objective)
+        val media=AutonomousCore.parse("/agent run media: buat animasi 3D dengan audio")
+        assertEquals(AutonomousCore.Agent.MEDIA_AGENT,media.agent)
+        assertEquals(AutonomousCore.Kind.VIDEO,media.kind)
+        assertTrue(runCatching{AutonomousCore.parse("/agent python: print(2+2)")}.isFailure)
+        assertTrue(runCatching{AutonomousCore.parse("/agent media: buat video")}.isFailure)
     }
 }

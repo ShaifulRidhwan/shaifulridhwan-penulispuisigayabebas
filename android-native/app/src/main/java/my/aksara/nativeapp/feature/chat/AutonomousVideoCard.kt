@@ -23,6 +23,17 @@ import my.aksara.nativeapp.core.design.*
     var playing by remember(id){mutableStateOf(false)}
     var status by remember(id){mutableStateOf("")}
     val filename="Aksara_"+file.name
+    val aspect by produceState(16f/9f,file){
+        if(artifact.kind!=AutonomousCore.Kind.VIDEO)return@produceState
+        value=withContext(Dispatchers.IO){runCatching{
+            val metadata=android.media.MediaMetadataRetriever()
+            try{metadata.setDataSource(file.absolutePath)
+                val w=metadata.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toFloatOrNull()?:16f
+                val h=metadata.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toFloatOrNull()?:9f
+                (w/h).coerceIn(9f/16f,16f/9f)
+            }finally{metadata.release()}
+        }.getOrDefault(16f/9f)}
+    }
     val save=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(artifact.kind.mime)){uri->
         if(uri!=null)scope.launch{
             status=try{
@@ -40,7 +51,7 @@ import my.aksara.nativeapp.core.design.*
             setVideoPath(file.absolutePath)
             setMediaController(MediaController(ctx).also{it.setAnchorView(this)})
             setOnPreparedListener{start()}
-        }},modifier=Modifier.fillMaxWidth().aspectRatio(16f/9f),onRelease={it.stopPlayback()})
+        }},modifier=Modifier.fillMaxWidth().aspectRatio(aspect),onRelease={it.stopPlayback()})
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
             if(artifact.kind==AutonomousCore.Kind.VIDEO)AksaraButton(if(playing)"Tutup" else "Play",{playing=!playing},Modifier.weight(1f),height=36.dp,size=11f)
             AksaraButton("Save",{save.launch(filename)},Modifier.weight(1f),height=36.dp,size=11f)
