@@ -47,6 +47,12 @@ internal object AutonomousRuntimeCatalog {
         val rows=NativeRuntimeBus.state.value.metrics.filterKeys{it.startsWith("autonomous.operation.")||it.startsWith("autonomous.provider.")}
         return if(rows.isEmpty())"Belum ada metrik runtime dalam proses ini." else rows.entries.sortedBy{it.key}.joinToString("\n"){(id,m)->"$id · ${m.success}/${m.calls} berjaya · ${m.lastMs} ms terakhir"}
     }
+    suspend fun query(api:ChatApi,question:String,synthesis:Boolean=false):my.aksara.nativeapp.core.network.ChatEvent.Done{
+        val started=android.os.SystemClock.elapsedRealtime()
+        val result=DeepResearchEngine.query(api,question,synthesis)
+        if(result.provider in ProviderConnectionStatus.expected)NativeRuntimeBus.publish("autonomous.provider.route."+result.provider,if(result.reply.isNotBlank())"ok" else "unavailable",android.os.SystemClock.elapsedRealtime()-started,true)
+        return result
+    }
     suspend fun benchmark(api:ChatApi,emit:(String,String)->Unit):String {
         emit("autonomous.provider.probe","running")
         val start=android.os.SystemClock.elapsedRealtime()
@@ -61,6 +67,7 @@ internal object AutonomousRuntimeCatalog {
                 append(id).append(" · ").append(status)
                 if(row.has("http"))append(" · HTTP ").append(row.optInt("http"))
                 if(row.has("latencyMs"))append(" · ").append(row.optLong("latencyMs")).append(" ms")
+                if(id in ProviderConnectionStatus.expected&&row.has("latencyMs"))NativeRuntimeBus.publish("autonomous.provider.probe."+id,if(status.equals("online",true)&&row.optInt("http")==200)"ok" else "unavailable",row.optLong("latencyMs"),true)
                 append("\n")
             }
             append("Probe ialah readiness/latency, bukan benchmark kualiti setiap model.")
