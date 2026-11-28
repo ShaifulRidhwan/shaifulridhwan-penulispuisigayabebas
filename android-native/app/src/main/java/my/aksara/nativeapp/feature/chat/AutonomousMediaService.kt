@@ -203,8 +203,13 @@ class AutonomousMediaService:Service(){
         internal fun pauseQueue(paused:Boolean):Boolean{
             val work=pending.get()?:return false
             val id=work.resumeProjectId?:return false
-            if(!AutonomousTaskQueue.canRecover(workContext?:return false,id))return false
-            AutonomousTaskQueue.pause(work.id,paused);return true
+            val context=workContext?:return false
+            if(!AutonomousTaskQueue.exists(context,id))return false
+            AutonomousTaskQueue.pause(context,id,paused);return true
+        }
+        internal fun appendQueue(context:Context,raw:String):Int{
+            val id=pending.get()?.resumeProjectId?:error("Tiada queue aktif.")
+            return AutonomousTaskQueue.append(context,id,raw)
         }
         @Volatile private var workContext:Context?=null
         private fun prefs(context:Context)=context.getSharedPreferences("autonomous_runtime_receipts",Context.MODE_PRIVATE)
@@ -273,8 +278,8 @@ class AutonomousMediaService:Service(){
             val done=steps.values.count{it=="returned"}
             if(steps.isNotEmpty())builder.setProgress(steps.size,done,false).setSubText(done.toString()+"/"+steps.size+" langkah disahkan")
             else builder.setProgress(0,0,true)
-            if(work.resumeProjectId?.let{AutonomousTaskQueue.canRecover(this,it)}==true){
-                val paused=AutonomousTaskQueue.paused(work.id)
+            if(work.resumeProjectId?.let{AutonomousTaskQueue.exists(this,it)}==true){
+                val paused=work.resumeProjectId?.let{AutonomousTaskQueue.paused(this,it)}==true
                 val toggle=PendingIntent.getService(this,work.id.hashCode() xor 23,Intent(this,AutonomousMediaService::class.java).setAction(if(paused)CONTINUE else PAUSE).putExtra(EXTRA_ID,work.id),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                 builder.addAction(Notification.Action.Builder(android.R.drawable.ic_media_pause,if(paused)"Continue" else "Pause selepas tugas",toggle).build())
             }
@@ -393,7 +398,6 @@ class AutonomousMediaService:Service(){
         record(this,work.id,state)
         runCatching{AutonomousRecoveryWorker.cancel(this,work.id)}
         AutonomousProcessSupervisor.stopAll()
-        AutonomousTaskQueue.pause(work.id,false)
         val prior=mutable.value
         mutable.value=Snapshot(work.id,state,prior?.takeIf{it.id==work.id}?.steps.orEmpty())
         pending.compareAndSet(work,null)
