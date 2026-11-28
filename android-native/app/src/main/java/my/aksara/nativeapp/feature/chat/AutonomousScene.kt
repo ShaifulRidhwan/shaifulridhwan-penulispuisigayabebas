@@ -111,7 +111,7 @@ internal object AutonomousScene {
     }
 
     /** One reused canvas/bitmap, deterministic frames. All coordinates are local and bounded. */
-    class Renderer(private val plan:Plan,private val width:Int,private val height:Int,private val duration:Int) {
+    class Renderer(private val plan:Plan,private val width:Int,private val height:Int,private val duration:Int,private val background:Bitmap?=null) {
         private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
         private val bg=Color.rgb(8,13,24)
         private val gold=Color.rgb(238,190,97)
@@ -134,6 +134,13 @@ internal object AutonomousScene {
             val t=frame.toFloat()/fps
             val progress=(t/duration).coerceIn(0f,1f)
             canvas.drawColor(bg)
+            background?.let{image->
+                val zoom=max(width.toFloat()/image.width,height.toFloat()/image.height)*(1f+0.05f*progress)
+                val w=image.width*zoom;val h=image.height*zoom
+                val left=(width-w)/2f;val top=(height-h)/2f
+                canvas.drawBitmap(image,null,RectF(left,top,left+w,top+h),Paint(Paint.FILTER_BITMAP_FLAG))
+                canvas.drawColor(Color.argb(105,8,13,24))
+            }
             canvas.save()
             val scale=min(width/1000f,height/680f)
             canvas.translate((width-1000*scale)/2,(height-680*scale)/2);canvas.scale(scale,scale)
