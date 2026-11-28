@@ -85,4 +85,28 @@ class AutonomousWorkspaceTest {
         listOf("demo.py","report.pdf","slides.pptx","data.xlsx","model.glb","sound.wav","animation.mp4","README.md","index.html").forEach{assertTrue(it,AutonomousAgentBundle.accepted(it))}
         listOf(".env",".gitignore","id_rsa","private_key.pem","credentials.json","api_token.txt","unknown.bin").forEach{assertFalse(it,AutonomousAgentBundle.accepted(it))}
     }
+    @Test fun studioAndBackgroundRecoveryRoutes(){
+        assertEquals(AutonomousCore.Kind.IMAGE,AutonomousCore.parse("/agent buat gambar neuron").kind)
+        assertEquals(AutonomousCore.Kind.IMAGE,AutonomousCore.parse("/agent image: neuron").kind)
+        assertEquals(AutonomousCore.Agent.PROJECT,AutonomousCore.parse("/agent buat imej dan video neuron").agent)
+        assertTrue(AutonomousCore.isStatus("/agent stop"))
+        assertTrue(AutonomousCore.isStatus("/agent skills"))
+        assertTrue(AutonomousCore.isStatus("/agent metrics"))
+        assertTrue(AutonomousCore.isStatus("/agent knowledge"))
+        val native=AutonomousWorkspace.Plan("Safe",listOf(step("a")))
+        val image=AutonomousWorkspace.Plan("Studio",listOf(AutonomousWorkspace.Step("img",AutonomousWorkspace.Operation.IMAGE,"Generate image")))
+        assertTrue(AutonomousWorkspace.restartSafe(native,"running"))
+        assertTrue(AutonomousWorkspace.restartSafe(native,"planned"))
+        assertFalse(AutonomousWorkspace.restartSafe(native,"cancelled"))
+        assertFalse(AutonomousWorkspace.restartSafe(native,"complete"))
+        assertFalse(AutonomousWorkspace.restartSafe(image,"running"))
+    }
+    @Test fun developerSetupAndProviderProbe(){
+        assertEquals(AutonomousCore.Agent.SETUP,AutonomousCore.parse("/agent run setup: numpy matplotlib").agent)
+        assertEquals(listOf("python3-numpy","python3-matplotlib"),AutonomousRuntimeCatalog.packages("numpy, matplotlib numpy"))
+        assertEquals(AutonomousCore.Agent.BENCHMARK,AutonomousCore.parse("/agent benchmark providers").agent)
+        assertTrue(runCatching{AutonomousCore.parse("/agent setup: numpy")}.isFailure)
+        assertTrue(runCatching{AutonomousRuntimeCatalog.packages("numpy;rm")}.isFailure)
+        assertTrue(runCatching{AutonomousRuntimeCatalog.packages("hermes")}.isFailure)
+    }
 }
