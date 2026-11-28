@@ -10,6 +10,8 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -33,12 +35,12 @@ internal object AksaraEntryPermissions {
     fun missing(context:Context)=missing(Build.VERSION.SDK_INT){context.checkSelfPermission(it)==PackageManager.PERMISSION_GRANTED}
 }
 
-@Composable internal fun AksaraPermissionGate(onChanged:()->Unit){
+@Composable internal fun AksaraPermissionGate(missingPermissions:List<String>,onChanged:()->Unit){
     val context=LocalContext.current
     var attempted by rememberSaveable { mutableStateOf(false) }
     var requesting by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
-    val checks=remember(refresh){AksaraEntryPermissions.requirements(Build.VERSION.SDK_INT).map{r->
+    val checks=remember(refresh,missingPermissions){AksaraEntryPermissions.requirements(Build.VERSION.SDK_INT).map{r->
         r.label to r.granted{context.checkSelfPermission(it)==PackageManager.PERMISSION_GRANTED}
     }}
     val launcher=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){
@@ -52,7 +54,7 @@ internal object AksaraEntryPermissions {
         if(requesting)return
         attempted=true
         requesting=true
-        launcher.launch(missing.toTypedArray())
+        try{launcher.launch(missing.toTypedArray())}catch(_:Exception){requesting=false;refresh++;onChanged()}
     }
     LaunchedEffect(Unit){
         if(!attempted){
@@ -62,7 +64,7 @@ internal object AksaraEntryPermissions {
     }
     Box(Modifier.fillMaxSize().safeDrawingPadding().padding(22.dp),contentAlignment=Alignment.Center){
         AksaraGlassSurface(Modifier.fillMaxWidth(),radius=20.dp){
-            Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+            Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
                 AksaraText("Aksara AI · Permission Required",size=19f,line=24f,weight=700,color=AksaraColors.gold)
                 AksaraText("Semua permission runtime yang disenaraikan diperlukan sebelum masuk ke Aksara. Lokasi anggaran diterima; akses kalendar hanya untuk membaca.",size=12f,line=18f)
                 checks.forEach{(label,ok)->
