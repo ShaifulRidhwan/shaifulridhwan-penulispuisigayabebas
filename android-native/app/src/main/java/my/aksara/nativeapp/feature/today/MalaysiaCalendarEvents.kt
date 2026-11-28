@@ -37,7 +37,7 @@ internal object MalaysiaCalendarEvents {
                     val value=text.substringAfter(':',"").take(8)
                     date=runCatching{LocalDate.parse(value,DateTimeFormatter.BASIC_ISO_DATE)}.getOrNull()
                 }
-                active&&text.startsWith("SUMMARY") -> title=text.substringAfter(':',"").replace("\\\\, ",", ").replace("\\\\,",",").replace("\\\\;",";").replace("\\\\n"," ").trim()
+                active&&text.startsWith("SUMMARY") -> title=text.substringAfter(':',"").replace("\\,",",").replace("\\;",";").replace("\\n"," ").replace("\\N"," ").trim()
             }
         }
         require(events.isNotEmpty()){"Kalendar tidak memulangkan acara"}
