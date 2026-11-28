@@ -26,11 +26,11 @@ internal object AutonomousCore {
         REPORT("output.md","text/markdown"), CODE("output.py","text/x-python"), TEXT("output.txt","text/plain"),
         CSV("output.csv","text/csv"), JSON("output.json","application/json"), HTML("output.html","text/html"),
         XLSX("output.xlsx","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"), PPTX("output.pptx","application/vnd.openxmlformats-officedocument.presentationml.presentation"),
-        ZIP("output.zip","application/zip")
+        IMAGE("output.png","image/png"), ZIP("output.zip","application/zip")
     }
     enum class Agent { GATEWAY,HERMES,OPENCODE,AUTO,LOCAL,AGENTIC_AUTO,PYTHON,MEDIA_AGENT,PROJECT,PROJECT_RESUME,PROJECT_AGENT,PROJECT_TEAM }
-    data class Task(val kind:Kind?,val agent:Agent,val objective:String)
-    private val command=Regex("""^/agent\s+(?:(run)\s+)?(auto|pdf|docx|report|code|text|video|hermes|opencode|autoagent|python|media|csv|json|html|xlsx|pptx|project|team|projectresume|resume)\s*:\s*(.+)$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
+    data class Task(val kind:Kind?,val agent:Agent,val objective:String,val backgroundArtifactId:String?=null)
+    private val command=Regex("""^/agent\s+(?:(run)\s+)?(auto|pdf|docx|report|code|text|video|hermes|opencode|autoagent|python|media|image|csv|json|html|xlsx|pptx|project|team|projectresume|resume)\s*:\s*(.+)$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
     // Natural requests are explicit creation/execution intents, not every mention of a file or agent.
     private val prefix="""(?:(?:aksara|tolong|please|aku\s+nak|aku\s+mahu|boleh\s+kau|boleh\s+tak|cuba)\s*[,:\s]+\s*)*"""
     private val verb="""(?:buat(?:kan)?|jana(?:kan)?|hasilkan|sediakan|create|generate|tulis(?:kan)?)"""
@@ -100,6 +100,7 @@ internal object AutonomousCore {
                 "resume"->Task(Kind.VIDEO,Agent.LOCAL,"resume:"+objective)
                 "auto"->Task(null,Agent.AUTO,objective)
                 "video"->Task(Kind.VIDEO,Agent.LOCAL,objective)
+                "image"->Task(Kind.IMAGE,Agent.LOCAL,objective)
                 else->Task(Kind.valueOf(mode.uppercase()),Agent.GATEWAY,objective)
             }
         }
@@ -118,6 +119,7 @@ internal object AutonomousCore {
                 return Task(requestedKind(objective),agent(it.groupValues[2]),objective)
         }
         if(AutonomousWorkspace.matches(q)&&(!AutonomousVideo.matches(q)&&typed(q)==null||AutonomousWorkspace.multipleOutputs(q)))return Task(Kind.ZIP,Agent.PROJECT,q)
+        if(AutonomousWorkspace.imageIntent(q)&&!AutonomousWorkspace.multipleOutputs(q))return Task(Kind.IMAGE,Agent.LOCAL,q)
         if(AutonomousVideo.matches(q))return Task(Kind.VIDEO,Agent.LOCAL,q)
         natural.matchEntire(q)?.let{return Task(requireNotNull(typed(q)),Agent.GATEWAY,it.groupValues[2])}
         auto.matchEntire(q)?.let{return Task(null,Agent.AUTO,it.groupValues[1])}
@@ -131,7 +133,7 @@ internal object AutonomousCore {
         val name=json.getString("kind").uppercase()
         require(name!="UNSUPPORTED"){"Jenis tugasan ini belum disokong. Tiada pelaksanaan dilakukan."}
         val kind=Kind.valueOf(name)
-        require(kind!=Kind.ZIP){"Gunakan /agent project: untuk projek berbilang fail."}
+        require(kind !in setOf(Kind.ZIP,Kind.IMAGE)){"Gunakan arahan projek atau imej secara jelas."}
         // Model cannot authorize external agents, change the user's objective or execute code.
         require(json.keys().asSequence().all{it=="kind"})
         return Task(kind,if(kind==Kind.VIDEO)Agent.LOCAL else Agent.GATEWAY,objective)
@@ -161,7 +163,7 @@ internal object AutonomousCore {
             }
         }
         progress("autonomous.scene","returned")
-        return base.copy(scene=scene)
+        return base.copy(scene=scene,backgroundArtifactId=task.backgroundArtifactId)
     }
     suspend fun execute(context:Context,api:ChatApi,id:String,task:Task,progress:(String,String)->Unit):File =
         AutonomousMediaService.runWork(context,id,task.kind==Kind.VIDEO||task.kind==Kind.ZIP||task.agent==Agent.AUTO,progress,timeoutMs=if(task.kind==Kind.ZIP)7_200_000L else 2_100_000L){emit->
@@ -184,6 +186,15 @@ internal object AutonomousCore {
             val resumeId=planned.objective.takeIf{planned.agent==Agent.LOCAL&&it.startsWith("resume:")}?.removePrefix("resume:")?.trim()
             val staged=resumeId?.let{withContext(Dispatchers.IO){AutonomousJournal.staged(context,it)}}
             val kind=staged?.first?:requireNotNull(planned.kind)
+            if(kind==Kind.IMAGE){
+                AutonomousJournal.write(context,id,"running",null)
+                try{
+                    val file=AutonomousStudioArtifact.create(context,api,id,planned.objective,emit)
+                    AutonomousJournal.write(context,id,"complete",null)
+                    return@coroutineScope file
+                }catch(e:CancellationException){AutonomousJournal.write(context,id,"cancelled",null);throw e}
+                catch(e:Exception){AutonomousJournal.write(context,id,"failed",null);throw e}
+            }
             if(kind==Kind.VIDEO&&planned.agent==Agent.MEDIA_AGENT){
                 AutonomousJournal.write(context,id,"running",null)
                 try{
@@ -412,7 +423,7 @@ internal object AutonomousJournal {
     fun write(context:Context,id:String,status:String,spec:AutonomousVideo.Spec?){
         require(valid(id))
         val data=JSONObject().put("id",id).put("status",status).put("at",System.currentTimeMillis())
-        spec?.let{data.put("seconds",it.seconds).put("width",it.width).put("height",it.height).put("fps",it.fps).put("scene",AutonomousScene.encode(it.scene))}
+        spec?.let{data.put("seconds",it.seconds).put("width",it.width).put("height",it.height).put("fps",it.fps).put("scene",AutonomousScene.encode(it.scene)).put("backgroundArtifactId",it.backgroundArtifactId?:JSONObject.NULL)}
         val atomic=AtomicFile(File(directory(context),id+".json"))
         val out=atomic.startWrite()
         try{out.write(data.toString().toByteArray());atomic.finishWrite(out)}catch(e:Exception){atomic.failWrite(out);throw e}
@@ -426,7 +437,7 @@ internal object AutonomousJournal {
     fun resumeSpec(context:Context,id:String):AutonomousVideo.Spec{
         val j=read(context,id)
         require(j.getString("status") in setOf("running","failed","cancelled")&&j.has("seconds")){"Tiada checkpoint yang boleh diulang; agent dan panggilan provider tidak dimainkan semula."}
-        val s=AutonomousVideo.Spec(j.getInt("seconds"),j.getInt("width"),j.getInt("height"),j.optJSONObject("scene")?.let(AutonomousScene::restore)?:AutonomousScene.Plan(AutonomousScene.Style.PROMO,"Aksara A.I."),j.optInt("fps",24))
+        val s=AutonomousVideo.Spec(j.getInt("seconds"),j.getInt("width"),j.getInt("height"),j.optJSONObject("scene")?.let(AutonomousScene::restore)?:AutonomousScene.Plan(AutonomousScene.Style.PROMO,"Aksara A.I."),j.optInt("fps",24),j.optString("backgroundArtifactId","").takeIf{it.isNotBlank()&&it!="null"})
         require(AutonomousVideo.valid(s))
         return s
     }
@@ -517,7 +528,7 @@ internal object AutonomousArtifacts {
                     ZipFile(output).use{require(it.getEntry("word/document.xml")!=null&&it.getEntry("[Content_Types].xml")!=null)}
                 }
                 AutonomousCore.Kind.CSV,AutonomousCore.Kind.JSON,AutonomousCore.Kind.HTML,AutonomousCore.Kind.XLSX,AutonomousCore.Kind.PPTX->AutonomousExtraFormats.write(kind,content,output)
-                AutonomousCore.Kind.ZIP->error("ZIP hanya dibina oleh Project Workspace.")
+                AutonomousCore.Kind.ZIP,AutonomousCore.Kind.IMAGE->error("Format ini memerlukan engine khusus.")
                 AutonomousCore.Kind.CODE->{
                     val cleaned=content.trim().removePrefix("```python").removePrefix("```").removeSuffix("```").trim()
                     require(cleaned.isNotBlank());output.writeText(cleaned)
