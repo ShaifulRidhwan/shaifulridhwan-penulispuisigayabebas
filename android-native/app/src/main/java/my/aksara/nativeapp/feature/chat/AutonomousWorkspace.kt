@@ -92,6 +92,31 @@ internal object AutonomousWorkspace {
         require(artifact.kind.name==row.getString("kind")&&artifact.file.length()==row.getLong("bytes")&&hash(artifact.file)==row.getString("sha256"))
         artifact
     }.getOrNull()
+    fun capabilities(context:Context):String {
+        val runtime=my.aksara.nativeapp.core.linux.AksaraLinuxRuntime
+        val installed=runtime.installed(context)
+        val binaries=linkedMapOf(
+            "Python" to listOf("usr/bin/python3","usr/local/bin/python3"),
+            "Node.js" to listOf("usr/bin/node","usr/local/bin/node"),
+            "FFmpeg" to listOf("usr/bin/ffmpeg"),
+            "Git" to listOf("usr/bin/git"),
+            "Hermes" to listOf("root/.local/bin/hermes","usr/local/bin/hermes"),
+            "OpenCode" to listOf("usr/local/bin/opencode"),
+            "Blender" to listOf("usr/bin/blender"),
+            "LibreOffice" to listOf("usr/bin/libreoffice"),
+            "GCC" to listOf("usr/bin/gcc"),
+            "SQLite CLI" to listOf("usr/bin/sqlite3"))
+        return buildString{
+            append("Autonomous Workspace V15\nNative exports: PDF, DOCX, Markdown, TXT, Python source, CSV, JSON, HTML, XLSX, PPTX, MP4, project ZIP.\n")
+            append("Kali: ").append(if(installed)"installed" else "not installed").append("\n")
+            if(installed){
+                val root=runtime.rootfs(context)
+                binaries.forEach{(name,paths)->append(name).append(": ").append(if(paths.any{File(root,it).exists()||Files.isSymbolicLink(File(root,it).toPath())})"binary detected (not execution-tested)" else "not detected").append("\n")}
+            }
+            append("Agent builds depend on installed tools, credentials and their existing permissions.\n")
+            append("Commands: /agent project: task · /agent run project: task · /agent run team: task · /agent projects · /agent projectresume: ID")
+        }
+    }
     fun status(context:Context):String {
         val projects=root(context).listFiles().orEmpty().filter{it.isDirectory&&!Files.isSymbolicLink(it.toPath())}.sortedByDescending{it.lastModified()}.take(20)
         val rows=projects.mapNotNull{f->runCatching{
