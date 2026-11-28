@@ -59,6 +59,7 @@ internal object LiveExecutionIntent {
                     "autonomous.export"->"Artifact · bina dan sahkan fail"
                     "autonomous.recover"->"Autonomous · pemulihan render"
                     "autonomous.task"->"Autonomous · hasil tugasan"
+                    "autonomous.python"->"Kali Linux · Python Runtime"
                     "autonomous.scene"->"Autonomous · rancang visual"
                     "autonomous.prepare"->"Autonomous · sediakan scene"
                     "autonomous.render"->"Kali Linux · render FFmpeg"
