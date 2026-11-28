@@ -103,13 +103,18 @@ internal object AutonomousVideo {
                                 stream.write(bytes,0,buffer.position())
                             }
                         }
+                    } catch(e:java.io.IOException){
+                        throw AutonomousRenderException("Sambungan frame ke FFmpeg terputus.",e)
                     } finally { bitmap.recycle() }
                 }
                 try {
                     val start=SystemClock.elapsedRealtime()
+                    var checked=start
                     while(running.isAlive||!writer.isCompleted){
                         ensureActive()
-                        require(SystemClock.elapsedRealtime()-start<240_000&&log.length()<65536&&output.length()<=MAX_BYTES){"Render melebihi had masa atau saiz."}
+                        val now=SystemClock.elapsedRealtime()
+                        require(now-start<240_000&&log.length()<65536&&output.length()<=MAX_BYTES){"Render melebihi had masa atau saiz."}
+                        if(now-checked>=5000){checked=now;require(NativeResourceGovernor.allowExtraWork(context)){"Render dihentikan: bateri, memori atau thermal tidak sesuai."}}
                         delay(200)
                     }
                     writer.await()
@@ -188,7 +193,7 @@ class AutonomousMediaService:Service(){
             try{
                 val file=work.execute{step,state->
                     work.progress(step,state)
-                    if(state=="running")manager.notify(NOTIFICATION,notification(when(step){"autonomous.render"->"Rendering FFmpeg";"autonomous.verify"->"Mengesahkan MP4";"autonomous.hermes"->"Hermes Agent";"autonomous.opencode"->"OpenCode";"autonomous.export"->"Menjana fail";else->"Menjalankan tugasan"}))
+                    if(state=="running")manager.notify(NOTIFICATION,notification(when(step){"autonomous.scene"->"Merancang scene";"autonomous.render"->"Rendering FFmpeg";"autonomous.verify"->"Mengesahkan MP4";"autonomous.hermes"->"Hermes Agent";"autonomous.opencode"->"OpenCode";"autonomous.export"->"Menjana fail";else->"Menjalankan tugasan"}))
                 }
                 work.result.complete(file)
             }catch(e:CancellationException){work.result.cancel(e);throw e}
