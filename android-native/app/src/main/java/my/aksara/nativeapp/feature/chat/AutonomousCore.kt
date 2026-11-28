@@ -25,9 +25,9 @@ internal object AutonomousCore {
         DOCX("output.docx","application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
         REPORT("output.md","text/markdown"), CODE("output.py","text/x-python"), TEXT("output.txt","text/plain")
     }
-    enum class Agent { GATEWAY,HERMES,OPENCODE,AUTO,LOCAL,AGENTIC_AUTO }
+    enum class Agent { GATEWAY,HERMES,OPENCODE,AUTO,LOCAL,AGENTIC_AUTO,PYTHON }
     data class Task(val kind:Kind?,val agent:Agent,val objective:String)
-    private val command=Regex("""^/agent\s+(?:(run)\s+)?(auto|pdf|docx|report|code|text|video|hermes|opencode|autoagent|resume)\s*:\s*(.+)$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
+    private val command=Regex("""^/agent\s+(?:(run)\s+)?(auto|pdf|docx|report|code|text|video|hermes|opencode|autoagent|python|resume)\s*:\s*(.+)$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
     // Natural requests are explicit creation/execution intents, not every mention of a file or agent.
     private val prefix="""(?:(?:aksara|tolong|please|aku\s+nak|aku\s+mahu|boleh\s+kau|boleh\s+tak|cuba)\s*[,:\s]+\s*)*"""
     private val verb="""(?:buat(?:kan)?|jana(?:kan)?|hasilkan|sediakan|create|generate|tulis(?:kan)?)"""
@@ -64,7 +64,7 @@ internal object AutonomousCore {
     private fun objective(text:String):String{
         val q=text.trim()
         require(isRequest(q)){"Gunakan /agent di awal arahan."}
-        require(q.length<=4000&&!q.contains('\u0000')){"Arahan tidak sah atau terlalu panjang."}
+        require(q.length<=16000&&!q.contains('\u0000')){"Arahan tidak sah atau terlalu panjang."}
         return q.replaceFirst(entry,"").trim()
     }
     fun isStatus(text:String)=isRequest(text)&&objective(text).let{it.equals("status",true)||status.matches(it)}
@@ -83,6 +83,7 @@ internal object AutonomousCore {
                     require(confirmed){"Agent menggunakan konfigurasi dan provider sendiri serta mungkin mengakses Kali. Untuk membenarkan, tulis: /agent run "+mode+": tugasan."}
                     Task(requestedKind(objective),agent(mode),objective)
                 }
+                "python"->{require(confirmed){"Gunakan /agent run python: diikuti kod Python yang kau mahu jalankan."};Task(Kind.TEXT,Agent.PYTHON,objective)}
                 "resume"->Task(Kind.VIDEO,Agent.LOCAL,"resume:"+objective)
                 "auto"->Task(null,Agent.AUTO,objective)
                 "video"->Task(Kind.VIDEO,Agent.LOCAL,objective)
@@ -176,7 +177,7 @@ internal object AutonomousCore {
                 try{
                     emit("autonomous.content","running")
                     val content=staged?.second?:when(planned.agent){
-                        Agent.HERMES,Agent.OPENCODE,Agent.AGENTIC_AUTO->AutonomousHeadlessAgent.run(context,planned,emit)
+                        Agent.PYTHON,Agent.HERMES,Agent.OPENCODE,Agent.AGENTIC_AUTO->AutonomousHeadlessAgent.run(context,planned,emit)
                         else->withTimeout(90_000){DeepResearchEngine.query(api,
                             "Produce the actual requested "+kind.name+" content, not instructions for making the file. "+
                             (if(kind==Kind.CODE)"Return raw Python source only, no fences. Source will NOT be executed. " else "Use readable plain text with headings and paragraphs. Do not invent research sources. ")+
@@ -204,6 +205,7 @@ internal object AutonomousHeadlessAgent {
         val choices=when(agent){
             AutonomousCore.Agent.HERMES->listOf("/root/.local/bin/hermes","/usr/local/bin/hermes")
             AutonomousCore.Agent.OPENCODE->listOf("/usr/local/bin/opencode")
+            AutonomousCore.Agent.PYTHON->listOf("/usr/bin/python3","/usr/local/bin/python3")
             else->emptyList()
         }
         return choices.firstOrNull{File(root,it.removePrefix("/")).exists()||Files.isSymbolicLink(File(root,it.removePrefix("/")).toPath())}
@@ -213,7 +215,7 @@ internal object AutonomousHeadlessAgent {
             AutonomousCore.Agent.OPENCODE else AutonomousCore.Agent.HERMES
 
     suspend fun run(context:Context,task:AutonomousCore.Task,progress:(String,String)->Unit,selectionTask:AutonomousCore.Task=task):String=withContext(Dispatchers.IO){
-        require(task.agent in setOf(AutonomousCore.Agent.HERMES,AutonomousCore.Agent.OPENCODE,AutonomousCore.Agent.AGENTIC_AUTO))
+        require(task.agent in setOf(AutonomousCore.Agent.HERMES,AutonomousCore.Agent.OPENCODE,AutonomousCore.Agent.AGENTIC_AUTO,AutonomousCore.Agent.PYTHON))
         require(NativeResourceGovernor.allowExtraWork(context)){"Sumber peranti tidak mengizinkan agent."}
         require(AksaraLinuxRuntime.installed(context)){"Kali belum dipasang."}
         val root=AksaraLinuxRuntime.rootfs(context)
@@ -223,6 +225,7 @@ internal object AutonomousHeadlessAgent {
             listOf(first,other).firstOrNull{binary(root,it)!=null}?:error("Hermes dan OpenCode belum dipasang. Launch melalui Agentic AI dahulu.")
         }else task.agent
         val hermes=selected==AutonomousCore.Agent.HERMES
+        val python=selected==AutonomousCore.Agent.PYTHON
         val binary=binary(root,selected)
         require(binary!=null){"Agent belum dipasang. Launch melalui Agentic AI dahulu."}
         val workspace=AksaraLinuxRuntime.workspace(context)
@@ -236,9 +239,9 @@ internal object AutonomousHeadlessAgent {
         val prompt="User-approved one-shot task. Return the actual final text. Do not change files outside the current workspace; do not expose credentials. Task: "+task.objective
         val args=listOf(AksaraLinuxRuntime.proot(context).absolutePath,"-0","--kill-on-exit","--link2symlink","-r",root.absolutePath,
             "-b","/dev","-b","/proc","-b","/sys","-b",folder.absolutePath+":/workspace","-w","/workspace",binary)+
-            if(hermes)listOf("-z",prompt)else listOf("run","--agent","plan",prompt)
+            if(python)listOf("-I","-u","-c",task.objective)else if(hermes)listOf("-z",prompt)else listOf("run","--agent","plan",prompt)
         var process:Process?=null
-        val step=if(hermes)"autonomous.hermes" else "autonomous.opencode"
+        val step=if(python)"autonomous.python" else if(hermes)"autonomous.hermes" else "autonomous.opencode"
         try{
             progress(step,"running")
             val pb=ProcessBuilder(args).directory(folder).redirectOutput(stdout).redirectError(stderr)
@@ -251,11 +254,11 @@ internal object AutonomousHeadlessAgent {
             val start=SystemClock.elapsedRealtime()
             while(running.isAlive){
                 ensureActive()
-                require(SystemClock.elapsedRealtime()-start<120_000&&stdout.length()<128_000&&stderr.length()<128_000){"Agent timeout atau output terlalu besar."}
+                require(SystemClock.elapsedRealtime()-start<(if(python)600_000 else 120_000)&&stdout.length()<128_000&&stderr.length()<128_000){"Agent timeout atau output terlalu besar."}
                 delay(200)
             }
-            require(running.exitValue()==0&&stdout.length() in 1..128_000){"Agent gagal. Semak provider, API atau permission melalui terminal."}
-            val result=stdout.readText().trim()
+            require(running.exitValue()==0&&stdout.length()<=128_000){"Proses gagal (exit "+running.exitValue()+"). Semak terminal."}
+            val result=stdout.readText().trim().ifBlank{if(python)"Python selesai (exit 0); tiada stdout." else error("Agent tidak mengembalikan hasil.")}
             require(result.isNotBlank()&&result.length<=40_000)
             progress(step,"returned")
             result
@@ -277,7 +280,7 @@ internal object AutonomousJournal {
     fun write(context:Context,id:String,status:String,spec:AutonomousVideo.Spec?){
         require(valid(id))
         val data=JSONObject().put("id",id).put("status",status).put("at",System.currentTimeMillis())
-        spec?.let{data.put("seconds",it.seconds).put("width",it.width).put("height",it.height).put("scene",AutonomousScene.encode(it.scene))}
+        spec?.let{data.put("seconds",it.seconds).put("width",it.width).put("height",it.height).put("fps",it.fps).put("scene",AutonomousScene.encode(it.scene))}
         val atomic=AtomicFile(File(directory(context),id+".json"))
         val out=atomic.startWrite()
         try{out.write(data.toString().toByteArray());atomic.finishWrite(out)}catch(e:Exception){atomic.failWrite(out);throw e}
@@ -285,13 +288,13 @@ internal object AutonomousJournal {
     private fun read(context:Context,id:String):JSONObject{
         require(valid(id)){"ID tugasan tidak sah."}
         val f=File(directory(context),id+".json")
-        require(!Files.isSymbolicLink(f.toPath())&&f.isFile&&f.length()<=32768)
+        require(!Files.isSymbolicLink(f.toPath())&&f.isFile&&f.length()<=262144)
         return JSONObject(String(AtomicFile(f).readFully(),Charsets.UTF_8))
     }
     fun resumeSpec(context:Context,id:String):AutonomousVideo.Spec{
         val j=read(context,id)
         require(j.getString("status") in setOf("running","failed","cancelled")&&j.has("seconds")){"Tiada checkpoint yang boleh diulang; agent dan panggilan provider tidak dimainkan semula."}
-        val s=AutonomousVideo.Spec(j.getInt("seconds"),j.getInt("width"),j.getInt("height"),j.optJSONObject("scene")?.let(AutonomousScene::restore)?:AutonomousScene.Plan(AutonomousScene.Style.PROMO,"Aksara A.I."))
+        val s=AutonomousVideo.Spec(j.getInt("seconds"),j.getInt("width"),j.getInt("height"),j.optJSONObject("scene")?.let(AutonomousScene::restore)?:AutonomousScene.Plan(AutonomousScene.Style.PROMO,"Aksara A.I."),j.optInt("fps",24))
         require(AutonomousVideo.valid(s))
         return s
     }
@@ -323,7 +326,7 @@ internal object AutonomousJournal {
 }
 
 internal object AutonomousArtifacts {
-    private const val MAX=128L*1024*1024
+    private const val MAX=AutonomousVideo.MAX_BYTES
     data class Artifact(val file:File,val kind:AutonomousCore.Kind)
     private fun folder(context:Context,id:String):File{
         require(UUID.fromString(id).toString()==id)
