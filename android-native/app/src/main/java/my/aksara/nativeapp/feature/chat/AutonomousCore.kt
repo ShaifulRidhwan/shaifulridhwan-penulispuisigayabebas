@@ -124,17 +124,18 @@ internal object AutonomousCore {
         val known=AutonomousScene.known(request)
         progress("autonomous.scene","running")
         val explicitAgent=task.agent in setOf(Agent.HERMES,Agent.OPENCODE,Agent.AGENTIC_AUTO)
-        val scene=if(known!=null && (!explicitAgent || known.style==AutonomousScene.Style.PROMO || known.style==AutonomousScene.Style.BARS))known else withTimeout(if(explicitAgent)135_000 else 60_000){
+        val customDetails=Regex("""\b(?:dengan|warna|label|teks|tambah|gabung|with|color|colour|custom)\b""",RegexOption.IGNORE_CASE).containsMatchIn(request)
+        val scene=if(known!=null && !explicitAgent && (!customDetails || known.style==AutonomousScene.Style.PROMO || known.style==AutonomousScene.Style.BARS))known else withTimeout(if(explicitAgent)135_000 else 60_000){
             val prompt=
                 "Plan a silent local procedural animation. Return only JSON with keys style,title,labels,values,elements. "+
-                "Allowed styles: NEURON (abstract neural signals), SOLAR (illustrative solar system), WAVE (sine wave), NETWORK (abstract network), PARTICLES (abstract particles), PROJECTILE (illustrative projectile), PENDULUM (small-angle pendulum), GEOMETRY3D (projected rotating cube), TEXT (animated text), BARS (bar chart), CUSTOM (animated shapes and diagrams), UNSUPPORTED. "+
+                "Allowed styles: PROMO (only for explicitly requested Aksara promo), NEURON (abstract neural signals), SOLAR (illustrative solar system), WAVE (sine wave), NETWORK (abstract network), PARTICLES (abstract particles), PROJECTILE (illustrative projectile), PENDULUM (small-angle pendulum), GEOMETRY3D (projected rotating cube), TEXT (animated text), BARS (bar chart), CUSTOM (animated shapes and diagrams), UNSUPPORTED. "+
                 "CUSTOM: elements is an array of 1..24 objects with shape CIRCLE|RECT|LINE|ARROW|TEXT, tone GOLD|AQUA|BLUE|WHITE|RED|PURPLE, from and to each four numbers in [0,1], start/end normalized time (0..1, end-start >=0.05), cycles 1..6 (one smooth transition or repeating back-and-forth), label max 80 chars. "+
                 "Coordinates are x,y,size,width for circle (third is radius, fourth ignored), x,y,width,height for rectangle, x1,y1,x2,y2 for line/arrow, x,y,fontScale,0 for text. Choose non-overlapping shapes, keep text short, use keyframe changes that depict the actual request. "+
                 "BARS only with data explicitly supplied as label=number; copy values exactly. TEXT labels contain the requested text. Other styles should have empty elements. Title <=100 chars, labels <=8 of <=64 chars, values <=8 nonnegative numbers. "+
                 "Use UNSUPPORTED for unrepresentable requests (photorealism, general 3D beyond the rotating cube, audio, external footage, exact scientific simulation, missing data). Never invent data, code, commands, paths, or tools. Request: "+request
             val raw=if(explicitAgent)AutonomousHeadlessAgent.run(context,task.copy(kind=Kind.TEXT,objective=prompt),progress,selectionTask=task)
                 else DeepResearchEngine.query(api,prompt).reply
-            AutonomousScene.decode(raw).also{plan->
+            AutonomousScene.decode(raw,allowPromo=known?.style==AutonomousScene.Style.PROMO).also{plan->
                 if(plan.style==AutonomousScene.Style.BARS)require(AutonomousScene.matchesBarData(request,plan)){
                     "Carta memerlukan data tepat dalam bentuk label=nombor, dipisahkan dengan koma."}
             }
