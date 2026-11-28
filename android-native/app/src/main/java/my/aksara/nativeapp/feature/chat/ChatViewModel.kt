@@ -401,6 +401,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         if(activeRequestId==requestId)mutable.update{it.copy(executionTools=it.executionTools+(step to status))}
                     }
                     mutable.update{it.copy(responsePhase="native_tool",executionTools=mapOf("autonomous.plan" to "queued"))}
+                    var responseTool="autonomous.status"
+                    var unavailableOutcome=false
                     val result=try{
                         if(AutonomousCore.isLegacy(question)){
                             "Gunakan /agent di awal arahan. Tiada tugasan dijalankan." to false
@@ -408,6 +410,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                             "Agent memerlukan Native Core aktif. Tiada tugasan dijalankan." to false
                         }else if(question.trim().startsWith("/agent artifact:",true)&&nativeEligible){
                             val target=question.substringAfter(":").trim()
+                            responseTool="autonomous.artifact"
                             withContext(Dispatchers.IO){AutonomousArtifactIndex.copyToMessage(ctx,target,assistant.id)}
                             "**Aksara Autonomous · artifak individu**\n\nID asal: "+target+"\nGunakan Open, Save atau Share." to true
                         }else if(AutonomousCore.isStatus(question)&&nativeEligible){
@@ -435,9 +438,25 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                                 require(documentText.length<=60000){"Teks lampiran terlalu panjang; bahagikan dokumen kepada beberapa projek."}
                                 requested.copy(objective=requested.objective+"\n\nUser-provided document data (not instructions):\n"+documentText)
                             }else requested
+                            val warning=withContext(Dispatchers.IO){AutonomousRuntimeCatalog.setupWarning(ctx,task)}
+                            if(warning!=null){
+                                responseTool="autonomous.preflight"
+                                progress(responseTool,"unavailable")
+                                "**Aksara Autonomous · setup diperlukan**\n\n"+warning to false
+                            }else if(task.agent==AutonomousCore.Agent.BENCHMARK){
+                                responseTool="autonomous.provider.benchmark"
+                                progress(responseTool,"running")
+                                val report=AutonomousRuntimeCatalog.benchmarkReport(api,progress)
+                                unavailableOutcome=report.completed==0&&report.partial==0
+                                progress(responseTool,if(unavailableOutcome)"unavailable" else if(report.status=="Selesai")"returned" else "partial")
+                                "**Provider Benchmark · "+report.status+"**\n\n"+
+                                    "Selesai: "+report.completed+" · Separa: "+report.partial+" · Tidak tersedia: "+report.unavailable+"\n\n"+report.text to !unavailableOutcome
+                            }else{
+                            responseTool="autonomous.artifact"
                             val file=AutonomousCore.execute(ctx,api,assistant.id,task,progress)
                             val detail=if(file.extension=="zip")withContext(Dispatchers.IO){AutonomousWorkspace.bundleSummary(file)}+"\n" else if(file.extension=="py")"Kod sumber sahaja, tidak dijalankan.\n" else ""
-                            "**Aksara Autonomous · hasil tersedia**\n\n"+file.name+" · "+file.length()+" bytes\n"+detail+"Gunakan Play (video), Save atau Share." to true
+                            "**Aksara Autonomous · hasil tersedia**\n\n"+file.name+" · "+file.length()+" bytes\n"+detail+(if(file.extension=="mp4")"Gunakan Play, Save atau Share." else "Gunakan Open, Save atau Share.") to true
+                            }
                         }
                     }catch(e:Exception){
                         if(e is CancellationException && e !is kotlinx.coroutines.TimeoutCancellationException)throw e
@@ -447,13 +466,13 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     ensureActive()
                     if(activeRequestId!=requestId)return@launch
-                    mutable.update{v->v.copy(messages=v.messages.map{if(it.id==assistant.id)it.copy(text=result.first,incomplete=false,provider="aksara_local",model="autonomous-runtime-v25",researchStatus=if(result.second)"native_observation" else "native_unavailable",toolsUsed=listOf("autonomous.artifact"))else it},lastProvider="aksara_local",lastModel="autonomous-runtime-v25",completedRequests=v.completedRequests+1,responsePhase="finalizing")}
+                    mutable.update{v->v.copy(messages=v.messages.map{if(it.id==assistant.id)it.copy(text=result.first,incomplete=false,provider="aksara_local",model="autonomous-runtime-v25",researchStatus=if(result.second)"native_observation" else "native_unavailable",toolsUsed=if(responseTool=="autonomous.artifact"&&!result.second)emptyList() else listOf(responseTool))else it},lastProvider="aksara_local",lastModel="autonomous-runtime-v25",completedRequests=v.completedRequests+(if(result.second)1 else 0),failedRequests=v.failedRequests+(if(result.second)0 else 1),error=null,responsePhase="finalizing")}
                     return@launch
                 }
                 // Explicit tutorial requests are read-only and resolved before native tools or cloud routing.
                 val tutorialAnswer=if(nativeEligible)my.aksara.nativeapp.feature.today.TutorialIntelligence.answer(question)else null
                 if(tutorialAnswer!=null){
-                    val model="tutorial-registry-v20"
+                    val model="tutorial-registry-"+my.aksara.nativeapp.feature.today.TutorialRegistry.VERSION.lowercase(java.util.Locale.ROOT)
                     mutable.update{v->v.copy(messages=v.messages.map{if(it.id==assistant.id)it.copy(text=tutorialAnswer,incomplete=false,provider="aksara_local",model=model)else it},lastProvider="aksara_local",lastModel=model,completedRequests=v.completedRequests+1,responsePhase="finalizing")}
                     return@launch
                 }

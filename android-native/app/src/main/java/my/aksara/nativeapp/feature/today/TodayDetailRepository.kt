@@ -126,8 +126,8 @@ internal class TodayDetailRepository(context:Context) {
         val client=OkHttpClient.Builder().connectTimeout(7,TimeUnit.SECONDS)
             .readTimeout(11,TimeUnit.SECONDS).callTimeout(15,TimeUnit.SECONDS).build()
     }
-    private suspend fun get(url:String):String=withContext(Dispatchers.IO) {
-        client.newCall(Request.Builder().url(url).header("Accept","application/json")
+    private suspend fun get(url:String,accept:String="application/json"):String=withContext(Dispatchers.IO) {
+        client.newCall(Request.Builder().url(url).header("Accept",accept)
             .header("User-Agent","AksaraTodayAndroid/2.0").build()).awaitBoundedText(2_000_000).let { response ->
             if(!response.isSuccessful)throw IllegalStateException("HTTP "+response.code)
             response.text.takeIf(String::isNotBlank)
@@ -176,6 +176,11 @@ internal class TodayDetailRepository(context:Context) {
                 "&timezone=auto&forecast_days=7")
         }
     }
+    suspend fun malaysiaCalendar(force:Boolean=false):TodayFeed<List<MalaysiaCalendarEvent>> =
+        cached("malaysia-calendar",24L*60L*60_000L,MalaysiaCalendarEvents::parse,force){
+            get(MalaysiaCalendarEvents.publicFeed,"text/calendar")
+        }
+
     suspend fun btcHistory():TodayFeed<List<Double>> =
         cached("btc-history-24h",15L*60_000L,TodayDetailParsers::btcHistory) {
             get("https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=usd&days=1")

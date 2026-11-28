@@ -16,7 +16,35 @@ class TutorialRegistryTest {
         assertTrue(lessons.all{it.title.isNotBlank()&&it.purpose.isNotBlank()&&it.steps.isNotBlank()&&it.engine.isNotBlank()})
         assertTrue(TutorialIntelligence.fixes.all{fix->lessons.any{it.id==fix.lesson}})
         assertEquals("Master the Intelligence",TutorialRegistry.SUBTITLE)
-        assertEquals("V20",TutorialRegistry.VERSION)
+        assertEquals("V21",TutorialRegistry.VERSION)
+    }
+    @Test fun tutorialGlyphsCoverAllCategoriesAndTools(){
+        val ids=TutorialRegistry.categories.map{it.icon}+tutorialTools.map{it.first}
+        assertEquals(25,ids.size)
+        assertEquals(ids.toSet(),TutorialGlyphs.paths.keys)
+        assertEquals(ids.size,TutorialGlyphs.paths.values.distinct().size)
+        TutorialGlyphs.paths.values.forEach{shape->
+            shape.split("|").forEach{segment->
+                val points=segment.split(" ")
+                assertTrue(points.size>=2)
+                points.forEach{p->
+                    val xy=p.split(",").map{it.toFloat()}
+                    assertEquals(2,xy.size)
+                    assertTrue(xy.all{it in 0f..24f})
+                }
+            }
+        }
+    }
+    @Test fun builderSetupMatchesExecutionRoutes(){
+        val need=TutorialRegistry.Need.KALI
+        assertFalse(need in TutorialIntelligence.builderNeeds(TutorialIntelligence.Builder.DOCX))
+        assertFalse(need in TutorialIntelligence.builderNeeds(TutorialIntelligence.Builder.RESEARCH))
+        assertTrue(need in TutorialIntelligence.builderNeeds(TutorialIntelligence.Builder.PROJECT))
+        assertTrue(TutorialIntelligence.builderNeeds(TutorialIntelligence.Builder.TEAM).containsAll(setOf(need,TutorialRegistry.Need.HERMES,TutorialRegistry.Need.OPENCODE)))
+        assertTrue(TutorialRegistry.Need.FFMPEG in TutorialIntelligence.builderNeeds(TutorialIntelligence.Builder.VIDEO))
+        assertTrue(TutorialRegistry.Need.PYTHON in TutorialIntelligence.builderNeeds(TutorialIntelligence.Builder.PYTHON))
+        val error=runCatching{TutorialIntelligence.build(TutorialIntelligence.Request(TutorialIntelligence.Builder.DOCX,""))}.exceptionOrNull()
+        assertTrue(error?.message?.contains("Masukkan")==true)
     }
     @Test fun examplesTrackActualParser(){
         val checks=TutorialIntelligence.checks()

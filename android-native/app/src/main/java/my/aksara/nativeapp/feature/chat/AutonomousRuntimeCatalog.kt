@@ -53,7 +53,53 @@ internal object AutonomousRuntimeCatalog {
         if(result.provider in ProviderConnectionStatus.expected)NativeRuntimeBus.publish("autonomous.provider.route."+result.provider,if(result.reply.isNotBlank())"ok" else "unavailable",android.os.SystemClock.elapsedRealtime()-started,true)
         return result
     }
-    suspend fun benchmark(api:ChatApi,emit:(String,String)->Unit):String {
+    /** Read-only preflight. Benchmark requires full Agentic setup by product policy,
+     * even though the remote provider probes do not technically depend on Linux. */
+    fun setupWarning(task:AutonomousCore.Task,linux:Boolean,hermes:Boolean,opencode:Boolean,python:Boolean,ffmpeg:Boolean):String? {
+        val needs=when(task.agent){
+            AutonomousCore.Agent.BENCHMARK,AutonomousCore.Agent.PROJECT_TEAM->!linux||!hermes||!opencode
+            AutonomousCore.Agent.HERMES->!linux||!hermes
+            AutonomousCore.Agent.OPENCODE->!linux||!opencode
+            AutonomousCore.Agent.AGENTIC_AUTO,AutonomousCore.Agent.MEDIA_AGENT,AutonomousCore.Agent.PROJECT_AGENT->!linux||(!hermes&&!opencode)
+            AutonomousCore.Agent.PYTHON->!linux||!python
+            AutonomousCore.Agent.SETUP->!linux
+            else->false
+        }
+        val nativeVideo=task.kind==AutonomousCore.Kind.VIDEO&&task.agent!=AutonomousCore.Agent.MEDIA_AGENT
+        if(!needs&&(!nativeVideo||(linux&&ffmpeg)))return null
+        return buildString{
+            append("Setup diperlukan sebelum tugasan ini boleh dimulakan. Tiada kerja atau panggilan provider dimulakan.\n\n")
+            if(!linux)append("1. Buka Aksara Kali Linux dan taip setuju untuk memasang distro.\n")
+            when(task.agent){
+                AutonomousCore.Agent.BENCHMARK,AutonomousCore.Agent.PROJECT_TEAM->{
+                    if(!hermes)append("• Buka Agentic AI → Launch Hermes, pasang Hermes Agent dan konfigurasi provider.\n")
+                    if(!opencode)append("• Buka Agentic AI → Launch OpenCode, pasang OpenCode dan konfigurasi provider.\n")
+                }
+                AutonomousCore.Agent.HERMES->if(!hermes)append("• Agentic AI → Launch Hermes; pasang dan konfigurasi provider.\n")
+                AutonomousCore.Agent.OPENCODE->if(!opencode)append("• Agentic AI → Launch OpenCode; pasang dan konfigurasi provider.\n")
+                AutonomousCore.Agent.AGENTIC_AUTO,AutonomousCore.Agent.MEDIA_AGENT,AutonomousCore.Agent.PROJECT_AGENT->if(!hermes&&!opencode)append("• Agentic AI → Launch OpenCode atau Launch Hermes; pasang sekurang-kurangnya satu dan konfigurasi provider.\n")
+                AutonomousCore.Agent.PYTHON->if(!python)append("• Pasang Python dalam Kali menggunakan skill setup.\n")
+                else->Unit
+            }
+            if(nativeVideo&&!ffmpeg)append("• Pasang FFmpeg dalam Kali menggunakan skill setup.\n")
+            append("\nSemak Runtime Readiness dan cuba semula selepas setup. Pengesanan binari bukan bukti konfigurasi provider berjaya.")
+        }
+    }
+    fun setupWarning(context:Context,task:AutonomousCore.Task):String? {
+        val linux=AksaraLinuxRuntime.installed(context)
+        fun detected(id:String)=linux&&skills.firstOrNull{it.id==id}?.let{available(context,it)}==true
+        return setupWarning(task,linux,detected("hermes"),detected("opencode"),detected("python"),detected("ffmpeg"))
+    }
+    data class BenchmarkReport(val text:String,val completed:Int,val partial:Int,val unavailable:Int){
+        val successful:Boolean get()=completed>0
+        val status:String get()=when{
+            completed==0&&partial==0->"Tidak tersedia"
+            partial>0||unavailable>0->"Hasil separa"
+            else->"Selesai"
+        }
+    }
+    suspend fun benchmark(api:ChatApi,emit:(String,String)->Unit):String = benchmarkReport(api,emit).text
+    suspend fun benchmarkReport(api:ChatApi,emit:(String,String)->Unit):BenchmarkReport {
         emit("autonomous.provider.probe","running")
         val start=android.os.SystemClock.elapsedRealtime()
         val health=withTimeout(45_000){api.post(BackendRoutes.CHAT,JSONObject().put("providerStatus",true).put("probe",true))}
@@ -74,11 +120,13 @@ internal object AutonomousRuntimeCatalog {
         }
         emit("autonomous.provider.probe","returned")
         val measured=mutableListOf<String>()
+        var completed=0; var partial=0; var unavailable=0
         for(i in 0 until rows.length()){
             currentCoroutineContext().ensureActive()
             val row=rows.optJSONObject(i)?:continue
             val id=row.optString("id")
-            if(id !in ProviderConnectionStatus.expected||row.optString("status") in setOf("off","offline","unconfigured"))continue
+            if(id !in ProviderConnectionStatus.expected)continue
+            if(row.optString("status") in setOf("off","offline","unconfigured")){unavailable++;measured+=id+" · tidak tersedia";continue}
             val key="autonomous.provider.benchmark."+id
             emit(key,"running")
             val started=android.os.SystemClock.elapsedRealtime()
@@ -86,12 +134,16 @@ internal object AutonomousRuntimeCatalog {
                 catch(e:TimeoutCancellationException){null}catch(e:CancellationException){throw e}catch(_:Exception){null}
             val ms=android.os.SystemClock.elapsedRealtime()-started
             val valid=result?.optString("provider")==id&&result.optString("model").isNotBlank()
-            if(valid){val passed=result!!.optInt("passed");val total=result.optInt("total");val complete=result.optBoolean("completed")
+            if(valid){val passed=result!!.optInt("passed");val total=result.optInt("total");val complete=result.optBoolean("completed")&&total>0&&passed==total
+                if(complete)completed++ else partial++
                 measured+=id+" · "+result.optString("model")+" · "+passed+"/"+total+" · "+ms+" ms"+if(complete)"" else " · partial"
                 NativeRuntimeBus.publish(key,if(complete&&passed==total)"ok" else "partial",ms,true);emit(key,if(complete)"returned" else "partial")
-            }else{measured+=id+" · benchmark tidak tersedia atau gateway belum dikemas kini";NativeRuntimeBus.publish(key,"unavailable",ms,true);emit(key,"unavailable")}
+            }else{unavailable++;measured+=id+" · benchmark tidak tersedia atau gateway belum dikemas kini";NativeRuntimeBus.publish(key,"unavailable",ms,true);emit(key,"unavailable")}
         }
-        return report+"\n\nExact-contract benchmark (bukan skor IQ):\n"+measured.joinToString("\n")
+        val missing=ProviderConnectionStatus.expected.filter{expected->(0 until rows.length()).none{rows.optJSONObject(it)?.optString("id")==expected}}
+        unavailable+=missing.size
+        missing.forEach{measured+=it+" · tidak dilaporkan oleh gateway"}
+        return BenchmarkReport(report+"\n\nExact-contract benchmark (bukan skor IQ):\n"+measured.joinToString("\n"),completed,partial,unavailable)
     }
     suspend fun setup(context:Context,requested:String,emit:(String,String)->Unit):String=withContext(Dispatchers.IO){
         val packages=packages(requested)
