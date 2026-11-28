@@ -155,7 +155,7 @@ internal fun shouldShowTodayLocationIntro(active:Boolean,permissionGranted:Boole
 @Composable internal fun TodayScreen(
     active:Boolean,onBack:()->Unit,
     onDialogVisibilityChange:(Boolean)->Unit={},
-    memoryEnabled:Boolean=false,onTutorialTry:(String)->Unit={},tutorialProviders:List<Pair<String,String>> = emptyList()
+    memoryEnabled:Boolean=false,onTutorialTry:(String)->Unit={},tutorialProviders:List<Pair<String,String>> = emptyList(),startupPermissionEpoch:Int=0
 ) {
     val context=LocalContext.current
     val repo=remember(context) { TodayRepository(context) }
@@ -218,15 +218,9 @@ internal fun shouldShowTodayLocationIntro(active:Boolean,permissionGranted:Boole
             grants[Manifest.permission.ACCESS_FINE_LOCATION]==true
         epoch++
     }
-    LaunchedEffect(active) {
-        if(active) {
-            permissionLocation=hasTodayLocationPermission(context)
-            if(shouldShowTodayLocationIntro(active,permissionLocation,introShown) && !permissionPrefs.getBoolean("today_all_permissions_intro_shown",false)) explainLocation()
-            else if(permissionLocation && !introShown) {
-                introShown=true
-                permissionPrefs.edit().putBoolean("today_all_permissions_intro_shown",true).apply()
-            }
-        }
+    // Startup owns the automatic permission prompt; the weather card remains a manual retry.
+    LaunchedEffect(active,startupPermissionEpoch) {
+        if(active) permissionLocation=hasTodayLocationPermission(context)
     }
 
     LaunchedEffect(active,detailWindow) {
