@@ -46,13 +46,27 @@ internal object TutorialIntelligence {
     }
     enum class Builder(val label:String){ VIDEO("Video"),PDF("PDF"),DOCX("DOCX"),XLSX("Excel"),PPTX("PPTX"),JSON("JSON"),IMAGE("Studio"),RESEARCH("Research"),PROJECT("Project"),TEAM("Team"),PYTHON("Python") }
     data class Request(val type:Builder,val subject:String,val seconds:Int=10,val resolution:String="720p",val fps:Int=24,val ratio:String="16:9")
+    fun builderNeeds(type:Builder):Set<TutorialRegistry.Need>{
+        val native=TutorialRegistry.Need.NATIVE
+        val internet=TutorialRegistry.Need.INTERNET
+        val kali=TutorialRegistry.Need.KALI
+        return when(type){
+            Builder.VIDEO->setOf(native,kali,TutorialRegistry.Need.FFMPEG)
+            Builder.PYTHON->setOf(native,kali,TutorialRegistry.Need.PYTHON)
+            Builder.PROJECT->setOf(native,internet,kali)
+            Builder.TEAM->setOf(native,internet,kali,TutorialRegistry.Need.HERMES,TutorialRegistry.Need.OPENCODE)
+            Builder.IMAGE->setOf(native,internet,TutorialRegistry.Need.STUDIO)
+            else->setOf(native,internet)
+        }
+    }
     fun build(r:Request):String{
         val topic=r.subject.trim()
-        require(topic.isNotBlank()&&topic.length<=2000&&!topic.contains('\u0000'))
+        require(topic.isNotBlank()){ "Masukkan topik, objektif atau kod dahulu." }
+        require(topic.length<=2000&&!topic.contains('\u0000')){"Topik mesti tidak melebihi 2000 aksara dan bebas aksara NUL."}
         val command=when(r.type){
             Builder.VIDEO->{
-                require(r.seconds in 1..300&&r.resolution in AutonomousVideo.resolutions&&r.fps in AutonomousVideo.frameRates&&r.ratio in AutonomousVideo.ratios)
-                require(!topic.contains('\n')&&!topic.contains('\r'))
+                require(r.seconds in 1..300&&r.resolution in AutonomousVideo.resolutions&&r.fps in AutonomousVideo.frameRates&&r.ratio in AutonomousVideo.ratios){"Pilih durasi 1–300 saat, 720p/1080p, 24/30 FPS dan nisbah 16:9/9:16."}
+                require(!topic.contains('\n')&&!topic.contains('\r')){"Subjek video mesti satu baris."}
                 val objective="buat video animasi "+topic+" "+r.seconds+" saat "+r.resolution+" "+r.fps+" FPS "+r.ratio
                 val spec=AutonomousVideo.spec(objective)
                 val short=if(r.resolution=="720p")720 else 1080
@@ -118,5 +132,6 @@ internal object TutorialIntelligence {
         "Autonomous Workspace V7–V15" to "Project DAG, native Office exports, research, agent teams dan Studio pipeline.",
         "Autonomous Master V6" to "Dynamic scene, Python runtime dan advanced media execution.",
         "Tutorial V1–V10" to "Kad Today, jam/cuaca gabungan, registry offline, carian, contoh dan draf chat.",
-        "Tutorial V11–V20" to "Intent search, command builder, readiness, guided steps, troubleshooting, local knowledge dan parser checks.")
+        "Tutorial V11–V20" to "Intent search, command builder, readiness, guided steps, troubleshooting, local knowledge dan parser checks.",
+        "Tutorial V21" to "Kad jam dan cuaca berasingan, glyph tutorial khusus, validasi input dan panduan setup mengikut jenis arahan.")
 }
