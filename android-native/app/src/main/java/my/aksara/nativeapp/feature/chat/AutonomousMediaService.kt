@@ -206,7 +206,7 @@ class AutonomousMediaService:Service(){
             if(!AutonomousTaskQueue.canRecover(workContext?:return false,id))return false
             AutonomousTaskQueue.pause(work.id,paused);return true
         }
-        private var workContext:Context?=null
+        @Volatile private var workContext:Context?=null
         private fun prefs(context:Context)=context.getSharedPreferences("autonomous_runtime_receipts",Context.MODE_PRIVATE)
         internal fun receipt(context:Context,id:String):String? {
             val state=prefs(context).getString(id,null)?:return null
@@ -215,8 +215,24 @@ class AutonomousMediaService:Service(){
                 if(project!=null&&(AutonomousWorkspace.canRecover(context,project)||AutonomousTaskQueue.canRecover(context,project)))"recoverable" else "interrupted"
             }else state
         }
+        internal fun resumeHint(context:Context,id:String):String?{
+            val project=prefs(context).getString("resume:"+id,null)?:return null
+            return if(AutonomousTaskQueue.exists(context,project))"/agent queue resume: "+project else if(AutonomousWorkspace.canRecover(context,project))"/agent projectresume: "+project else null
+        }
         private fun record(context:Context,id:String,state:String){
-            prefs(context).edit().putString(id,state).commit()
+            val p=prefs(context)
+            val edit=p.edit().putString(id,state)
+            if(state=="running")edit.putLong("started:"+id,System.currentTimeMillis())
+            if(state !in setOf("queued","running"))edit.putLong("finished:"+id,System.currentTimeMillis())
+            edit.commit()
+        }
+        internal fun history(context:Context):String{
+            val p=prefs(context)
+            return p.all.entries.filter{(k,v)->v is String&&runCatching{UUID.fromString(k).toString()==k}.getOrDefault(false)}
+                .sortedByDescending{p.getLong("finished:"+it.key,p.getLong("started:"+it.key,0L))}.take(30).joinToString("\n"){(id,_)->
+                    val start=p.getLong("started:"+id,0L);val end=p.getLong("finished:"+id,System.currentTimeMillis())
+                    id+" · "+receipt(context,id)+" · "+if(start>0)(end-start).coerceAtLeast(0).toString()+" ms" else "not started"
+                }.ifBlank{"Tiada rekod runtime."}
         }
         internal suspend fun runWork(context:Context,id:String,media:Boolean,progress:(String,String)->Unit,timeoutMs:Long=2_100_000L,resumeProjectId:String?=null,execute:suspend ((String,String)->Unit)->File):File=coroutineScope{
             require(UUID.fromString(id).toString()==id)
@@ -227,6 +243,7 @@ class AutonomousMediaService:Service(){
             try {
                 prefs(app).edit().putString("resume:"+id,resumeProjectId).commit()
                 record(app,id,"queued")
+                runCatching{AutonomousRecoveryWorker.schedule(app,id)}
                 mutable.value=Snapshot(id,"queued")
                 app.startForegroundService(Intent(app,AutonomousMediaService::class.java).putExtra(EXTRA_ID,id))
             }catch(e:Exception){
@@ -374,6 +391,7 @@ class AutonomousMediaService:Service(){
     private fun finish(work:Work,manager:NotificationManager,state:String){
         if(current?.id!=work.id)return
         record(this,work.id,state)
+        runCatching{AutonomousRecoveryWorker.cancel(this,work.id)}
         AutonomousProcessSupervisor.stopAll()
         AutonomousTaskQueue.pause(work.id,false)
         val prior=mutable.value
