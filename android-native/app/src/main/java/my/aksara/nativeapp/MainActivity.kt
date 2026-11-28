@@ -28,6 +28,11 @@ class MainActivity : ComponentActivity() {
         my.aksara.nativeapp.feature.chat.AutonomousMediaService.openFromIntent(intent)
         launchRequest.value=runCatching{NativeEntry.parse(intent)}.getOrNull()
     }
+    private val permissionReady=MutableStateFlow(false)
+    private fun refreshEntryPermissions(){
+        permissionReady.value=AksaraEntryPermissions.missing(this).isEmpty()
+        my.aksara.nativeapp.feature.chat.DeviceLinkForeground.active.value=permissionReady.value&&!vaultLocked.value&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+    }
     private val vaultLocked=MutableStateFlow(false)
     private val vaultEnabled=MutableStateFlow(false)
     private val vaultStatus=MutableStateFlow("")
@@ -119,11 +124,14 @@ class MainActivity : ComponentActivity() {
         vaultLocked.value=enabled
         if(savedInstanceState==null) launchRequest.value=runCatching{NativeEntry.parse(intent)}.getOrNull()
         runCatching { NativeEntry.shortcuts(this) }
+        refreshEntryPermissions()
         setContent {
             val request by launchRequest.collectAsStateWithLifecycle()
             val locked by vaultLocked.collectAsStateWithLifecycle()
+            val permissionsGranted by permissionReady.collectAsStateWithLifecycle()
             val notice by vaultStatus.collectAsStateWithLifecycle()
-            if(locked) my.aksara.nativeapp.feature.chat.AksaraVaultGate(notice){authenticateVault{vaultLocked.value=false;my.aksara.nativeapp.feature.chat.DeviceLinkForeground.active.value=lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)}}
+            if(locked) my.aksara.nativeapp.feature.chat.AksaraVaultGate(notice){authenticateVault{vaultLocked.value=false;refreshEntryPermissions()}}
+            else if(!permissionsGranted) AksaraPermissionGate(::refreshEntryPermissions)
             else AksaraApp(vm=my.aksara.nativeapp.feature.chat.ChatRuntimeOwner.model(application),nativeRequest=request,onNativeConsumed={ id -> if(launchRequest.value?.id==id)launchRequest.value=null })
         }
         // Debug-only, explicit opt-in. Never record personal content or location.
@@ -134,7 +142,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onResume(){super.onResume();my.aksara.nativeapp.feature.chat.DeviceLinkForeground.active.value=!vaultLocked.value}
+    override fun onResume(){super.onResume();refreshEntryPermissions()}
     override fun onPause(){my.aksara.nativeapp.feature.chat.DeviceLinkForeground.active.value=false;super.onPause()}
     override fun onStop() {
         backgroundAt=android.os.SystemClock.elapsedRealtime()
