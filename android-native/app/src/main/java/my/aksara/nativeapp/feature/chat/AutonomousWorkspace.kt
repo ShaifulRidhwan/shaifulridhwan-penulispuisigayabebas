@@ -147,9 +147,9 @@ internal object AutonomousWorkspace {
         }.getOrNull()}
         return if(rows.isEmpty())"Tiada projek tersimpan." else rows.joinToString("\n")
     }
-    private suspend fun plan(api:ChatApi,objective:String):Plan {
+    private suspend fun plan(context:Context,api:ChatApi,objective:String):Plan {
         val prompt="Plan the requested local project as a dependency DAG. Return only JSON {\"title\":\"...\",\"steps\":[{\"id\":\"s1\",\"operation\":\"RESEARCH|VIDEO|PDF|DOCX|REPORT|CODE|TEXT|CSV|JSON|HTML|XLSX|PPTX|IMAGE\",\"objective\":\"specific deliverable request\",\"dependsOn\":[]}]}."+
-            " 1–32 steps. Include each explicitly requested deliverable exactly once; use RESEARCH for evidence collection and make derived reports depend on it. VIDEO is a silent procedural animation. CODE is Python source, not execution. CSV/XLSX need tabular JSON data; PPTX is editable slides; HTML is static report. IMAGE generates a Studio image only when user asks for an image or image-based video; make the video depend on the image if the user requests it as background. For software requiring build/tests or unsupported external action, don't pretend it ran; user can use explicit /agent run project: instead. Do not request shell, arbitrary paths, agents or credentials. Preserve requested durations, dimensions, language and data. Task: "+objective
+            " 1–32 steps. Include each explicitly requested deliverable exactly once; use RESEARCH for evidence collection and make derived reports depend on it. VIDEO is a silent procedural animation. CODE is Python source, not execution. CSV/XLSX need tabular JSON data; PPTX is editable slides; HTML is static report. IMAGE generates a Studio image only when user asks for an image or image-based video; make the video depend on the image if the user requests it as background. For software requiring build/tests or unsupported external action, don't pretend it ran; user can use explicit /agent run project: instead. Do not request shell, arbitrary paths, agents or credentials. Preserve requested durations, dimensions, language and data. Runtime inventory (detection only):\n"+AutonomousRuntimeCatalog.inventory(context)+"\nObserved operation metrics:\n"+AutonomousRuntimeCatalog.metrics()+"\nTask: "+objective
         val result=withTimeout(150_000){decode(DeepResearchEngine.query(api,prompt).reply)}
         require(result.steps.none{it.operation==Operation.IMAGE}||Regex("""\b(?:imej|gambar|image|ilustrasi|studio)\b""",RegexOption.IGNORE_CASE).containsMatchIn(objective)){"Studio memerlukan permintaan imej daripada pengguna."}
         return result
@@ -185,6 +185,8 @@ internal object AutonomousWorkspace {
         repeat(if(step.operation in setOf(Operation.VIDEO,Operation.IMAGE))1 else 2){
             currentCoroutineContext().ensureActive()
             val id=UUID.randomUUID().toString()
+            val started=android.os.SystemClock.elapsedRealtime()
+            val metric="autonomous.operation."+step.operation.name.lowercase()
             try{
                 val output=if(step.operation==Operation.RESEARCH){
                     emit("autonomous.research","running")
@@ -196,10 +198,11 @@ internal object AutonomousWorkspace {
                         (if(kind==AutonomousCore.Kind.IMAGE)step.objective else objective)+(if(failure==null)"" else "\nPrevious export failed validation. Produce a valid artifact in the exact required format."),background)
                     AutonomousCore.executeInline(context,api,id,task){_,_->} to true
                 }
+                NativeRuntimeBus.publish(metric,if(output.second)"ok" else "partial",android.os.SystemClock.elapsedRealtime()-started,true)
                 return StepOutput(id,output.first,output.second)
-            }catch(e:TimeoutCancellationException){failure=e}
+            }catch(e:TimeoutCancellationException){failure=e;NativeRuntimeBus.publish(metric,"timeout",android.os.SystemClock.elapsedRealtime()-started,true)}
             catch(e:CancellationException){throw e}
-            catch(e:Exception){failure=e}
+            catch(e:Exception){failure=e;NativeRuntimeBus.publish(metric,"unavailable",android.os.SystemClock.elapsedRealtime()-started,true)}
         }
         throw IllegalStateException("Langkah "+step.id+" gagal selepas percubaan pengesahan.",failure)
     }
@@ -217,7 +220,7 @@ internal object AutonomousWorkspace {
         }else{
             emit("autonomous.project.plan","running")
             input=task.objective
-            plan=plan(api,input)
+            plan=plan(context,api,input)
             receipts=JSONObject()
             withContext(Dispatchers.IO){require(folder.mkdir());save(folder,plan,receipts,"planned",input)}
             emit("autonomous.project.plan","returned")
@@ -238,7 +241,8 @@ internal object AutonomousWorkspace {
                 val next=ready(plan.steps,completed.keys).filter{it.id !in failed}
                 if(next.isEmpty())break
                 val heavy=next.firstOrNull{it.operation in setOf(Operation.VIDEO,Operation.RESEARCH,Operation.IMAGE)}
-                val batch=if(heavy!=null)listOf(heavy)else next.take(NativeResourceGovernor.parallelism(context).coerceIn(1,2))
+                val degraded=next.any{step->NativeRuntimeBus.state.value.metrics["autonomous.operation."+step.operation.name.lowercase()]?.let{it.calls>=2&&it.success*2<it.calls}==true}
+                val batch=if(heavy!=null)listOf(heavy)else next.take(if(degraded)1 else NativeResourceGovernor.parallelism(context).coerceIn(1,2))
                 val outcome=supervisorScope{
                     batch.map{step->
                         val prerequisites=step.dependsOn.map{completed.getValue(it)}
