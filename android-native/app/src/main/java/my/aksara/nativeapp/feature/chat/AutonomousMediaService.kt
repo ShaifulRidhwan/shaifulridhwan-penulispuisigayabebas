@@ -165,12 +165,12 @@ class AutonomousMediaService:Service(){
         private const val NOTIFICATION=6107
         private const val CANCEL="my.aksara.nativeapp.CANCEL_AUTONOMOUS"
         private val pending=AtomicReference<Work?>(null)
-        internal suspend fun runWork(context:Context,id:String,media:Boolean,progress:(String,String)->Unit,execute:suspend ((String,String)->Unit)->File):File{
+        internal suspend fun runWork(context:Context,id:String,media:Boolean,progress:(String,String)->Unit,timeoutMs:Long=2_100_000L,execute:suspend ((String,String)->Unit)->File):File{
             val work=Work(id,media,progress,CompletableDeferred(),execute)
             require(pending.compareAndSet(null,work)){"Tugasan Autonomous lain masih berjalan."}
             try{
                 context.startForegroundService(Intent(context,AutonomousMediaService::class.java))
-                return withTimeout(2_100_000){work.result.await()}
+                return withTimeout(timeoutMs){work.result.await()}
             }finally{
                 if(!work.result.isCompleted){work.result.cancel();context.stopService(Intent(context,AutonomousMediaService::class.java))}
                 pending.compareAndSet(work,null)
