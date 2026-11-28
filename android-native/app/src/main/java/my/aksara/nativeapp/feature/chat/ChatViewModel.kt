@@ -378,6 +378,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                             "**Aksara Autonomous · workspace**\n\n"+withContext(Dispatchers.IO){
                                 when(AutonomousCore.statusMode(question)){
                                     "stop"->if(AutonomousMediaService.stop(ctx))"Stop dihantar kepada tugasan aktif." else "Tiada tugasan aktif."
+                                    "skills"->AutonomousRuntimeCatalog.inventory(ctx)
+                                    "metrics"->AutonomousRuntimeCatalog.metrics()
                                     "capabilities"->AutonomousWorkspace.capabilities(ctx)
                                     "projects"->AutonomousWorkspace.status(ctx)
                                     else->AutonomousJournal.status(ctx)+"\n\nProjects:\n"+AutonomousWorkspace.status(ctx)
