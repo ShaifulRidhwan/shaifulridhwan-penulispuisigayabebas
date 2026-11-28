@@ -155,7 +155,7 @@ internal fun shouldShowTodayLocationIntro(active:Boolean,permissionGranted:Boole
 @Composable internal fun TodayScreen(
     active:Boolean,onBack:()->Unit,
     onDialogVisibilityChange:(Boolean)->Unit={},
-    memoryEnabled:Boolean=false,onTutorialTry:(String)->Unit={},tutorialProviders:List<Pair<String,String>> = emptyList(),startupPermissionEpoch:Int=0
+    memoryEnabled:Boolean=false,onTutorialTry:(String)->Unit={},tutorialProviders:List<Pair<String,String>> = emptyList()
 ) {
     val context=LocalContext.current
     val repo=remember(context) { TodayRepository(context) }
@@ -219,7 +219,7 @@ internal fun shouldShowTodayLocationIntro(active:Boolean,permissionGranted:Boole
         epoch++
     }
     // Startup owns the automatic permission prompt; the weather card remains a manual retry.
-    LaunchedEffect(active,startupPermissionEpoch) {
+    LaunchedEffect(active) {
         if(active) permissionLocation=hasTodayLocationPermission(context)
     }
 
@@ -286,6 +286,19 @@ internal fun shouldShowTodayLocationIntro(active:Boolean,permissionGranted:Boole
     val dateFormatter=remember { DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy",malay) }
     val timeFormatter=remember { DateTimeFormatter.ofPattern("HH:mm") }
     val dateLabel=remember(clock.toLocalDate()) { clock.format(dateFormatter) }
+    val calendarDay=clock.toLocalDate()
+    val malaysiaEvent by produceState<String>("Memuat kalendar Malaysia…",active,calendarDay,epoch){
+        if(!active)return@produceState
+        val local=MalaysiaCalendarEvents.deviceEvents(context,calendarDay)
+        val localNext=MalaysiaCalendarEvents.next(local,calendarDay)
+        val feed=if(localNext==null)detailRepo.malaysiaCalendar(force=epoch>0)else null
+        val event=localNext?:MalaysiaCalendarEvents.next(feed?.value.orEmpty(),calendarDay)
+        value=when{
+            event!=null->(if(event.date==calendarDay)"Hari ini: " else event.date.format(DateTimeFormatter.ofPattern("d MMM",malay))+" · ")+event.title.take(56)+(if(feed?.freshness==TodayFreshness.STALE)" · cache" else "")
+            feed?.value==null->"Kalendar Malaysia belum tersedia"
+            else->"Tiada acara akan datang dalam sumber"
+        }
+    }
     val prayerNow=LocalTime.now(malaysiaZone)
     val countdown=nextPrayer(dashboard.prayer?.value,prayerNow)
     LaunchedEffect(active, dashboard.weather, dashboard.prayer, permissionLocation, manualPrayerZone) {
@@ -351,6 +364,9 @@ internal fun shouldShowTodayLocationIntro(active:Boolean,permissionGranted:Boole
                             AksaraText(clock.format(timeFormatter),size=if(compact)25f else 33f,line=if(compact)29f else 37f,weight=650)
                             AksaraText(if(compact)clock.format(DateTimeFormatter.ofPattern("d MMM yyyy",malay))else dateLabel,
                                 size=if(compact)9f else 10.2f,line=if(compact)12f else 14f,color=todayMuted)
+                            Spacer(Modifier.height(if(compact)3.dp else 6.dp))
+                            AksaraText("Kalendar Malaysia",size=if(compact)8f else 9f,line=11f,weight=650,color=todayGold)
+                            AksaraText(malaysiaEvent,size=if(compact)8f else 9.5f,line=12f,color=todayMuted)
                         }
                     }
                     AksaraGlassSurface(Modifier.weight(1f).fillMaxHeight()
