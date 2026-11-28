@@ -89,38 +89,6 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
     var uploadJob by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
     val uploader = remember(context) { LargeUploadClient() }
-    var startupPermissionEpoch by remember { mutableIntStateOf(0) }
-    val startupPermissions=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){ _ ->
-        startupPermissionEpoch++
-        // Denial is not a chat failure. Android Settings can change permission later.
-    }
-    LaunchedEffect(Unit){
-        val prefs=context.getSharedPreferences("aksara_startup_permissions",Context.MODE_PRIVATE)
-        val missing=mutableListOf<String>()
-        val granted=android.content.pm.PackageManager.PERMISSION_GRANTED
-        if(android.os.Build.VERSION.SDK_INT>=33 &&
-            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=granted &&
-            !prefs.getBoolean("notifications_asked",false)){
-            missing+=android.Manifest.permission.POST_NOTIFICATIONS
-        }
-        if(context.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)!=granted &&
-            context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)!=granted &&
-            !prefs.getBoolean("location_asked",false)){
-            missing+=android.Manifest.permission.ACCESS_COARSE_LOCATION
-            missing+=android.Manifest.permission.ACCESS_FINE_LOCATION
-        }
-        if(missing.isNotEmpty()){
-            withFrameNanos { }
-            prefs.edit().apply{
-                if(android.Manifest.permission.POST_NOTIFICATIONS in missing)putBoolean("notifications_asked",true)
-                if(android.Manifest.permission.ACCESS_COARSE_LOCATION in missing)putBoolean("location_asked",true)
-            }.apply()
-            if(android.Manifest.permission.ACCESS_COARSE_LOCATION in missing)
-                context.getSharedPreferences("aksara_today_v1_permissions",Context.MODE_PRIVATE)
-                    .edit().putBoolean("today_all_permissions_intro_shown",true).apply()
-            startupPermissions.launch(missing.toTypedArray())
-        }
-    }
     var exportSelectedSessionId by rememberSaveable { mutableStateOf<String?>(null) }
     val exportPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument(SessionTransferCodec.MIME)) { uri ->
@@ -251,7 +219,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
         userScrollEnabled=!overlayVisible && !todayDialogVisible && !linuxDialogVisible && !keyboardOpen
     ) { page ->
       if(page==0) {
-        TodayScreen(active=pagerState.currentPage==0,startupPermissionEpoch=startupPermissionEpoch,onBack={
+        TodayScreen(active=pagerState.currentPage==0,onBack={
             scope.launch {
                 pagerState.animateScrollToPage(
                     1,animationSpec=androidx.compose.animation.core.spring(
