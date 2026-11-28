@@ -43,7 +43,7 @@ internal object AutonomousVideo {
             hd->1080 to 1920
             else->720 to 1280
         }
-        val fps=Regex("""(\\d{1,3})\\s*fps\\b""",RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.toInt()?:24
+        val fps=Regex("""(\d{1,3})\s*fps\b""",RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.toInt()?:24
         require(fps in setOf(24,30,60)){"Pilih 24, 30 atau 60 FPS."}
         return Spec(duration,if(portrait||square)short else long,if(portrait)long else short,
             scene?:AutonomousScene.Plan(AutonomousScene.Style.PROMO,"Aksara A.I."),fps)
@@ -200,7 +200,7 @@ class AutonomousMediaService:Service(){
             try{
                 val file=work.execute{step,state->
                     work.progress(step,state)
-                    if(state=="running")manager.notify(NOTIFICATION,notification(when(step){"autonomous.scene"->"Merancang scene";"autonomous.render"->"Rendering FFmpeg";"autonomous.verify"->"Mengesahkan MP4";"autonomous.hermes"->"Hermes Agent";"autonomous.opencode"->"OpenCode";"autonomous.export"->"Menjana fail";else->"Menjalankan tugasan"}))
+                    if(state=="running")manager.notify(NOTIFICATION,notification(when(step){"autonomous.scene"->"Merancang scene";"autonomous.render"->"Rendering FFmpeg";"autonomous.verify"->"Mengesahkan MP4";"autonomous.hermes"->"Hermes Agent";"autonomous.opencode"->"OpenCode";"autonomous.python"->"Python Runtime";"autonomous.export"->"Menjana fail";else->"Menjalankan tugasan"}))
                 }
                 work.result.complete(file)
             }catch(e:CancellationException){work.result.cancel(e);throw e}
