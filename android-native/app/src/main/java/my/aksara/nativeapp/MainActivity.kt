@@ -90,7 +90,10 @@ class MainActivity : ComponentActivity() {
             .create()
         dialog.setOnDismissListener{if(permissionDialog===dialog)permissionDialog=null}
         permissionDialog=dialog
-        dialog.show()
+        try{dialog.show()}catch(e:Exception){
+            permissionDialog=null
+            android.util.Log.w("AksaraPermissions","Permission explanation could not open",e)
+        }
     }
     private val vaultLocked=MutableStateFlow(false)
     private val vaultEnabled=MutableStateFlow(false)
@@ -113,7 +116,12 @@ class MainActivity : ComponentActivity() {
             vaultStatus.value=if(next)"Kunci akses aktif." else "Kunci akses dimatikan."
         }
     }
-    internal fun lockVault(){if(vaultEnabled.value){my.aksara.nativeapp.feature.chat.DeviceLinkForeground.active.value=false;vaultLocked.value=true;vaultStatus.value=""}}
+    internal fun lockVault(){if(vaultEnabled.value){
+        chatReady=false
+        window.decorView.removeCallbacks(permissionStep)
+        permissionDialog?.dismiss();permissionDialog=null
+        my.aksara.nativeapp.feature.chat.DeviceLinkForeground.active.value=false;vaultLocked.value=true;vaultStatus.value=""
+    }}
     private fun authenticateVault(success:()->Unit){
         if(authentication!=null)return
         val manager=getSystemService(android.hardware.biometrics.BiometricManager::class.java)
