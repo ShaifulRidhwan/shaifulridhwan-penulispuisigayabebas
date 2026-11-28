@@ -155,7 +155,7 @@ internal object AutonomousWorkspace {
     private suspend fun plan(context:Context,api:ChatApi,objective:String):Plan {
         val prompt="Plan the requested local project as a dependency DAG. Return only JSON {\"title\":\"...\",\"steps\":[{\"id\":\"s1\",\"operation\":\"RESEARCH|VIDEO|PDF|DOCX|REPORT|CODE|TEXT|CSV|JSON|HTML|XLSX|PPTX|IMAGE\",\"objective\":\"specific deliverable request\",\"dependsOn\":[]}]}."+
             " 1–32 steps. Include each explicitly requested deliverable exactly once; use RESEARCH for evidence collection and make derived reports depend on it. VIDEO is a silent procedural animation. CODE is Python source, not execution. CSV/XLSX need tabular JSON data; PPTX is editable slides; HTML is static report. IMAGE generates a Studio image only when user asks for an image or image-based video; make the video depend on the image if the user requests it as background. For software requiring build/tests or unsupported external action, don't pretend it ran; user can use explicit /agent run project: instead. Do not request shell, arbitrary paths, agents or credentials. Preserve requested durations, dimensions, language and data. Runtime inventory (detection only):\n"+AutonomousRuntimeCatalog.inventory(context)+"\nObserved operation metrics:\n"+AutonomousRuntimeCatalog.metrics()+"\nTask: "+objective
-        val result=withTimeout(150_000){decode(DeepResearchEngine.query(api,prompt).reply)}
+        val result=withTimeout(150_000){decode(AutonomousRuntimeCatalog.query(api,prompt).reply)}
         require(result.steps.none{it.operation==Operation.IMAGE}||Regex("""\b(?:imej|gambar|image|ilustrasi|studio)\b""",RegexOption.IGNORE_CASE).containsMatchIn(objective)){"Studio memerlukan permintaan imej daripada pengguna."}
         return result
     }
@@ -164,7 +164,7 @@ internal object AutonomousWorkspace {
         val failures=mutableListOf<String>()
         for(angle in DeepResearchEngine.angles){
             try{
-                val answer=withTimeout(150_000){DeepResearchEngine.query(api,DeepResearchEngine.prompt(topic,angle))}
+                val answer=withTimeout(150_000){AutonomousRuntimeCatalog.query(api,DeepResearchEngine.prompt(topic,angle))}
                 findings+=DeepResearchEngine.Finding(angle,answer)
                 if(answer.sources.isEmpty()||answer.evidenceLevel in setOf("no_external_evidence","links_only"))failures+=angle+": bukti belum mencukupi"
             }catch(e:TimeoutCancellationException){failures+=angle+": timeout"}
@@ -173,7 +173,7 @@ internal object AutonomousWorkspace {
         }
         require(findings.isNotEmpty()){"Tiada hasil penyelidikan diterima."}
         val evidence=findings.joinToString("\n\n"){it.angle+"\n"+it.answer.reply.take(6500)+"\n"+it.answer.sources.joinToString("\n"){s->s.second}}.take(24000)
-        val summary=try{withTimeout(150_000){DeepResearchEngine.query(api,"Sintesis bukti berikut; jangan cipta sumber. "+evidence,synthesis=true)}}catch(e:TimeoutCancellationException){failures+="Sintesis timeout";null}catch(e:CancellationException){throw e}catch(_:Exception){failures+="Sintesis gagal";null}
+        val summary=try{withTimeout(150_000){AutonomousRuntimeCatalog.query(api,"Sintesis bukti berikut; jangan cipta sumber. "+evidence,synthesis=true)}}catch(e:TimeoutCancellationException){failures+="Sintesis timeout";null}catch(e:CancellationException){throw e}catch(_:Exception){failures+="Sintesis gagal";null}
         val report=DeepResearchEngine.report(topic,findings,summary,failures)
         emit("autonomous.research",if(failures.isEmpty())"returned" else "partial")
         return withContext(Dispatchers.IO){AutonomousArtifacts.create(context,id,AutonomousCore.Kind.REPORT,report.take(100000))} to failures.isEmpty()
