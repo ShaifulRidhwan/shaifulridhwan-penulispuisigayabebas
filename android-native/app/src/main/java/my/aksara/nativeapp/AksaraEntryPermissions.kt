@@ -18,6 +18,8 @@ internal object AksaraEntryPermissions {
     }
     fun missing(sdk:Int,check:(String)->Boolean)=requirements(sdk).filterNot{it.granted(check)}.flatMap{it.permissions}
     fun missing(context:Context)=missing(Build.VERSION.SDK_INT){context.checkSelfPermission(it)==PackageManager.PERMISSION_GRANTED}
+    fun deniedGroup(sdk:Int,requested:List<String>,check:(String)->Boolean):Boolean =
+        requirements(sdk).any{r->r.permissions.any{it in requested}&&!r.granted(check)}
     fun nextGroup(sdk:Int,attempted:Set<String>,check:(String)->Boolean):List<String> =
         requirements(sdk).firstOrNull{r->!r.granted(check)&&r.permissions.none{it in attempted}}?.permissions.orEmpty()
     fun nextGroup(context:Context,attempted:Set<String>)=nextGroup(Build.VERSION.SDK_INT,attempted){context.checkSelfPermission(it)==PackageManager.PERMISSION_GRANTED}
