@@ -18,6 +18,8 @@ import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 
+internal class AutonomousRenderException(message:String,cause:Throwable?=null):Exception(message,cause)
+
 /** Explicit, local-only video job. Never turn model/user text into executable shell. */
 internal object AutonomousVideo {
     data class Spec(val seconds:Int,val width:Int,val height:Int,
@@ -83,12 +85,13 @@ internal object AutonomousVideo {
                 put("PROOT_LOADER",AksaraLinuxRuntime.loader(context).absolutePath);put("PROOT_NO_SECCOMP","1");put("PROOT_TMP_DIR",context.cacheDir.absolutePath)
                 put("PROOT_L2S_DIR",l2s.absolutePath);put("TMPDIR","/tmp")
             }
-            val running=builder.start();process=running
+            val running=try{builder.start()}catch(e:java.io.IOException){throw AutonomousRenderException("FFmpeg tidak dapat dimulakan.",e)};process=running
             coroutineScope {
                 val writer=async(Dispatchers.IO) {
                     val bitmap=Bitmap.createBitmap(spec.width,spec.height,Bitmap.Config.ARGB_8888)
                     try {
                         val canvas=Canvas(bitmap)
+                        require(bitmap.rowBytes==spec.width*4){"Format buffer video tidak sepadan."}
                         val bytes=ByteArray(bitmap.byteCount)
                         val buffer=java.nio.ByteBuffer.wrap(bytes)
                         running.outputStream.buffered(64*1024).use { stream ->
@@ -110,13 +113,15 @@ internal object AutonomousVideo {
                         delay(200)
                     }
                     writer.await()
+                } catch(e:java.io.IOException){
+                    throw AutonomousRenderException("Sambungan frame ke FFmpeg terputus.",e)
                 } finally {
                     // Destroy the consumer before waiting for a writer blocked on a full pipe.
                     if(running.isAlive)running.destroyForcibly()
                     writer.cancel()
                 }
             }
-            require(running.exitValue()==0&&output.length() in 1..MAX_BYTES){"FFmpeg gagal menghasilkan video."}
+            if(running.exitValue()!=0||output.length() !in 1..MAX_BYTES)throw AutonomousRenderException("FFmpeg gagal menghasilkan video.")
             progress("autonomous.render","returned");progress("autonomous.verify","running")
             val retriever=MediaMetadataRetriever()
             try{
