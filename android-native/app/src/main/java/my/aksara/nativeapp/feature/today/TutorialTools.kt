@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import my.aksara.nativeapp.core.design.*
 import my.aksara.nativeapp.feature.chat.AutonomousRuntimeCatalog
+import my.aksara.nativeapp.feature.chat.AutonomousVideo
 import my.aksara.nativeapp.feature.chat.ProviderConnectionStatus
 
 internal val tutorialTools=listOf("builder" to "Command Builder","readiness" to "Runtime Readiness","fix" to "Troubleshooting","tests" to "Capability Testing","changes" to "What's New")
@@ -147,11 +148,11 @@ internal val tutorialTools=listOf("builder" to "Command Builder","readiness" to 
             AksaraText("Durasi (1–300 saat)",size=11f,color=AksaraColors.muted)
             ToolInput(seconds,{seconds=it.filter(Char::isDigit).take(3)},"10")
             AksaraText("Resolusi",size=11f,color=AksaraColors.muted)
-            ToolChoice(listOf("720p","1080p","1440p","4K"),resolution){resolution=it}
+            ToolChoice(AutonomousVideo.resolutions,resolution){resolution=it}
             AksaraText("FPS",size=11f,color=AksaraColors.muted)
-            ToolChoice(listOf("24","30","60"),fps){fps=it}
+            ToolChoice(AutonomousVideo.frameRates.map{it.toString()},fps){fps=it}
             AksaraText("Nisbah",size=11f,color=AksaraColors.muted)
-            ToolChoice(listOf("16:9","9:16","1:1"),ratio){ratio=it}
+            ToolChoice(AutonomousVideo.ratios,ratio){ratio=it}
         }
         result.getOrNull()?.let{command->
             AksaraGlassSurface(Modifier.fillMaxWidth(),radius=12.dp){AksaraText(command,Modifier.padding(12.dp),size=12f,line=18f,color=AksaraColors.gold)}
