@@ -103,7 +103,7 @@ internal object AutonomousVideo {
                 put("PROOT_LOADER",AksaraLinuxRuntime.loader(context).absolutePath);put("PROOT_NO_SECCOMP","1");put("PROOT_TMP_DIR",context.cacheDir.absolutePath)
                 put("PROOT_L2S_DIR",l2s.absolutePath);put("TMPDIR","/tmp")
             }
-            val running=try{builder.start()}catch(e:java.io.IOException){throw AutonomousRenderException("FFmpeg tidak dapat dimulakan.",e)};process=running
+            val running=try{AutonomousProcessSupervisor.track(builder.start(),"FFmpeg")}catch(e:java.io.IOException){throw AutonomousRenderException("FFmpeg tidak dapat dimulakan.",e)};process=running
             coroutineScope {
                 val writer=async(Dispatchers.IO) {
                     val bitmap=Bitmap.createBitmap(spec.width,spec.height,Bitmap.Config.ARGB_8888)
@@ -158,7 +158,7 @@ internal object AutonomousVideo {
             ensureActive();progress("autonomous.verify","returned")
             success=true;output
         }finally{
-            process?.let{if(it.isAlive)it.destroyForcibly()}
+            AutonomousProcessSupervisor.release(process)
             background?.recycle()
             log.delete()
             if(!success){output.delete();folder.delete()}
@@ -374,6 +374,7 @@ class AutonomousMediaService:Service(){
     private fun finish(work:Work,manager:NotificationManager,state:String){
         if(current?.id!=work.id)return
         record(this,work.id,state)
+        AutonomousProcessSupervisor.stopAll()
         AutonomousTaskQueue.pause(work.id,false)
         val prior=mutable.value
         mutable.value=Snapshot(work.id,state,prior?.takeIf{it.id==work.id}?.steps.orEmpty())
