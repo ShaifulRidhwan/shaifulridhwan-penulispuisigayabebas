@@ -299,7 +299,7 @@ class AutonomousMediaService:Service(){
         if(existing==null&&!queue&&!AutonomousWorkspace.canRecover(app,projectId))return null
         val task=if(queue)AutonomousCore.Task(AutonomousCore.Kind.TEXT,AutonomousCore.Agent.QUEUE_RESUME,projectId) else AutonomousCore.Task(AutonomousCore.Kind.ZIP,AutonomousCore.Agent.PROJECT_RESUME,projectId)
         val work=Work(id,true,7_200_000L,CompletableDeferred(),{emit->
-            existing?:if(queue)AutonomousTaskQueue.run(app,my.aksara.nativeapp.core.network.ChatApi(my.aksara.nativeapp.BuildConfig.API_ORIGIN),id,task,emit)else AutonomousWorkspace.run(app,my.aksara.nativeapp.core.network.ChatApi(my.aksara.nativeapp.BuildConfig.API_ORIGIN),id,task,emit)
+            existing?:if(queue)AutonomousTaskQueue.run(app,my.aksara.nativeapp.core.network.ChatApi(my.aksara.nativeapp.BuildConfig.API_ORIGIN),id,task,emit)else {withContext(Dispatchers.IO){AutonomousArtifactIndex.cleanInterrupted(app,id,"output.zip")};AutonomousWorkspace.run(app,my.aksara.nativeapp.core.network.ChatApi(my.aksara.nativeapp.BuildConfig.API_ORIGIN),id,task,emit)}
         },projectId)
         if(!pending.compareAndSet(null,work))return null
         mutable.value=Snapshot(id,"queued")
@@ -363,7 +363,7 @@ class AutonomousMediaService:Service(){
                         }
                     }
                 }}
-                outcome=if(file.extension=="zip"&&AutonomousWorkspace.bundleSummary(file).startsWith("Projek separa siap"))"partial" else "complete";work.result.complete(file)
+                outcome=if((file.extension=="zip"&&AutonomousWorkspace.bundleSummary(file).startsWith("Projek separa siap"))||work.resumeProjectId?.let{AutonomousTaskQueue.isPartial(this@AutonomousMediaService,it)}==true)"partial" else "complete";work.result.complete(file)
             }catch(e:TimeoutCancellationException){outcome="failed";work.result.completeExceptionally(IllegalStateException("Had masa runtime dicapai; semak checkpoint.",e))}
             catch(e:CancellationException){outcome="cancelled";work.result.cancel(e);throw e}
             catch(e:Exception){work.result.completeExceptionally(e)}
