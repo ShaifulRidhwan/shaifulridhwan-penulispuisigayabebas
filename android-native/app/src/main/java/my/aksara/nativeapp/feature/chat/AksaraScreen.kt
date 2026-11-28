@@ -89,6 +89,9 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
     var uploadJob by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
     val uploader = remember(context) { LargeUploadClient() }
+    val autonomousNotificationPermission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){allowed->
+        if(!allowed)attachmentError="Notifikasi Autonomous tidak dibenarkan. Tugasan masih boleh berjalan; aktifkan notifikasi dalam tetapan Android."
+    }
     var exportSelectedSessionId by rememberSaveable { mutableStateOf<String?>(null) }
     val exportPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument(SessionTransferCodec.MIME)) { uri ->
@@ -253,6 +256,12 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
             // Do not carry sent media into the next message or discard it on a rejected turn.
             attachments = emptyList()
             attachmentError = null
+            if(!AutonomousCore.isStatus(q)&&android.os.Build.VERSION.SDK_INT>=33&&
+                context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED&&
+                !context.getSharedPreferences("autonomous_notification",Context.MODE_PRIVATE).getBoolean("asked",false)){
+                context.getSharedPreferences("autonomous_notification",Context.MODE_PRIVATE).edit().putBoolean("asked",true).apply()
+                autonomousNotificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
         } else {
             attachmentError = vm.state.value.error ?: "Mesej belum dihantar. Cuba lagi selepas sambungan sedia."
         }
@@ -619,7 +628,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
                         Modifier.weight(1f),size=10.5f,color=AksaraColors.gold)
                     AksaraButton("Batal",{editingId=null;draft=""},height=29.dp,size=10f)
                 }
-                val canSubmit = state.loaded && !state.busy && !attachmentLoading &&
+                val canSubmit = state.loaded && (!state.busy || (editingId==null&&!hasAttachments&&AutonomousTaskQueue.isControl(draft))) && !attachmentLoading &&
                     (draft.isNotBlank() || hasAttachments) && (editingId==null || !hasAttachments)
                 AksaraGlassSurface(
                     Modifier.fillMaxWidth().heightIn(min=58.dp,max=164.dp).testTagCompat("composer-form"),
