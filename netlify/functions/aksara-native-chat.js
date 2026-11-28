@@ -222,7 +222,9 @@ async function nativeResearch(r,signal,deadline){
  if(key&&result.sources.length){if(publicResearchCache.size>=32)publicResearchCache.delete(publicResearchCache.keys().next().value);publicResearchCache.set(key,{at:now,result});}
  return result;
 }
-async function modelBenchmark(r,signal,deadline){
+async function modelBenchmark(r,signal,deadline,requested="gemini",ai=null){
+ const configured=requested==="gemini"?Pool.configured().length>0:Router.configured(ai).some(x=>x.id===requested);
+ if(!configured)return {provider:requested,model:"",checks:[],passed:0,total:2,completed:false,scope:"provider_not_configured"};
  const cases=[
   {name:"Arithmetic exact",question:"Balas hanya nombor: 37 darab 24.",check:x=>x.trim()==="888"},
   {name:"Structured JSON",question:"Balas objek JSON sahaja dengan medan ok bernilai true dan count bernilai 3.",check:x=>{try{const v=JSON.parse(x.trim());return v.ok===true&&v.count===3&&Object.keys(v).length===2;}catch(_){return false;}}}
@@ -230,10 +232,15 @@ async function modelBenchmark(r,signal,deadline){
  const checks=[];let model="";
  for(const c of cases){
   if(signal.aborted||deadline-Date.now()<3000)break;
-  const result=await gemini({...r,history:[],files:[],media:[],effort:"low"},"Ikut format jawapan secara tepat; tiada penerangan.",c.question,[],{signal,deadline});
-  model=result.model;checks.push({name:c.name,pass:c.check(result.reply)});
+  const start=Date.now();
+  try{
+   const system="Ikut format jawapan secara tepat; tiada penerangan.";
+   const result=requested==="gemini"?await gemini({...r,history:[],files:[],media:[],effort:"low"},system,c.question,[],{signal,deadline}):await Router.complete({cloudflareAI:ai,system,history:[],question:c.question,maxTokens:512,only:[requested],nativeTransport:true,deadline,timeoutMs:9000,signal,reasoningLevel:"low",synthetic:true});
+   if(result?.provider!==requested||!result?.reply){checks.push({name:c.name,pass:false,available:false,latencyMs:Date.now()-start});continue;}
+   model=result.model;checks.push({name:c.name,pass:c.check(result.reply),available:true,latencyMs:Date.now()-start});
+  }catch(_){checks.push({name:c.name,pass:false,available:false,latencyMs:Date.now()-start});}
  }
- return {model,checks,passed:checks.filter(c=>c.pass).length,total:cases.length,completed:checks.length===cases.length,scope:"live_exact_contract_not_general_intelligence"};
+ return {provider:requested,model,checks,passed:checks.filter(c=>c.pass).length,total:cases.length,completed:checks.length===cases.length&&checks.every(c=>c.available),scope:"live_exact_contract_not_general_intelligence"};
 }
 function response(status,data){return {statusCode:status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Access-Control-Allow-Origin":process.env.ALLOWED_ORIGIN||ORIGIN,"Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type"},body:status===204?"":JSON.stringify({...data,nativeProtocol:1})};}
 function throttle(ip){const now=Date.now();for(const [k,v] of rate)if(now-v.start>60000)rate.delete(k);if(rate.size>1500&&!rate.has(ip))return true;
@@ -330,7 +337,7 @@ async function handler(event){
  if(process.env.AKSARA_V5_GLOBAL_GUARD==="true"){try{await GlobalGuard.reserve({ip,signal:event.signal});}catch(e){return response(e.status===429?429:503,{error:"Had atau kawalan kuota tidak tersedia.",retryAfterSeconds:e.retryAfterSeconds||60});}}
  const control=requestControl(24500,event.signal),deadline=Date.now()+24500;
  let emitted=false;
- if(r.purpose==="benchmark"){try{return response(200,await modelBenchmark(r,control.signal,deadline));}catch(e){return response(e.status||503,{error:"Benchmark tidak tersedia."});}finally{control.close();}}
+ if(r.purpose==="benchmark"){try{return response(200,await modelBenchmark(r,control.signal,deadline,typeof p.benchmarkProvider==="string"?p.benchmarkProvider:"gemini",ai));}catch(e){return response(e.status||503,{error:"Benchmark tidak tersedia."});}finally{control.close();}}
  if(r.purpose==="semantic"){try{return response(200,await semanticRank(p,control.signal));}catch(e){return response(e.status||503,{error:"Semantik native tidak tersedia."});}finally{control.close();}}
  const emit=typeof event.onDelta==="function"&&!r.search&&!r.url&&r.purpose==="chat"?text=>{emitted=true;event.onDelta(text);}:null;
  try{
