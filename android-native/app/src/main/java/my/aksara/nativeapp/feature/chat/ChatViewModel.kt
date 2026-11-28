@@ -339,6 +339,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             sessionStarts = if (previous.isEmpty() || it.resumedFromHistory) (it.sessionStarts + user.id).distinct() else it.sessionStarts,
             resumedFromHistory = false, busy = true, responsePhase = "saving", executionTools=emptyMap(),
             error = null, nextJourney = null)) }
+        val backgroundChat=!AutonomousCore.isRequest(question)&&!AutonomousCore.isLegacy(question)
+        if(backgroundChat)ChatForegroundService.start(getApplication<Application>(),requestId)
         requestJob = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             // Every delta remains recoverable; only UI publishes are batched to frames.
             val pending = StreamDeltaBuffer { slice ->
@@ -384,10 +386,19 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                             "Gunakan /agent di awal arahan. Tiada tugasan dijalankan." to false
                         }else if(!BuildConfig.NATIVE_CORE_ENABLED){
                             "Agent memerlukan Native Core aktif. Tiada tugasan dijalankan." to false
+                        }else if(question.trim().startsWith("/agent artifact:",true)&&nativeEligible){
+                            val target=question.substringAfter(":").trim()
+                            withContext(Dispatchers.IO){AutonomousArtifactIndex.copyToMessage(ctx,target,assistant.id)}
+                            "**Aksara Autonomous · artifak individu**\n\nID asal: "+target+"\nGunakan Open, Save atau Share." to true
                         }else if(AutonomousCore.isStatus(question)&&nativeEligible){
                             "**Aksara Autonomous · workspace**\n\n"+withContext(Dispatchers.IO){
                                 when(AutonomousCore.statusMode(question)){
                                     "stop"->if(AutonomousMediaService.stop(ctx))"Stop dihantar kepada tugasan aktif." else "Tiada tugasan aktif."
+                                    "queue status"->AutonomousTaskQueue.status(ctx)
+                                    "pause"->if(AutonomousMediaService.pauseQueue(true))"Queue akan dijeda selepas tugasan aktif." else "Tiada queue aktif."
+                                    "continue"->if(AutonomousMediaService.pauseQueue(false))"Queue disambung." else "Tiada queue aktif."
+                                    "diagnostics"->AutonomousExecutionDiagnostics.report(ctx)
+                                    "artifacts"->AutonomousArtifactIndex.list(ctx)
                                     "skills"->AutonomousRuntimeCatalog.inventory(ctx)
                                     "metrics"->AutonomousRuntimeCatalog.metrics()
                                     "knowledge"->AutonomousWorkspace.knowledge(ctx)
@@ -893,6 +904,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     if(retry != null && retry > 0) " Cuba semula selepas "+retry+" saat." else ""
                 mutable.update { it.copy(error = message) }
             } finally {
+                if(backgroundChat)ChatForegroundService.finish(getApplication<Application>(),requestId)
                 renderer?.cancel()
                 checkpoint?.cancel()
                 pending.flush() // Stop/error must never discard the last streamed token.
