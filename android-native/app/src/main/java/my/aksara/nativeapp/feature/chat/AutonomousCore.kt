@@ -75,7 +75,7 @@ internal object AutonomousCore {
         require(q.length<=16000&&!q.contains('\u0000')){"Arahan tidak sah atau terlalu panjang."}
         return q.replaceFirst(entry,"").trim()
     }
-    fun isStatus(text:String)=isRequest(text)&&objective(text).let{it.equals("status",true)||it.equals("projects",true)||it.equals("capabilities",true)||it.equals("stop",true)||it.equals("skills",true)||it.equals("metrics",true)||status.matches(it)}
+    fun isStatus(text:String)=isRequest(text)&&objective(text).let{it.equals("status",true)||it.equals("projects",true)||it.equals("capabilities",true)||it.equals("stop",true)||it.equals("skills",true)||it.equals("metrics",true)||it.equals("knowledge",true)||status.matches(it)}
     fun statusMode(text:String)=objective(text).lowercase()
     fun parse(text:String):Task{
         val q=objective(text)
