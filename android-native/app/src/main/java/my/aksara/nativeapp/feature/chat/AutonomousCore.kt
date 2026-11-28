@@ -106,22 +106,32 @@ internal object AutonomousCore {
     fun parsePlan(raw:String,objective:String):Task{
         val clean=raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
         val json=JSONObject(clean)
-        val kind=Kind.valueOf(json.getString("kind").uppercase())
+        val name=json.getString("kind").uppercase()
+        require(name!="UNSUPPORTED"){"Jenis tugasan ini belum disokong. Tiada pelaksanaan dilakukan."}
+        val kind=Kind.valueOf(name)
         // Model cannot authorize external agents, change the user's objective or execute code.
         require(json.keys().asSequence().all{it=="kind"})
         return Task(kind,if(kind==Kind.VIDEO)Agent.LOCAL else Agent.GATEWAY,objective)
     }
-    private suspend fun videoSpec(api:ChatApi,objective:String):AutonomousVideo.Spec {
+    private suspend fun videoSpec(api:ChatApi,objective:String,progress:(String,String)->Unit):AutonomousVideo.Spec {
         val request=if(AutonomousVideo.matches(objective))objective else "Buat video "+objective
         val base=AutonomousVideo.spec(request)
         val known=AutonomousScene.known(request)
-        val scene=known?:withTimeout(45_000){
+        progress("autonomous.scene","running")
+        val scene=known?:withTimeout(60_000){
             val response=DeepResearchEngine.query(api,
-                "Plan a silent local procedural animation. Return only JSON with keys style,title,labels,values. "+
-                "Allowed style: NEURON (abstract neural signals), SOLAR (illustrative solar system), WAVE (sine wave), NETWORK (abstract network), PARTICLES (abstract particles), TEXT (animated text), BARS (bar chart with user-supplied numeric data only), UNSUPPORTED. "+
-                "Use UNSUPPORTED for requests that cannot be faithfully represented by these styles, including photorealism, arbitrary 3D, audio, external footage, exact scientific simulations, or missing required chart data. Do not invent data, code, commands, paths, or tools. Title max 100 chars, labels max 8 strings of 64 chars, values max 8 nonnegative numbers, empty arrays except as needed. Request: "+request)
-            AutonomousScene.decode(response.reply)
+                "Plan a silent local procedural animation. Return only JSON with keys style,title,labels,values,elements. "+
+                "Allowed styles: NEURON (abstract neural signals), SOLAR (illustrative solar system), WAVE (sine wave), NETWORK (abstract network), PARTICLES (abstract particles), TEXT (animated text), BARS (bar chart), CUSTOM (animated shapes and diagrams), UNSUPPORTED. "+
+                "CUSTOM: elements is an array of 1..24 objects with shape CIRCLE|RECT|LINE|ARROW|TEXT, tone GOLD|AQUA|BLUE|WHITE|RED|PURPLE, from and to each four numbers in [0,1], start/end normalized time (0..1, end-start >=0.05), cycles 1..6 (one smooth transition or repeating back-and-forth), label max 80 chars. "+
+                "Coordinates are x,y,size,width for circle (third is radius, fourth ignored), x,y,width,height for rectangle, x1,y1,x2,y2 for line/arrow, x,y,fontScale,0 for text. Choose non-overlapping shapes, keep text short, use keyframe changes that depict the actual request. "+
+                "BARS only with data explicitly supplied as label=number; copy values exactly. TEXT labels contain the requested text. Other styles should have empty elements. Title <=100 chars, labels <=8 of <=64 chars, values <=8 nonnegative numbers. "+
+                "Use UNSUPPORTED for unrepresentable requests (photorealism, general 3D, audio, external footage, exact scientific simulation, missing data). Never invent data, code, commands, paths, or tools. Request: "+request)
+            AutonomousScene.decode(response.reply).also{plan->
+                if(plan.style==AutonomousScene.Style.BARS)require(AutonomousScene.matchesBarData(request,plan)){
+                    "Carta memerlukan data tepat dalam bentuk label=nombor, dipisahkan dengan koma."}
+            }
         }
+        progress("autonomous.scene","returned")
         return base.copy(scene=scene)
     }
     suspend fun execute(context:Context,api:ChatApi,id:String,task:Task,progress:(String,String)->Unit):File =
@@ -129,7 +139,7 @@ internal object AutonomousCore {
             emit("autonomous.plan","running")
             val planned=if(task.agent==Agent.AUTO){
                 val response=withTimeout(45_000){DeepResearchEngine.query(api,
-                    "Classify the requested artifact only. Return exactly JSON {\"kind\":\"VIDEO|PDF|DOCX|REPORT|CODE|TEXT\"} with one enum value, no markdown. VIDEO is silent procedural animation; CODE is Python source, never executed. Request: "+task.objective)}
+                    "Classify the requested artifact only. Return exactly JSON {\"kind\":\"VIDEO|PDF|DOCX|REPORT|CODE|TEXT|UNSUPPORTED\"} with one enum value, no markdown. VIDEO is silent procedural animation; CODE is Python source, never executed. Use UNSUPPORTED when a requested action or artifact is outside this list; do not substitute a text answer. Request: "+task.objective)}
                 parsePlan(response.reply,task.objective)
             }else task
             emit("autonomous.plan","returned")
@@ -137,13 +147,13 @@ internal object AutonomousCore {
             val staged=resumeId?.let{withContext(Dispatchers.IO){AutonomousJournal.staged(context,it)}}
             val kind=staged?.first?:requireNotNull(planned.kind)
             if(kind==Kind.VIDEO){
-                val spec=if(resumeId!=null)AutonomousJournal.resumeSpec(context,resumeId)else videoSpec(api,planned.objective)
+                val spec=if(resumeId!=null)AutonomousJournal.resumeSpec(context,resumeId)else videoSpec(api,planned.objective,emit)
                 AutonomousJournal.write(context,id,"running",spec)
                 try{
                     val result=try{AutonomousVideo.render(context,id,spec,emit)}
                     catch(e:CancellationException){throw e}
                     catch(e:Exception){
-                        if(!NativeResourceGovernor.allowExtraWork(context))throw e
+                        if(e !is AutonomousRenderException || !NativeResourceGovernor.allowExtraWork(context))throw e
                         emit("autonomous.recover","running");delay(350)
                         AutonomousVideo.render(context,id,spec,emit).also{emit("autonomous.recover","returned")}
                     }
@@ -250,7 +260,7 @@ internal object AutonomousJournal {
     private fun read(context:Context,id:String):JSONObject{
         require(valid(id)){"ID tugasan tidak sah."}
         val f=File(directory(context),id+".json")
-        require(!Files.isSymbolicLink(f.toPath())&&f.isFile&&f.length()<=4096)
+        require(!Files.isSymbolicLink(f.toPath())&&f.isFile&&f.length()<=32768)
         return JSONObject(String(AtomicFile(f).readFully(),Charsets.UTF_8))
     }
     fun resumeSpec(context:Context,id:String):AutonomousVideo.Spec{
