@@ -130,9 +130,9 @@ internal object AutonomousCore {
             val prompt=
                 "Plan a silent local procedural animation. Return only JSON with keys style,title,labels,values,elements. "+
                 "Allowed styles: PROMO (only for explicitly requested Aksara promo), NEURON (abstract neural signals), SOLAR (illustrative solar system), WAVE (sine wave), NETWORK (abstract network), PARTICLES (abstract particles), PROJECTILE (illustrative projectile), PENDULUM (small-angle pendulum), GEOMETRY3D (projected rotating cube), TEXT (animated text), BARS (bar chart), CUSTOM (animated shapes and diagrams), UNSUPPORTED. "+
-                "CUSTOM: elements is an array of 1..24 objects with shape CIRCLE|RECT|LINE|ARROW|TEXT, tone GOLD|AQUA|BLUE|WHITE|RED|PURPLE, from and to each four numbers in [0,1], start/end normalized time (0..1, end-start >=0.05), cycles 1..6 (one smooth transition or repeating back-and-forth), label max 80 chars. "+
+                "CUSTOM: elements is an array of 1..96 objects with shape CIRCLE|RECT|LINE|ARROW|TEXT, tone GOLD|AQUA|BLUE|WHITE|RED|PURPLE, from and to each four numbers in [0,1], start/end normalized time (0..1, end-start >=0.05), cycles 1..20 (one smooth transition or repeating back-and-forth), label max 80 chars. "+
                 "Coordinates are x,y,size,width for circle (third is radius, fourth ignored), x,y,width,height for rectangle, x1,y1,x2,y2 for line/arrow, x,y,fontScale,0 for text. Choose non-overlapping shapes, keep text short, use keyframe changes that depict the actual request. "+
-                "BARS only with data explicitly supplied as label=number; copy values exactly. TEXT labels contain the requested text. Other styles should have empty elements. Title <=100 chars, labels <=8 of <=64 chars, values <=8 nonnegative numbers. "+
+                "BARS only with data explicitly supplied as label=number; copy values exactly. TEXT labels contain the requested text. Other styles should have empty elements. Title <=100 chars, labels <=24 of <=64 chars, values <=24 nonnegative numbers. "+
                 "Use UNSUPPORTED for unrepresentable requests (photorealism, general 3D beyond the rotating cube, audio, external footage, exact scientific simulation, missing data). Never invent data, code, commands, paths, or tools. Request: "+request
             val raw=if(explicitAgent)AutonomousHeadlessAgent.run(context,task.copy(kind=Kind.TEXT,objective=prompt),progress,selectionTask=task)
                 else DeepResearchEngine.query(api,prompt).reply
@@ -183,7 +183,7 @@ internal object AutonomousCore {
                             (if(kind==Kind.CODE)"Return raw Python source only, no fences. Source will NOT be executed. " else "Use readable plain text with headings and paragraphs. Do not invent research sources. ")+
                             "User request: "+planned.objective).reply}
                     }
-                    require(content.isNotBlank()&&content.length<=40_000){"Kandungan kosong atau terlalu besar."}
+                    require(content.isNotBlank()&&content.length<=100_000){"Kandungan kosong atau terlalu besar."}
                     withContext(Dispatchers.IO){AutonomousJournal.stage(context,id,kind,content)}
                     emit("autonomous.content","returned")
                     emit("autonomous.export","running")
@@ -254,12 +254,12 @@ internal object AutonomousHeadlessAgent {
             val start=SystemClock.elapsedRealtime()
             while(running.isAlive){
                 ensureActive()
-                require(SystemClock.elapsedRealtime()-start<(if(python)600_000 else 120_000)&&stdout.length()<128_000&&stderr.length()<128_000){"Agent timeout atau output terlalu besar."}
+                require(SystemClock.elapsedRealtime()-start<(if(python)600_000 else 120_000)&&stdout.length()<512_000&&stderr.length()<512_000){"Agent timeout atau output terlalu besar."}
                 delay(200)
             }
-            require(running.exitValue()==0&&stdout.length()<=128_000){"Proses gagal (exit "+running.exitValue()+"). Semak terminal."}
+            require(running.exitValue()==0&&stdout.length()<=512_000){"Proses gagal (exit "+running.exitValue()+"). Semak terminal."}
             val result=stdout.readText().trim().ifBlank{if(python)"Python selesai (exit 0); tiada stdout." else error("Agent tidak mengembalikan hasil.")}
-            require(result.isNotBlank()&&result.length<=40_000)
+            require(result.isNotBlank()&&result.length<=100_000)
             progress(step,"returned")
             result
         }catch(e:CancellationException){progress(step,"cancelled");throw e}
@@ -299,7 +299,7 @@ internal object AutonomousJournal {
         return s
     }
     fun stage(context:Context,id:String,kind:AutonomousCore.Kind,content:String){
-        require(valid(id)&&kind!=AutonomousCore.Kind.VIDEO&&content.length in 1..40_000)
+        require(valid(id)&&kind!=AutonomousCore.Kind.VIDEO&&content.length in 1..100_000)
         val f=File(directory(context),id+".stage");require(!Files.isSymbolicLink(f.toPath()))
         val atomic=AtomicFile(f);val out=atomic.startWrite()
         try{out.write(JSONObject().put("kind",kind.name).put("content",content).toString().toByteArray());atomic.finishWrite(out)}
@@ -310,11 +310,11 @@ internal object AutonomousJournal {
         require(j.getString("status") in setOf("running","failed","cancelled")){"Tugasan telah lengkap."}
         val f=File(directory(context),id+".stage")
         if(!f.exists())return null
-        require(!Files.isSymbolicLink(f.toPath())&&f.isFile&&f.length()<=400_000)
+        require(!Files.isSymbolicLink(f.toPath())&&f.isFile&&f.length()<=800_000)
         val data=JSONObject(String(AtomicFile(f).readFully(),Charsets.UTF_8))
         val kind=AutonomousCore.Kind.valueOf(data.getString("kind"))
         val content=data.getString("content")
-        require(kind!=AutonomousCore.Kind.VIDEO&&content.length in 1..40_000)
+        require(kind!=AutonomousCore.Kind.VIDEO&&content.length in 1..100_000)
         return kind to content
     }
     fun clearStage(context:Context,id:String){require(valid(id));AtomicFile(File(directory(context),id+".stage")).delete()}
@@ -350,7 +350,7 @@ internal object AutonomousArtifacts {
     }.getOrNull()
     private fun xml(s:String)=s.filter{it=='\t'||it=='\n'||it=='\r'||it.code>=32}.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;")
     fun create(context:Context,id:String,kind:AutonomousCore.Kind,content:String):File{
-        require(kind!=AutonomousCore.Kind.VIDEO&&content.length in 1..40_000)
+        require(kind!=AutonomousCore.Kind.VIDEO&&content.length in 1..100_000)
         val dir=folder(context,id);require(dir.mkdirs())
         val output=File(dir,kind.nameOnDisk)
         var success=false
