@@ -100,7 +100,8 @@ internal object AutonomousCore {
         if(AutonomousVideo.matches(q))return Task(Kind.VIDEO,Agent.LOCAL,q)
         natural.matchEntire(q)?.let{return Task(requireNotNull(typed(q)),Agent.GATEWAY,it.groupValues[2])}
         auto.matchEntire(q)?.let{return Task(null,Agent.AUTO,it.groupValues[1])}
-        error("Contoh: /agent buat PDF tentang Aksara AI atau /agent jalankan Hermes untuk sesuatu tugasan.")
+        if(Regex("^"+prefix+verb+"\\s+.+$",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL)).matches(q))return Task(null,Agent.AUTO,q)
+        error("Arahan belum dikenali. Gunakan /agent buat video, PDF, DOCX, laporan, fail kod atau jalankan Hermes/OpenCode secara jelas.")
     }
     fun parsePlan(raw:String,objective:String):Task{
         val clean=raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
@@ -110,18 +111,25 @@ internal object AutonomousCore {
         require(json.keys().asSequence().all{it=="kind"})
         return Task(kind,if(kind==Kind.VIDEO)Agent.LOCAL else Agent.GATEWAY,objective)
     }
-    private fun videoSpec(objective:String):AutonomousVideo.Spec{
-        require(AutonomousVideo.matches(objective)||Regex("""\baksara\s+a\.?i\.?\b""",RegexOption.IGNORE_CASE).containsMatchIn(objective)){"Video V5 hanya menyokong promosi Aksara A.I."}
-        val q=if(AutonomousVideo.matches(objective))objective else "Buat video promosi Aksara AI "+objective
-        require(AutonomousVideo.matches(q)){"V5 video template hanya untuk promosi Aksara A.I."}
-        return AutonomousVideo.spec(q)
+    private suspend fun videoSpec(api:ChatApi,objective:String):AutonomousVideo.Spec {
+        val request=if(AutonomousVideo.matches(objective))objective else "Buat video "+objective
+        val base=AutonomousVideo.spec(request)
+        val known=AutonomousScene.known(request)
+        val scene=known?:withTimeout(45_000){
+            val response=DeepResearchEngine.query(api,
+                "Plan a silent local procedural animation. Return only JSON with keys style,title,labels,values. "+
+                "Allowed style: NEURON (abstract neural signals), SOLAR (illustrative solar system), WAVE (sine wave), NETWORK (abstract network), PARTICLES (abstract particles), TEXT (animated text), BARS (bar chart with user-supplied numeric data only), UNSUPPORTED. "+
+                "Use UNSUPPORTED for requests that cannot be faithfully represented by these styles, including photorealism, arbitrary 3D, audio, external footage, exact scientific simulations, or missing required chart data. Do not invent data, code, commands, paths, or tools. Title max 100 chars, labels max 8 strings of 64 chars, values max 8 nonnegative numbers, empty arrays except as needed. Request: "+request)
+            AutonomousScene.decode(response.reply)
+        }
+        return base.copy(scene=scene)
     }
     suspend fun execute(context:Context,api:ChatApi,id:String,task:Task,progress:(String,String)->Unit):File =
         AutonomousMediaService.runWork(context,id,task.kind==Kind.VIDEO||task.agent==Agent.AUTO,progress){emit->
             emit("autonomous.plan","running")
             val planned=if(task.agent==Agent.AUTO){
                 val response=withTimeout(45_000){DeepResearchEngine.query(api,
-                    "Classify the requested artifact only. Return exactly JSON {\"kind\":\"VIDEO|PDF|DOCX|REPORT|CODE|TEXT\"} with one enum value, no markdown. VIDEO is only an Aksara AI promo; CODE is Python source, never executed. Request: "+task.objective)}
+                    "Classify the requested artifact only. Return exactly JSON {\"kind\":\"VIDEO|PDF|DOCX|REPORT|CODE|TEXT\"} with one enum value, no markdown. VIDEO is silent procedural animation; CODE is Python source, never executed. Request: "+task.objective)}
                 parsePlan(response.reply,task.objective)
             }else task
             emit("autonomous.plan","returned")
@@ -129,7 +137,7 @@ internal object AutonomousCore {
             val staged=resumeId?.let{withContext(Dispatchers.IO){AutonomousJournal.staged(context,it)}}
             val kind=staged?.first?:requireNotNull(planned.kind)
             if(kind==Kind.VIDEO){
-                val spec=if(resumeId!=null)AutonomousJournal.resumeSpec(context,resumeId)else videoSpec(planned.objective)
+                val spec=if(resumeId!=null)AutonomousJournal.resumeSpec(context,resumeId)else videoSpec(api,planned.objective)
                 AutonomousJournal.write(context,id,"running",spec)
                 try{
                     val result=try{AutonomousVideo.render(context,id,spec,emit)}
@@ -234,7 +242,7 @@ internal object AutonomousJournal {
     fun write(context:Context,id:String,status:String,spec:AutonomousVideo.Spec?){
         require(valid(id))
         val data=JSONObject().put("id",id).put("status",status).put("at",System.currentTimeMillis())
-        spec?.let{data.put("seconds",it.seconds).put("width",it.width).put("height",it.height)}
+        spec?.let{data.put("seconds",it.seconds).put("width",it.width).put("height",it.height).put("scene",AutonomousScene.encode(it.scene))}
         val atomic=AtomicFile(File(directory(context),id+".json"))
         val out=atomic.startWrite()
         try{out.write(data.toString().toByteArray());atomic.finishWrite(out)}catch(e:Exception){atomic.failWrite(out);throw e}
@@ -248,8 +256,8 @@ internal object AutonomousJournal {
     fun resumeSpec(context:Context,id:String):AutonomousVideo.Spec{
         val j=read(context,id)
         require(j.getString("status") in setOf("running","failed","cancelled")&&j.has("seconds")){"Tiada checkpoint yang boleh diulang; agent dan panggilan provider tidak dimainkan semula."}
-        val s=AutonomousVideo.Spec(j.getInt("seconds"),j.getInt("width"),j.getInt("height"))
-        require(s.seconds in 5..60&&(s.width to s.height) in setOf(1280 to 720,1920 to 1080))
+        val s=AutonomousVideo.Spec(j.getInt("seconds"),j.getInt("width"),j.getInt("height"),j.optJSONObject("scene")?.let(AutonomousScene::restore)?:AutonomousScene.Plan(AutonomousScene.Style.PROMO,"Aksara A.I."))
+        require(AutonomousVideo.valid(s))
         return s
     }
     fun stage(context:Context,id:String,kind:AutonomousCore.Kind,content:String){
