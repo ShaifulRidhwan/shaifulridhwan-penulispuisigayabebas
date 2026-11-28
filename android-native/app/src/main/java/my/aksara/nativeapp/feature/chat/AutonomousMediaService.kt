@@ -11,6 +11,7 @@ import android.os.IBinder
 import android.os.SystemClock
 import android.system.Os
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.collect
 import my.aksara.nativeapp.MainActivity
 import my.aksara.nativeapp.core.linux.AksaraLinuxRuntime
 import java.io.File
@@ -154,60 +155,154 @@ internal object AutonomousVideo {
     }
 }
 
-/** One user-started media job. A service notification is real, not a synthetic percentage. */
+/** Service owns execution; Activity/ViewModel only observes. Never replay agents after process death. */
 class AutonomousMediaService:Service(){
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private var job:Job?=null
     private var current:Work?=null
-    private data class Work(val id:String,val media:Boolean,val progress:(String,String)->Unit,val result:CompletableDeferred<File>,val execute:suspend ((String,String)->Unit)->File)
+    private var wake:android.os.PowerManager.WakeLock?=null
+    private var lastNotify=0L
+    private data class Work(val id:String,val media:Boolean,val timeoutMs:Long,
+        val result:CompletableDeferred<File>,val execute:suspend ((String,String)->Unit)->File)
+    internal data class Snapshot(val id:String,val state:String,val steps:Map<String,String> = emptyMap())
     companion object{
         private const val CHANNEL="aksara_autonomous_media"
+        private const val RESULTS="aksara_autonomous_results"
         private const val NOTIFICATION=6107
         private const val CANCEL="my.aksara.nativeapp.CANCEL_AUTONOMOUS"
+        private const val EXTRA_ID="autonomous_id"
         private val pending=AtomicReference<Work?>(null)
-        internal suspend fun runWork(context:Context,id:String,media:Boolean,progress:(String,String)->Unit,timeoutMs:Long=2_100_000L,execute:suspend ((String,String)->Unit)->File):File{
-            val work=Work(id,media,progress,CompletableDeferred(),execute)
-            require(pending.compareAndSet(null,work)){"Tugasan Autonomous lain masih berjalan."}
-            try{
-                context.startForegroundService(Intent(context,AutonomousMediaService::class.java))
-                return withTimeout(timeoutMs){work.result.await()}
-            }finally{
-                if(!work.result.isCompleted){work.result.cancel();context.stopService(Intent(context,AutonomousMediaService::class.java))}
-                pending.compareAndSet(work,null)
+        private val mutable=kotlinx.coroutines.flow.MutableStateFlow<Snapshot?>(null)
+        internal val updates:kotlinx.coroutines.flow.StateFlow<Snapshot?> = mutable
+        internal fun activeId():String?=pending.get()?.id
+        internal fun stop(context:Context,id:String?=activeId()):Boolean {
+            if(id==null||pending.get()?.id!=id)return false
+            context.startService(Intent(context,AutonomousMediaService::class.java).setAction(CANCEL).putExtra(EXTRA_ID,id))
+            return true
+        }
+        private fun prefs(context:Context)=context.getSharedPreferences("autonomous_runtime_receipts",Context.MODE_PRIVATE)
+        internal fun receipt(context:Context,id:String):String? {
+            val state=prefs(context).getString(id,null)?:return null
+            return if(state in setOf("queued","running")&&activeId()!=id)"interrupted" else state
+        }
+        private fun record(context:Context,id:String,state:String){
+            prefs(context).edit().putString(id,state).commit()
+        }
+        internal suspend fun runWork(context:Context,id:String,media:Boolean,progress:(String,String)->Unit,timeoutMs:Long=2_100_000L,execute:suspend ((String,String)->Unit)->File):File=coroutineScope{
+            require(UUID.fromString(id).toString()==id)
+            val app=context.applicationContext
+            val work=Work(id,media,timeoutMs,CompletableDeferred(),execute)
+            require(pending.compareAndSet(null,work)){"Tugasan Autonomous lain masih berjalan. Semak /agent status atau Stop."}
+            try {
+                record(app,id,"queued")
+                mutable.value=Snapshot(id,"queued")
+                app.startForegroundService(Intent(app,AutonomousMediaService::class.java).putExtra(EXTRA_ID,id))
+            }catch(e:Exception){
+                pending.compareAndSet(work,null);record(app,id,"failed");mutable.value=Snapshot(id,"failed");throw e
             }
+            val observer=launch{
+                mutable.collect{snapshot->if(snapshot?.id==id)snapshot.steps.forEach{(step,state)->progress(step,state)}}
+            }
+            try{work.result.await()}finally{observer.cancel()}
         }
     }
     override fun onBind(intent:Intent?):IBinder?=null
-    private fun notification(text:String):Notification{
-        val open=PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val cancel=PendingIntent.getService(this,1,Intent(this,AutonomousMediaService::class.java).setAction(CANCEL),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        return Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle("Aksara Autonomous").setContentText(text).setOngoing(true).setContentIntent(open)
-            .addAction(Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel,"Cancel",cancel).build()).build()
+    private fun channels(manager:NotificationManager){
+        manager.createNotificationChannel(NotificationChannel(CHANNEL,"Aksara Autonomous · Running",NotificationManager.IMPORTANCE_LOW).apply{setShowBadge(false);lockscreenVisibility=Notification.VISIBILITY_PRIVATE})
+        manager.createNotificationChannel(NotificationChannel(RESULTS,"Aksara Autonomous · Results",NotificationManager.IMPORTANCE_DEFAULT).apply{lockscreenVisibility=Notification.VISIBILITY_PRIVATE})
+    }
+    private fun notification(work:Work,text:String,terminal:Boolean=false):Notification{
+        val open=PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val builder=Notification.Builder(this,if(terminal)RESULTS else CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle("Aksara Autonomous")
+            .setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
+            .setContentIntent(open).setVisibility(Notification.VISIBILITY_PRIVATE).setOnlyAlertOnce(true)
+            .setOngoing(!terminal).setAutoCancel(terminal).setCategory(if(terminal)Notification.CATEGORY_STATUS else Notification.CATEGORY_PROGRESS)
+        if(!terminal){
+            val cancel=PendingIntent.getService(this,work.id.hashCode(),Intent(this,AutonomousMediaService::class.java).setAction(CANCEL).putExtra(EXTRA_ID,work.id),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val steps=mutable.value?.takeIf{it.id==work.id}?.steps.orEmpty().filterKeys{it.startsWith("autonomous.project.step.")}
+            val done=steps.values.count{it=="returned"}
+            if(steps.isNotEmpty())builder.setProgress(steps.size,done,false).setSubText(done.toString()+"/"+steps.size+" langkah disahkan")
+            else builder.setProgress(0,0,true)
+            builder.addAction(Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel,"Stop",cancel).build())
+            if(Build.VERSION.SDK_INT>=31)builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        }
+        return builder.build()
+    }
+    private fun label(step:String)=when(step){
+        "autonomous.project.plan"->"Merancang projek"
+        "autonomous.project.bundle"->"Mengesahkan dan mengeksport projek"
+        "autonomous.team.plan"->"Hermes · perancangan"
+        "autonomous.team.review"->"Hermes · semakan"
+        "autonomous.team.repair"->"OpenCode · pembaikan"
+        "autonomous.research"->"Deep Research"
+        "autonomous.scene"->"Merancang scene"
+        "autonomous.render"->"Kali Linux · FFmpeg"
+        "autonomous.verify"->"Mengesahkan artifak"
+        "autonomous.hermes"->"Hermes Agent"
+        "autonomous.opencode"->"OpenCode"
+        "autonomous.python"->"Python Runtime"
+        "autonomous.export"->"Menjana fail"
+        else->if(step.startsWith("autonomous.project.step."))"Projek · "+step.substringAfterLast('.') else "Menjalankan tugasan"
     }
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
-        if(intent?.action==CANCEL){job?.cancel();stopSelf();return START_NOT_STICKY}
+        if(intent?.action==CANCEL){
+            if(current?.id==intent.getStringExtra(EXTRA_ID))job?.cancel()
+            else if(current==null)stopSelf()
+            return START_NOT_STICKY
+        }
         if(job?.isActive==true)return START_NOT_STICKY
-        val work=pending.get()?:run{stopSelf();return START_NOT_STICKY}
+        val work=pending.get()?.takeIf{it.id==intent?.getStringExtra(EXTRA_ID)}?:run{stopSelf();return START_NOT_STICKY}
         current=work
         val manager=getSystemService(NotificationManager::class.java)
         try{
-            manager.createNotificationChannel(NotificationChannel(CHANNEL,"Aksara Autonomous",NotificationManager.IMPORTANCE_LOW))
-            val type=if(work.media&&Build.VERSION.SDK_INT>=35)ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING or ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-            startForeground(NOTIFICATION,notification("Menjalankan tugasan"),type)
-        }catch(e:Exception){work.result.completeExceptionally(e);stopSelf();return START_NOT_STICKY}
+            channels(manager)
+            val type=if(work.media&&Build.VERSION.SDK_INT>=35)ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            startForeground(NOTIFICATION,notification(work,"Menjalankan tugasan"),type)
+            wake=(getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK,"Aksara:Autonomous").apply{
+                setReferenceCounted(false);acquire(work.timeoutMs+30_000)
+            }
+        }catch(e:Exception){
+            finish(work,manager,"failed");work.result.completeExceptionally(e);return START_NOT_STICKY
+        }
         job=scope.launch{
+            var outcome="failed"
             try{
-                val file=work.execute{step,state->
-                    work.progress(step,state)
-                    if(state=="running")manager.notify(NOTIFICATION,notification(when(step){"autonomous.scene"->"Merancang scene";"autonomous.render"->"Rendering FFmpeg";"autonomous.verify"->"Mengesahkan MP4";"autonomous.hermes"->"Hermes Agent";"autonomous.opencode"->"OpenCode";"autonomous.python"->"Python Runtime";"autonomous.export"->"Menjana fail";else->"Menjalankan tugasan"}))
-                }
-                work.result.complete(file)
-            }catch(e:CancellationException){work.result.cancel(e);throw e}
+                record(this@AutonomousMediaService,work.id,"running")
+                mutable.value=Snapshot(work.id,"running")
+                val file=withTimeout(work.timeoutMs){work.execute{step,state->
+                    val snapshot=mutable.value
+                    if(snapshot?.id==work.id){
+                        mutable.value=snapshot.copy(steps=snapshot.steps+(step to state))
+                        val now=SystemClock.elapsedRealtime()
+                        if(now-lastNotify>=350||state=="running"){
+                            lastNotify=now
+                            val active=mutable.value?.steps?.entries?.lastOrNull{it.value=="running"}?.key?:step
+                            runCatching{manager.notify(NOTIFICATION,notification(work,label(active)))}
+                        }
+                    }
+                }}
+                outcome="complete";work.result.complete(file)
+            }catch(e:TimeoutCancellationException){outcome="failed";work.result.completeExceptionally(IllegalStateException("Had masa runtime dicapai; semak checkpoint.",e))}
+            catch(e:CancellationException){outcome="cancelled";work.result.cancel(e);throw e}
             catch(e:Exception){work.result.completeExceptionally(e)}
-            finally{stopForeground(STOP_FOREGROUND_REMOVE);stopSelf()}
+            finally{finish(work,manager,outcome)}
         }
         return START_NOT_STICKY
     }
-    override fun onDestroy(){scope.cancel();current?.result?.cancel();super.onDestroy()}
+    private fun finish(work:Work,manager:NotificationManager,state:String){
+        record(this,work.id,state)
+        val prior=mutable.value
+        mutable.value=Snapshot(work.id,state,prior?.takeIf{it.id==work.id}?.steps.orEmpty())
+        pending.compareAndSet(work,null)
+        if(wake?.isHeld==true)wake?.release()
+        wake=null
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        val message=when(state){"complete"->"Hasil tersedia. Buka Aksara untuk semak fail.";"cancelled"->"Tugasan dihentikan. Semak checkpoint." ;else->"Tugasan gagal atau terganggu. Semak status projek."}
+        runCatching{manager.notify(work.id.hashCode(),notification(work,message,true))}
+        current=null
+        stopSelf()
+    }
+    override fun onTimeout(startId:Int,fgsType:Int){job?.cancel();stopSelf()}
+    override fun onDestroy(){scope.cancel();if(wake?.isHeld==true)wake?.release();wake=null;super.onDestroy()}
 }
