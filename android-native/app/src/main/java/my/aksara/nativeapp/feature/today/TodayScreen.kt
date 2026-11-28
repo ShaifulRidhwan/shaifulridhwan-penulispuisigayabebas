@@ -155,7 +155,7 @@ internal fun shouldShowTodayLocationIntro(active:Boolean,permissionGranted:Boole
 @Composable internal fun TodayScreen(
     active:Boolean,onBack:()->Unit,
     onDialogVisibilityChange:(Boolean)->Unit={},
-    memoryEnabled:Boolean=false,onTutorialTry:(String)->Unit={}
+    memoryEnabled:Boolean=false,onTutorialTry:(String)->Unit={},tutorialProviders:List<Pair<String,String>> = emptyList()
 ) {
     val context=LocalContext.current
     val repo=remember(context) { TodayRepository(context) }
@@ -514,7 +514,7 @@ internal fun shouldShowTodayLocationIntro(active:Boolean,permissionGranted:Boole
                 }
             }
             if(detailWindow=="tutorial" && active) {
-                TutorialScreen(memoryEnabled,onClose={detailWindow=null},onTry={text->detailWindow=null;onTutorialTry(text)})
+                TutorialScreen(memoryEnabled,onClose={detailWindow=null},onTry={text->detailWindow=null;onTutorialTry(text)},providers=tutorialProviders)
             }else if(detailWindow!=null && active) {
                 TodayDetailWindow(
                     kind=detailWindow!!,onClose={detailWindow=null},clock=clock,
