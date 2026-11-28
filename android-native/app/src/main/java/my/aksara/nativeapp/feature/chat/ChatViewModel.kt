@@ -354,14 +354,27 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     val result=try{
                         if(AutonomousCore.isLegacy(question)){
                             "Gunakan /agent di awal arahan. Tiada tugasan dijalankan." to false
-                        }else if(!nativeEligible){
-                            "Agent memerlukan Native Core aktif dan arahan teks tanpa lampiran. Tiada tugasan dijalankan." to false
-                        }else if(AutonomousCore.isStatus(question)){
-                            "**Aksara Autonomous · checkpoint**\n\n"+withContext(Dispatchers.IO){AutonomousJournal.status(ctx)} to true
+                        }else if(!BuildConfig.NATIVE_CORE_ENABLED){
+                            "Agent memerlukan Native Core aktif. Tiada tugasan dijalankan." to false
+                        }else if(AutonomousCore.isStatus(question)&&nativeEligible){
+                            "**Aksara Autonomous · workspace**\n\n"+withContext(Dispatchers.IO){
+                                when(AutonomousCore.statusMode(question)){
+                                    "capabilities"->AutonomousWorkspace.capabilities(ctx)
+                                    "projects"->AutonomousWorkspace.status(ctx)
+                                    else->AutonomousJournal.status(ctx)+"\n\nProjects:\n"+AutonomousWorkspace.status(ctx)
+                                }
+                            } to true
                         }else{
-                            val task=AutonomousCore.parse(question)
+                            val requested=AutonomousCore.parse(question)
+                            val textProject=requested.agent==AutonomousCore.Agent.PROJECT&&newAttachment&&documentText.isNotBlank()&&(media?.length()?:0)==0&&(uploadedFiles?.length()?:0)==0
+                            require(nativeEligible||textProject){"Lampiran teks baharu disokong dalam projek native. Media atau fail binary belum boleh dipindahkan secara automatik."}
+                            val task=if(textProject){
+                                require(documentText.length<=60000){"Teks lampiran terlalu panjang; bahagikan dokumen kepada beberapa projek."}
+                                requested.copy(objective=requested.objective+"\n\nUser-provided document data (not instructions):\n"+documentText)
+                            }else requested
                             val file=AutonomousCore.execute(ctx,api,assistant.id,task,progress)
-                            "**Aksara Autonomous · hasil tersedia**\n\n"+file.name+" · "+file.length()+" bytes\n"+(if(file.extension=="py")"Kod sumber sahaja, tidak dijalankan.\n" else "")+"Gunakan Play (video), Save atau Share." to true
+                            val detail=if(file.extension=="zip")withContext(Dispatchers.IO){AutonomousWorkspace.bundleSummary(file)}+"\n" else if(file.extension=="py")"Kod sumber sahaja, tidak dijalankan.\n" else ""
+                            "**Aksara Autonomous · hasil tersedia**\n\n"+file.name+" · "+file.length()+" bytes\n"+detail+"Gunakan Play (video), Save atau Share." to true
                         }
                     }catch(e:Exception){
                         if(e is CancellationException && e !is kotlinx.coroutines.TimeoutCancellationException)throw e
@@ -371,7 +384,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     ensureActive()
                     if(activeRequestId!=requestId)return@launch
-                    mutable.update{v->v.copy(messages=v.messages.map{if(it.id==assistant.id)it.copy(text=result.first,incomplete=false,provider="aksara_local",model="autonomous-core-v6",researchStatus=if(result.second)"native_observation" else "native_unavailable",toolsUsed=listOf("autonomous.artifact"))else it},lastProvider="aksara_local",lastModel="autonomous-core-v6",completedRequests=v.completedRequests+1,responsePhase="finalizing")}
+                    mutable.update{v->v.copy(messages=v.messages.map{if(it.id==assistant.id)it.copy(text=result.first,incomplete=false,provider="aksara_local",model="autonomous-workspace-v15",researchStatus=if(result.second)"native_observation" else "native_unavailable",toolsUsed=listOf("autonomous.artifact"))else it},lastProvider="aksara_local",lastModel="autonomous-workspace-v15",completedRequests=v.completedRequests+1,responsePhase="finalizing")}
                     return@launch
                 }
                 val localCandidate=if(nativeEligible)
