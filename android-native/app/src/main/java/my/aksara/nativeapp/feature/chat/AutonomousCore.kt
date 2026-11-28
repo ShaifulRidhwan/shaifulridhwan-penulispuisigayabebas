@@ -89,7 +89,7 @@ internal object AutonomousCore {
         naturalAgent.matchEntire(q)?.let{
             val objective=it.groupValues[2].trim()
             val kind=typed(objective)?:Kind.TEXT
-            require(!AutonomousVideo.matches(objective)){"Agent headless kini mengembalikan teks sahaja. Untuk video promosi, minta Aksara buat video tanpa agent."}
+            require(!AutonomousVideo.matches(objective)){"Agent headless kini mengembalikan teks sahaja. Untuk animasi, minta Aksara buat video tanpa agent."}
             return Task(kind,agent(it.groupValues[1]),objective)
         }
         trailingAgent.matchEntire(q)?.let{
@@ -121,11 +121,11 @@ internal object AutonomousCore {
         val scene=known?:withTimeout(60_000){
             val response=DeepResearchEngine.query(api,
                 "Plan a silent local procedural animation. Return only JSON with keys style,title,labels,values,elements. "+
-                "Allowed styles: NEURON (abstract neural signals), SOLAR (illustrative solar system), WAVE (sine wave), NETWORK (abstract network), PARTICLES (abstract particles), TEXT (animated text), BARS (bar chart), CUSTOM (animated shapes and diagrams), UNSUPPORTED. "+
+                "Allowed styles: NEURON (abstract neural signals), SOLAR (illustrative solar system), WAVE (sine wave), NETWORK (abstract network), PARTICLES (abstract particles), PROJECTILE (illustrative projectile), PENDULUM (small-angle pendulum), GEOMETRY3D (projected rotating cube), TEXT (animated text), BARS (bar chart), CUSTOM (animated shapes and diagrams), UNSUPPORTED. "+
                 "CUSTOM: elements is an array of 1..24 objects with shape CIRCLE|RECT|LINE|ARROW|TEXT, tone GOLD|AQUA|BLUE|WHITE|RED|PURPLE, from and to each four numbers in [0,1], start/end normalized time (0..1, end-start >=0.05), cycles 1..6 (one smooth transition or repeating back-and-forth), label max 80 chars. "+
                 "Coordinates are x,y,size,width for circle (third is radius, fourth ignored), x,y,width,height for rectangle, x1,y1,x2,y2 for line/arrow, x,y,fontScale,0 for text. Choose non-overlapping shapes, keep text short, use keyframe changes that depict the actual request. "+
                 "BARS only with data explicitly supplied as label=number; copy values exactly. TEXT labels contain the requested text. Other styles should have empty elements. Title <=100 chars, labels <=8 of <=64 chars, values <=8 nonnegative numbers. "+
-                "Use UNSUPPORTED for unrepresentable requests (photorealism, general 3D, audio, external footage, exact scientific simulation, missing data). Never invent data, code, commands, paths, or tools. Request: "+request)
+                "Use UNSUPPORTED for unrepresentable requests (photorealism, general 3D beyond the rotating cube, audio, external footage, exact scientific simulation, missing data). Never invent data, code, commands, paths, or tools. Request: "+request)
             AutonomousScene.decode(response.reply).also{plan->
                 if(plan.style==AutonomousScene.Style.BARS)require(AutonomousScene.matchesBarData(request,plan)){
                     "Carta memerlukan data tepat dalam bentuk label=nombor, dipisahkan dengan koma."}
@@ -245,7 +245,7 @@ internal object AutonomousHeadlessAgent {
     }
 }
 
-/** Small atomic journal, no prompt, key, transcript or private document text. */
+/** Atomic private checkpoint: validated scene data only, not full prompts or credentials. */
 internal object AutonomousJournal {
     private fun valid(id:String)=runCatching{UUID.fromString(id).toString()==id}.getOrDefault(false)
     private fun directory(context:Context)=File(context.filesDir,"autonomous-journal").also{require(!Files.isSymbolicLink(it.toPath())&&(it.isDirectory||it.mkdir()))}
