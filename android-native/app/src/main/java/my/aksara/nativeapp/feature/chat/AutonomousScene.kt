@@ -7,14 +7,36 @@ import kotlin.random.Random
 
 /** Bounded declarative scene, never executable model code. */
 internal object AutonomousScene {
-    enum class Style { PROMO, NEURON, SOLAR, WAVE, NETWORK, PARTICLES, TEXT, BARS }
-    data class Plan(val style:Style,val title:String="",val labels:List<String> = emptyList(),val values:List<Double> = emptyList()) {
+    enum class Style { PROMO, NEURON, SOLAR, WAVE, NETWORK, PARTICLES, TEXT, BARS, CUSTOM }
+    enum class Shape { CIRCLE, RECT, LINE, TEXT, ARROW }
+    enum class Tone { GOLD, AQUA, BLUE, WHITE, RED, PURPLE }
+    data class Element(val shape:Shape,val tone:Tone,val from:List<Double>,val to:List<Double>,
+        val start:Double=0.0,val end:Double=1.0,val cycles:Int=1,val label:String="") {
+        init {
+            require(from.size==4&&to.size==4&&(from+to).all{it.isFinite()&&it in 0.0..1.0})
+            require(start.isFinite()&&end.isFinite()&&start>=0&&end<=1&&end-start>=.05)
+            require(cycles in 1..6&&label.length<=80&&label.none(Char::isISOControl))
+            require(shape!=Shape.TEXT||label.isNotBlank())
+        }
+        fun at(progress:Double):List<Double>? {
+            if(progress<start||progress>end)return null
+            val p=((progress-start)/(end-start)).coerceIn(0.0,1.0)
+            val local=if(cycles==1)p else (1-cos(p*cycles*2*PI))/2
+            val eased=local*local*(3-2*local)
+            return from.zip(to){a,b->a+(b-a)*eased}
+        }
+        fun encode()=JSONObject().put("shape",shape.name).put("tone",tone.name)
+            .put("from",org.json.JSONArray(from)).put("to",org.json.JSONArray(to))
+            .put("start",start).put("end",end).put("cycles",cycles).put("label",label)
+    }
+    data class Plan(val style:Style,val title:String="",val labels:List<String> = emptyList(),val values:List<Double> = emptyList(),val elements:List<Element> = emptyList()) {
         init {
             require(title.length<=100 && labels.size<=8 && labels.all{it.length in 1..64 && it.none(Char::isISOControl)})
             require(title.none(Char::isISOControl))
             require(values.size<=8 && values.all{it.isFinite() && it in 0.0..1.0e9})
             require(if(style==Style.BARS) labels.size in 2..8 && values.size==labels.size && values.any{it>0} else values.isEmpty())
             require(style!=Style.TEXT || labels.isNotEmpty())
+            require(if(style==Style.CUSTOM) elements.size in 1..24 else elements.isEmpty())
         }
     }
     fun known(text:String):Plan? {
@@ -35,19 +57,31 @@ internal object AutonomousScene {
         })
     }
     fun decode(raw:String):Plan {
-        require(raw.length<=6000){"Pelan scene terlalu besar."}
+        require(raw.length<=18000){"Pelan scene terlalu besar."}
         val json=JSONObject(raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim())
-        require(json.keys().asSequence().all{it in setOf("style","title","labels","values")})
+        require(json.keys().asSequence().all{it in setOf("style","title","labels","values","elements")})
         val styleName=json.getString("style")
         require(styleName!="UNSUPPORTED"){"Visual ini belum disokong oleh renderer tempatan."}
         val style=Style.valueOf(styleName)
         require(style!=Style.PROMO){"Promosi Aksara mesti diminta secara jelas."}
         val labels=json.optJSONArray("labels")?.let{a->require(a.length()<=8);List(a.length()){a.getString(it)}}?:emptyList()
         val values=json.optJSONArray("values")?.let{a->require(a.length()<=8);List(a.length()){a.getDouble(it)}}?:emptyList()
-        return Plan(style,json.optString("title",""),labels,values)
+        val elements=json.optJSONArray("elements")?.let{a->
+            require(a.length()<=24)
+            List(a.length()){i->
+                val e=a.getJSONObject(i)
+                require(e.keys().asSequence().all{it in setOf("shape","tone","from","to","start","end","cycles","label")})
+                fun coords(key:String):List<Double>{val v=e.getJSONArray(key);require(v.length()==4);return List(4){v.getDouble(it)}}
+                Element(Shape.valueOf(e.getString("shape")),Tone.valueOf(e.getString("tone")),
+                    coords("from"),coords("to"),e.optDouble("start",0.0),e.optDouble("end",1.0),
+                    e.optInt("cycles",1),e.optString("label",""))
+            }
+        }?:emptyList()
+        return Plan(style,json.optString("title",""),labels,values,elements)
     }
     fun encode(plan:Plan):JSONObject=JSONObject().put("style",plan.style.name).put("title",plan.title)
         .put("labels",org.json.JSONArray(plan.labels)).put("values",org.json.JSONArray(plan.values))
+        .put("elements",org.json.JSONArray(plan.elements.map{it.encode()}))
     fun restore(json:JSONObject):Plan {
         if(json.getString("style")=="PROMO")return Plan(Style.PROMO,"Aksara A.I.")
         return decode(json.toString())
@@ -132,6 +166,27 @@ internal object AutonomousScene {
                     val q=progress*lines.size;val i=q.toInt().coerceIn(lines.indices)
                     val a=(sin((q-i)*PI)*255).toInt().coerceIn(0,255)
                     text(canvas,lines[i],500f,340f,62f,fade(aqua,max(40,a)))
+                }
+                Style.CUSTOM->{
+                    canvas.save();canvas.clipRect(35f,110f,965f,625f)
+                    for(element in plan.elements){
+                        val v=element.at(progress.toDouble())?:continue
+                        val x=50f+v[0].toFloat()*900f;val y=120f+v[1].toFloat()*490f
+                        val color=when(element.tone){Tone.GOLD->gold;Tone.AQUA->aqua;Tone.BLUE->blue;Tone.WHITE->Color.WHITE;Tone.RED->Color.rgb(246,100,120);Tone.PURPLE->Color.rgb(178,125,255)}
+                        val w=v[2].toFloat();val h=v[3].toFloat()
+                        when(element.shape){
+                            Shape.CIRCLE->{val radius=(w*100).coerceIn(3f,100f);circle(canvas,x,y,radius+5,fade(color,35));circle(canvas,x,y,radius,color)}
+                            Shape.RECT->{paint.color=color;paint.style=Paint.Style.FILL;canvas.drawRoundRect(x-w*450,y-h*245,x+w*450,y+h*245,8f,8f,paint)}
+                            Shape.LINE,Shape.ARROW->{
+                                val ex=50+w*900;val ey=120+h*490
+                                line(canvas,x,y,ex,ey,color,4f)
+                                if(element.shape==Shape.ARROW){val a=atan2(ey-y,ex-x);for(sign in listOf(-1,1))line(canvas,ex,ey,ex-15*cos(a+sign*.5f),ey-15*sin(a+sign*.5f),color,4f)}
+                            }
+                            Shape.TEXT->text(canvas,element.label,x,y,(w*60).coerceIn(14f,60f),color,850f)
+                        }
+                        if(element.shape!=Shape.TEXT&&element.label.isNotBlank())text(canvas,element.label,x,y-12f,19f,Color.WHITE,250f)
+                    }
+                    canvas.restore()
                 }
                 Style.BARS->{
                     val largest=plan.values.maxOrNull()?:1.0
