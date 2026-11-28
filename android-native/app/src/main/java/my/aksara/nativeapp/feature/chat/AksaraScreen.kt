@@ -89,7 +89,9 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
     var uploadJob by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
     val uploader = remember(context) { LargeUploadClient() }
+    var startupPermissionEpoch by remember { mutableIntStateOf(0) }
     val startupPermissions=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){ _ ->
+        startupPermissionEpoch++
         // Denial is not a chat failure. Android Settings can change permission later.
     }
     LaunchedEffect(Unit){
@@ -249,7 +251,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
         userScrollEnabled=!overlayVisible && !todayDialogVisible && !linuxDialogVisible && !keyboardOpen
     ) { page ->
       if(page==0) {
-        TodayScreen(active=pagerState.currentPage==0,onBack={
+        TodayScreen(active=pagerState.currentPage==0,startupPermissionEpoch=startupPermissionEpoch,onBack={
             scope.launch {
                 pagerState.animateScrollToPage(
                     1,animationSpec=androidx.compose.animation.core.spring(
