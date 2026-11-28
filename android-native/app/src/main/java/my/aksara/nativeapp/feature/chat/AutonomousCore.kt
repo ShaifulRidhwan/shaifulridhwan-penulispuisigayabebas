@@ -252,15 +252,23 @@ internal object AutonomousHeadlessAgent {
         return requireNotNull(AutonomousVideo.file(context,id)){"Agent belum menghasilkan MP4 yang disahkan."}
     }
 
-    suspend fun run(context:Context,task:AutonomousCore.Task,progress:(String,String)->Unit,selectionTask:AutonomousCore.Task=task,mediaId:String?=null):String=withContext(Dispatchers.IO){
-        require(task.agent in setOf(AutonomousCore.Agent.HERMES,AutonomousCore.Agent.OPENCODE,AutonomousCore.Agent.AGENTIC_AUTO,AutonomousCore.Agent.PYTHON,AutonomousCore.Agent.MEDIA_AGENT))
+    suspend fun runProject(context:Context,id:String,task:AutonomousCore.Task,progress:(String,String)->Unit):File {
+        run(context,task,progress,projectId=id)
+        return requireNotNull(AutonomousArtifacts.lookup(context,id)){"Bundle projek belum tersedia."}.file
+    }
+
+    suspend fun run(context:Context,task:AutonomousCore.Task,progress:(String,String)->Unit,selectionTask:AutonomousCore.Task=task,mediaId:String?=null,projectId:String?=null):String=withContext(Dispatchers.IO){
+        require(task.agent in setOf(AutonomousCore.Agent.HERMES,AutonomousCore.Agent.OPENCODE,AutonomousCore.Agent.AGENTIC_AUTO,AutonomousCore.Agent.PYTHON,AutonomousCore.Agent.MEDIA_AGENT,AutonomousCore.Agent.PROJECT_AGENT))
         require(NativeResourceGovernor.allowExtraWork(context)){"Sumber peranti tidak mengizinkan agent."}
         require(AksaraLinuxRuntime.installed(context)){"Kali belum dipasang."}
         val root=AksaraLinuxRuntime.rootfs(context)
         val media=task.agent==AutonomousCore.Agent.MEDIA_AGENT
         require(media==(mediaId!=null))
-        val selected=if(task.agent==AutonomousCore.Agent.AGENTIC_AUTO||media){
-            val first=if(media)AutonomousCore.Agent.OPENCODE else preferred(selectionTask)
+        val project=task.agent==AutonomousCore.Agent.PROJECT_AGENT
+        require(project==(projectId!=null))
+        if(projectId!=null)require(UUID.fromString(projectId).toString()==projectId)
+        val selected=if(task.agent==AutonomousCore.Agent.AGENTIC_AUTO||media||project){
+            val first=if(media||project)AutonomousCore.Agent.OPENCODE else preferred(selectionTask)
             val other=if(first==AutonomousCore.Agent.HERMES)AutonomousCore.Agent.OPENCODE else AutonomousCore.Agent.HERMES
             listOf(first,other).firstOrNull{binary(root,it)!=null}?:error("Hermes dan OpenCode belum dipasang. Launch melalui Agentic AI dahulu.")
         }else task.agent
@@ -272,14 +280,14 @@ internal object AutonomousHeadlessAgent {
         val l2s=File(root,".l2s")
         require(!Files.isSymbolicLink(l2s.toPath())&&(l2s.isDirectory||l2s.mkdirs()))
         Os.chmod(l2s.absolutePath,0x1c0)
-        val folder=File(workspace,"autonomous-"+UUID.randomUUID())
-        require(folder.mkdir())
+        val folder=File(workspace,if(project)"project-"+projectId else "autonomous-"+UUID.randomUUID())
+        require(!Files.isSymbolicLink(folder.toPath())&&folder.mkdir())
         val stdout=File.createTempFile("agent-out-",".txt",context.cacheDir)
         val stderr=File.createTempFile("agent-err-",".txt",context.cacheDir)
-        val prompt=if(media)"User explicitly approved this media project. Use installed tools to create an actual MP4 at /workspace/output.mp4. You may write and run project scripts in /workspace under your existing permission policy. Do not access unrelated files or credentials; do not install packages or make paid requests without permission. Report failure rather than substitute an unrelated clip. Task: "+task.objective else "User-approved one-shot task. Return the actual final text. Do not change files outside the current workspace; do not expose credentials. Task: "+task.objective
+        val prompt=if(project)"User explicitly approved this project build. Work in /workspace. Plan, implement, run relevant local tests, observe failures, repair and verify. Put only requested final files and project source inside /workspace/deliverables/; include README with commands actually executed, test results and known limitations. Do not include secrets, environment files, caches, credentials or unrelated files. No paid requests, unrelated account changes, package installation or external writes without permission. Respect existing agent permissions. Report actual failures honestly. Task: "+task.objective else if(media)"User explicitly approved this media project. Use installed tools to create an actual MP4 at /workspace/output.mp4. You may write and run project scripts in /workspace under your existing permission policy. Do not access unrelated files or credentials; do not install packages or make paid requests without permission. Report failure rather than substitute an unrelated clip. Task: "+task.objective else "User-approved one-shot task. Return the actual final text. Do not change files outside the current workspace; do not expose credentials. Task: "+task.objective
         val args=listOf(AksaraLinuxRuntime.proot(context).absolutePath,"-0","--kill-on-exit","--link2symlink","-r",root.absolutePath,
             "-b","/dev","-b","/proc","-b","/sys","-b",folder.absolutePath+":/workspace","-w","/workspace",binary)+
-            if(python)listOf("-I","-u","-c",task.objective)else if(hermes)listOf("-z",prompt)else listOf("run","--agent",if(media)"build" else "plan",prompt)
+            if(python)listOf("-I","-u","-c",task.objective)else if(hermes)listOf("-z",prompt)else listOf("run","--agent",if(media||project)"build" else "plan",prompt)
         var process:Process?=null
         val step=if(python)"autonomous.python" else if(hermes)"autonomous.hermes" else "autonomous.opencode"
         try{
@@ -294,10 +302,17 @@ internal object AutonomousHeadlessAgent {
             val start=SystemClock.elapsedRealtime()
             while(running.isAlive){
                 ensureActive()
-                require(SystemClock.elapsedRealtime()-start<(if(media)1_800_000 else if(python)600_000 else 120_000)&&stdout.length()<512_000&&stderr.length()<512_000){"Agent timeout atau output terlalu besar."}
+                require(SystemClock.elapsedRealtime()-start<(if(media||project)1_800_000 else if(python)600_000 else 120_000)&&stdout.length()<512_000&&stderr.length()<512_000){"Agent timeout atau output terlalu besar."}
                 delay(200)
             }
             require(running.exitValue()==0&&stdout.length()<=512_000){"Proses gagal (exit "+running.exitValue()+"). Semak terminal."}
+            if(project){
+                progress(step,"returned")
+                progress("autonomous.project.bundle","running")
+                AutonomousAgentBundle.export(context,requireNotNull(projectId),folder)
+                progress("autonomous.project.bundle","returned")
+                return@withContext "Bundle projek disahkan secara struktur."
+            }
             if(media){
                 progress(step,"returned")
                 progress("autonomous.verify","running")
