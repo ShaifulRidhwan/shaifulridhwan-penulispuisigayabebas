@@ -221,7 +221,7 @@ internal fun shouldShowTodayLocationIntro(active:Boolean,permissionGranted:Boole
     LaunchedEffect(active) {
         if(active) {
             permissionLocation=hasTodayLocationPermission(context)
-            if(shouldShowTodayLocationIntro(active,permissionLocation,introShown)) explainLocation()
+            if(shouldShowTodayLocationIntro(active,permissionLocation,introShown) && !permissionPrefs.getBoolean("today_all_permissions_intro_shown",false)) explainLocation()
             else if(permissionLocation && !introShown) {
                 introShown=true
                 permissionPrefs.edit().putBoolean("today_all_permissions_intro_shown",true).apply()
@@ -335,7 +335,7 @@ internal fun shouldShowTodayLocationIntro(active:Boolean,permissionGranted:Boole
                 verticalArrangement=Arrangement.spacedBy(if(compact)4.dp else 8.dp)) {
 
 
-                // Six fixed cards. Tutorial first; clock and weather use separate glass surfaces.
+                // Six cards in five rows. Clock and weather are independent side-by-side glass surfaces.
                 AksaraGlassSurface(Modifier.fillMaxWidth().weight(if(compact).15f else .11f)
                     .aksaraBouncyClick { detailWindow="tutorial" },radius=19.dp,blur=12.dp) {
                     Row(Modifier.fillMaxSize().padding(horizontal=14.dp,vertical=4.dp),
@@ -348,38 +348,36 @@ internal fun shouldShowTodayLocationIntro(active:Boolean,permissionGranted:Boole
                         AksaraText("›",size=21f,line=24f,color=todayGold)
                     }
                 }
-                AksaraGlassSurface(Modifier.fillMaxWidth().weight(if(compact).10f else .08f)
-                    .aksaraBouncyClick { detailWindow="clock" },radius=19.dp,blur=12.dp) {
-                    Row(Modifier.fillMaxSize().padding(horizontal=14.dp,vertical=3.dp),
-                        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                        AksaraText(clock.format(timeFormatter),size=if(compact)22f else 30f,line=if(compact)25f else 34f,weight=650)
-                        AksaraText(if(compact)clock.format(DateTimeFormatter.ofPattern("d MMM yyyy",malay))else dateLabel,
-                            Modifier.weight(1f),size=if(compact)9f else 10.2f,line=14f,color=todayMuted)
-                        AksaraText("›",size=19f,color=todayGold)
-                    }
-                }
-                AksaraGlassSurface(Modifier.fillMaxWidth().weight(if(compact).16f else .15f)
-                    .aksaraBouncyClick { detailWindow="weather" },radius=19.dp,blur=12.dp) {
-                    val value=dashboard.weather?.value
-                    Column(Modifier.fillMaxSize().padding(horizontal=12.dp,vertical=if(compact)3.dp else 5.dp),
-                        verticalArrangement=Arrangement.SpaceEvenly){
-                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                            AksaraIcon("location",Modifier.size(13.dp),todayGold)
-                            AksaraText("Cuaca & Lokasi",Modifier.weight(1f),size=if(compact)9f else 10.5f,line=13f,weight=650,color=todayGold)
-                            AksaraText("›",size=16f,line=17f,color=todayGold)
+                Row(Modifier.fillMaxWidth().weight(if(compact).26f else .23f),
+                    horizontalArrangement=Arrangement.spacedBy(if(compact)4.dp else 8.dp)){
+                    AksaraGlassSurface(Modifier.weight(1f).fillMaxHeight()
+                        .aksaraBouncyClick { detailWindow="clock" },radius=19.dp,blur=12.dp){
+                        Column(Modifier.fillMaxSize().padding(horizontal=10.dp,vertical=4.dp),
+                            verticalArrangement=Arrangement.Center){
+                            AksaraText(clock.format(timeFormatter),size=if(compact)25f else 33f,line=if(compact)29f else 37f,weight=650)
+                            AksaraText(if(compact)clock.format(DateTimeFormatter.ofPattern("d MMM yyyy",malay))else dateLabel,
+                                size=if(compact)9f else 10.2f,line=if(compact)12f else 14f,color=todayMuted)
                         }
-                        if(value!=null){
-                            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                                AksaraText(String.format(Locale.US,"%.1f°C",value.celsius),size=if(compact)18f else 23f,line=if(compact)21f else 26f,weight=650)
-                                AksaraText((dashboard.city?:"Lokasi semasa").take(38)+" · "+todayCondition(value.code),Modifier.weight(1f),size=9.5f,line=12f,color=todayMuted)
+                    }
+                    AksaraGlassSurface(Modifier.weight(1f).fillMaxHeight()
+                        .aksaraBouncyClick { if(!permissionLocation)explainLocation() else detailWindow="weather" },radius=19.dp,blur=12.dp){
+                        val value=dashboard.weather?.value
+                        Column(Modifier.fillMaxSize().padding(horizontal=10.dp,vertical=4.dp),
+                            verticalArrangement=Arrangement.SpaceEvenly){
+                            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                                AksaraIcon("location",Modifier.size(12.dp),todayGold)
+                                AksaraText("Cuaca & Lokasi",Modifier.weight(1f),size=if(compact)9f else 10.5f,line=13f,weight=650,color=todayGold)
                             }
-                            if(!compact){
-                                val trend=value.temperatureTrend3Hours?.let{String.format(Locale.US," · Suhu %+.1f°C",it)}.orEmpty()
-                                AksaraText("Angin "+String.format(Locale.US,"%.0f km/j",value.windKmh)+" · "+(value.rainNext3Hours?.let{"3 jam · Potensi hujan $it%"+trend}
-                                    ?: "Hujan harian: "+(value.rainChance?.let{"$it%"}?:"tiada data")),size=9.2f,line=12f,color=todayMuted)
-                                AksaraText("Ramalan, bukan amaran rasmi METMalaysia.",size=8.3f,line=10f,color=todayMuted)
-                            }
-                        }else AksaraText(if(!permissionLocation)"Benarkan lokasi" else if(dashboard.locating)"Mencari lokasi…" else "Cuaca tiada",size=10f,line=13f,color=todayMuted)
+                            if(value!=null&&permissionLocation){
+                                AksaraText(String.format(Locale.US,"%.1f°C",value.celsius),size=if(compact)18f else 23f,line=if(compact)22f else 28f,weight=650)
+                                AksaraText((dashboard.city?:"Lokasi semasa").take(38),size=9.5f,line=12f,color=todayMuted)
+                                if(!compact){
+                                    AksaraText(todayCondition(value.code)+" · "+String.format(Locale.US,"%.0f km/j",value.windKmh),size=9.2f,line=12f,color=todayMuted)
+                                    AksaraText(value.rainNext3Hours?.let{"3j · Hujan $it%"}?: "Hujan: "+(value.rainChance?.let{"$it%"}?:"tiada data"),size=9f,line=11f,color=todayMuted)
+                                    AksaraText("Ramalan, bukan amaran rasmi.",size=8f,line=10f,color=todayMuted)
+                                }
+                            }else AksaraText(if(!permissionLocation)"Benarkan lokasi" else if(dashboard.locating)"Mencari lokasi…" else "Cuaca tiada",size=10f,line=13f,color=todayMuted)
+                        }
                     }
                 }
                 AksaraGlassSurface(Modifier.fillMaxWidth().weight(if(compact).25f else .29f)
