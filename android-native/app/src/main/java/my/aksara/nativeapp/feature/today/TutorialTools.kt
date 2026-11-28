@@ -53,7 +53,7 @@ internal val tutorialTools=listOf("builder" to "Command Builder","readiness" to 
 @Composable internal fun TutorialToolPage(page:String,signals:Map<TutorialRegistry.Need,TutorialAvailability.Signal>,providers:List<Pair<String,String>>,
     onRefresh:()->Unit,onTry:(String)->Unit,onLesson:(String)->Unit,modifier:Modifier=Modifier){
     when(page){
-        "builder"->TutorialBuilder(onTry,modifier)
+        "builder"->TutorialBuilder(onTry,modifier,signals,onRefresh)
         "readiness"->{
             val context=LocalContext.current
             var tick by remember{mutableIntStateOf(0)}
@@ -128,7 +128,7 @@ internal val tutorialTools=listOf("builder" to "Command Builder","readiness" to 
         }
     }
 }
-@Composable private fun TutorialBuilder(onTry:(String)->Unit,modifier:Modifier){
+@Composable private fun TutorialBuilder(onTry:(String)->Unit,modifier:Modifier,signals:Map<TutorialRegistry.Need,TutorialAvailability.Signal>,onRefresh:()->Unit){
     var selected by rememberSaveable{mutableStateOf("VIDEO")}
     var subject by rememberSaveable{mutableStateOf("neuron")}
     var seconds by rememberSaveable{mutableStateOf("10")}
@@ -136,7 +136,7 @@ internal val tutorialTools=listOf("builder" to "Command Builder","readiness" to 
     var fps by rememberSaveable{mutableStateOf("24")}
     var ratio by rememberSaveable{mutableStateOf("16:9")}
     val type=TutorialIntelligence.Builder.valueOf(selected)
-    val result=remember(type,subject,seconds,resolution,fps,ratio){runCatching{
+    val result=remember(type,subject,seconds,resolution,fps,ratio){if(subject.isBlank())null else runCatching{
         TutorialIntelligence.build(TutorialIntelligence.Request(type,subject,seconds.toIntOrNull()?:0,resolution,fps.toInt(),ratio))
     }}
     Column(modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -154,10 +154,54 @@ internal val tutorialTools=listOf("builder" to "Command Builder","readiness" to 
             AksaraText("Nisbah",size=11f,color=AksaraColors.muted)
             ToolChoice(AutonomousVideo.ratios,ratio){ratio=it}
         }
-        result.getOrNull()?.let{command->
+        result?.getOrNull()?.let{command->
             AksaraGlassSurface(Modifier.fillMaxWidth(),radius=12.dp){AksaraText(command,Modifier.padding(12.dp),size=12f,line=18f,color=AksaraColors.gold)}
             CommandActions(command,onTry)
-        }?:AksaraText(result.exceptionOrNull()?.message?:"Isi parameter yang sah.",size=11f,line=16f,color=AksaraColors.muted)
+        }?:AksaraText(if(subject.isBlank()) (if(type==TutorialIntelligence.Builder.PYTHON)"Masukkan kod Python dahulu." else "Masukkan topik atau objektif dahulu.") else result?.exceptionOrNull()?.message?.takeUnless{it=="Failed requirement."}?:"Semak parameter yang dipilih.",size=11f,line=16f,color=AksaraColors.muted)
+        BuilderSetup(type,signals,onRefresh)
+    }
+}
+@Composable private fun BuilderSetup(type:TutorialIntelligence.Builder,signals:Map<TutorialRegistry.Need,TutorialAvailability.Signal>,onRefresh:()->Unit){
+    val needs=TutorialIntelligence.builderNeeds(type)
+    val needsAgent=type==TutorialIntelligence.Builder.PROJECT || type==TutorialIntelligence.Builder.TEAM
+    AksaraGlassSurface(Modifier.fillMaxWidth(),radius=12.dp){
+        Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+            AksaraText("Keperluan & Setup",size=13f,weight=650,color=AksaraColors.gold)
+            needs.forEach{need->
+                val label=when(need){
+                    TutorialRegistry.Need.KALI->"Kali Linux"
+                    TutorialRegistry.Need.HERMES->"Hermes Agent"
+                    TutorialRegistry.Need.OPENCODE->"OpenCode"
+                    TutorialRegistry.Need.FFMPEG->"FFmpeg"
+                    TutorialRegistry.Need.PYTHON->"Python"
+                    else->signals[need]?.label?:need.name
+                }
+                val status=when(signals[need]?.available){true->"Dikesan / diizinkan";false->"Belum tersedia";null->"Belum disahkan"}
+                AksaraText("$label · $status",size=11f,line=15f,color=AksaraColors.muted)
+            }
+            if(needsAgent){
+                val a=signals[TutorialRegistry.Need.OPENCODE]?.available
+                val h=signals[TutorialRegistry.Need.HERMES]?.available
+                if(type==TutorialIntelligence.Builder.PROJECT){
+                    val status=if(a==true||h==true)"Agent dikesan" else if(a==false&&h==false)"Belum dipasang" else "Belum disahkan"
+                    AksaraText("OpenCode / Hermes Agent (salah satu) · "+status,size=11f,line=15f)
+                }
+            }
+            if(TutorialRegistry.Need.KALI in needs){
+                AksaraText("1. Buka Aksara Kali Linux, taip setuju dan tunggu pemasangan selesai.",size=11f,line=16f)
+                if(needsAgent){
+                    AksaraText("2. Buka Agentic AI → Launch OpenCode atau Launch Hermes. Lengkapkan pemasangan dan konfigurasi provider. "+if(type==TutorialIntelligence.Builder.TEAM)"Team memerlukan kedua-duanya." else "Project memerlukan sekurang-kurangnya satu agent.",size=11f,line=16f)
+                }else if(TutorialRegistry.Need.FFMPEG in needs){
+                    AksaraText("2. Semak FFmpeg dalam Kali; pasang melalui skill setup jika belum tersedia.",size=11f,line=16f)
+                }else if(TutorialRegistry.Need.PYTHON in needs){
+                    AksaraText("2. Semak Python dalam Kali; pasang melalui skill setup jika belum tersedia.",size=11f,line=16f)
+                }
+            }else{
+                AksaraText("Gunakan laluan native / gateway untuk hasil ini. Kali, OpenCode dan Hermes tidak wajib kecuali memilih projek Linux atau Team.",size=11f,line=16f)
+            }
+            AksaraText("Pengesanan setempat sahaja; konfigurasi provider, kuota dan pelaksanaan sebenar belum diuji. Draf boleh disediakan tanpa memasang runtime.",size=10f,line=15f,color=AksaraColors.muted)
+            AksaraButton("Refresh status",{onRefresh()},Modifier.fillMaxWidth(),height=32.dp,size=10f)
+        }
     }
 }
 @Composable internal fun TutorialWalkthrough(lesson:TutorialRegistry.Lesson,onTry:(String)->Unit){
