@@ -50,8 +50,14 @@ internal object LiveExecutionIntent {
                 AksaraText("●",size=12f,color=AksaraColors.gold)
             }
             state.nativeTrace?.let{trace->AksaraText("Strategi: "+trace.reasoning+" · Effort: "+trace.effort+" · "+trace.mode,size=10f,color=AksaraColors.muted)}
-            state.executionTools.entries.take(12).forEach{(id,status)->
+            state.executionTools.entries.sortedBy{(_,status)->when(status){"running"->0;"unavailable","partial"->1;"queued"->2;else->3}}.take(12).forEach{(id,status)->
                 val label=when(id){
+                    "autonomous.project.plan"->"Workspace · dependency plan"
+                    "autonomous.project.bundle"->"Workspace · verify & export"
+                    "autonomous.research"->"Workspace · research evidence"
+                    "autonomous.team.plan"->"Hermes · team planning"
+                    "autonomous.team.review"->"Hermes · project review"
+                    "autonomous.team.repair"->"OpenCode · project repair"
                     "autonomous.plan"->"Autonomous · perancangan"
                     "autonomous.content"->"Autonomous · kandungan"
                     "autonomous.hermes"->"Hermes Agent · headless"
@@ -92,7 +98,7 @@ internal object LiveExecutionIntent {
                     "provider.health"->"Adaptive AI · kesihatan provider"
                     "explorer.list"->"Explorer · inventori"
                     "system.registry"->"Registry sistem"
-                    else->if(id.startsWith("research.angle."))"Sudut kajian "+id.substringAfterLast('.') else id
+                    else->if(id.startsWith("autonomous.project.step."))"Workspace · "+id.substringAfterLast('.') else if(id.startsWith("research.angle."))"Sudut kajian "+id.substringAfterLast('.') else id
                 }
                 val mark=when(status){"running"->"●";"returned"->"✓";"partial"->"~";"unavailable"->"!";"cancelled"->"×";else->"○"}
                 val detail=when(status){"running"->"Berjalan";"returned"->"Hasil diterima";"partial"->"Separa / lapuk";"unavailable"->"Tidak tersedia";"cancelled"->"Dihentikan";else->"Menunggu"}
