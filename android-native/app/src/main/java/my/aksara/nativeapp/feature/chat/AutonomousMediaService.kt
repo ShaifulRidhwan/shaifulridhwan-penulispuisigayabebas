@@ -25,7 +25,7 @@ internal class AutonomousRenderException(message:String,cause:Throwable?=null):E
 /** Explicit, local-only video job. Never turn model/user text into executable shell. */
 internal object AutonomousVideo {
     data class Spec(val seconds:Int,val width:Int,val height:Int,
-        val scene:AutonomousScene.Plan=AutonomousScene.Plan(AutonomousScene.Style.PROMO,"Aksara A.I."),val fps:Int=24)
+        val scene:AutonomousScene.Plan=AutonomousScene.Plan(AutonomousScene.Style.PROMO,"Aksara A.I."),val fps:Int=24,val backgroundArtifactId:String?=null)
     private val request=Regex("""^(?:(?:aksara|tolong|please|aku\s+nak|aku\s+mahu|boleh\s+kau|boleh\s+tak|cuba)\s*[,:\s]+\s*)*(?:buat(?:kan)?|jana(?:kan)?|hasilkan|create|generate|render|animasikan)\s+(?:aku\s+)?(?:satu\s+|sebuah\s+)?(?:video|animasi|animation)\s+.+$""",RegexOption.IGNORE_CASE)
     fun matches(text:String):Boolean=text.length<=4000&&!text.contains('\n')&&request.matches(text.trim())
     fun valid(s:Spec)=s.seconds in 1..300&&s.fps in setOf(24,30,60)&&(s.width to s.height) in setOf(1280 to 720,1920 to 1080,2560 to 1440,3840 to 2160,720 to 1280,1080 to 1920,1440 to 2560,2160 to 3840,720 to 720,1080 to 1080,1440 to 1440,2160 to 2160)
@@ -72,10 +72,19 @@ internal object AutonomousVideo {
         val folder=File(base,id);require(folder.mkdir()){"ID tugasan sudah digunakan."}
         val output=File(folder,"output.mp4");val log=File(folder,"render.log")
         var process:Process?=null;var success=false
+        var background:Bitmap?=null
         try{
             progress("autonomous.prepare","running")
             val fps=spec.fps
-            val renderer=AutonomousScene.Renderer(spec.scene,spec.width,spec.height,spec.seconds)
+            background=spec.backgroundArtifactId?.let{imageId->
+                val a=requireNotNull(AutonomousArtifacts.lookup(context,imageId)){"Imej dependency tidak tersedia."}
+                require(a.kind==AutonomousCore.Kind.IMAGE)
+                val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true};BitmapFactory.decodeFile(a.file.absolutePath,bounds)
+                require(bounds.outWidth>0&&bounds.outHeight>0)
+                var sample=1;while(bounds.outWidth.toLong()/sample*(bounds.outHeight/sample)>4_000_000L)sample*=2
+                requireNotNull(BitmapFactory.decodeFile(a.file.absolutePath,BitmapFactory.Options().apply{inSampleSize=sample}))
+            }
+            val renderer=AutonomousScene.Renderer(spec.scene,spec.width,spec.height,spec.seconds,background)
             val frames=spec.seconds*fps
             progress("autonomous.prepare","returned")
             val l2s=File(root,".l2s")
@@ -150,6 +159,7 @@ internal object AutonomousVideo {
             success=true;output
         }finally{
             process?.let{if(it.isAlive)it.destroyForcibly()}
+            background?.recycle()
             log.delete()
             if(!success){output.delete();folder.delete()}
         }
