@@ -188,6 +188,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
     }
     val pagerState = rememberPagerState(initialPage=1,pageCount={3})
     var chatLaunch by remember { mutableStateOf<NativeLaunch?>(null) }
+    var tutorialDraft by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(nativeRequest?.id) {
         val request=nativeRequest?:return@LaunchedEffect
         when(request.target){
@@ -230,7 +231,10 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
                     )
                 )
             }
-        },onDialogVisibilityChange={todayDialogVisible=it})
+        },onDialogVisibilityChange={todayDialogVisible=it},memoryEnabled=state.memoryEnabled,onTutorialTry={text->
+            tutorialDraft=text
+            scope.launch{pagerState.animateScrollToPage(1)}
+        })
       } else if (page == 2) {
         // HorizontalPager precomposes adjacent pages. Never start a native Linux
         // PTY (or run Linux first-setup checks) during the initial Chat launch.
@@ -296,6 +300,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
         onDismissError = { attachmentError = null; vm.dismissError() },
         onOverlayVisibilityChange = { overlayVisible=it },
         onOpenLinux={scope.launch{pagerState.animateScrollToPage(2)}},
+        tutorialDraft=tutorialDraft?.takeIf{pagerState.currentPage==1},onTutorialDraftConsumed={tutorialDraft=null},
         externalRequest=chatLaunch?.takeIf{pagerState.currentPage==1},
         onExternalConsumed={ id->if(chatLaunch?.id==id)chatLaunch=null })
       }
@@ -343,13 +348,20 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
     onRemoveDraft: suspend(String)->Boolean = { false },
     onEraseLocal: suspend()->Boolean = { false },
     fixedTimestamp: Long? = null, onVoiceTurns:(List<my.aksara.engine.voice.VoiceContextTurn>)->Unit = {},
-    onOverlayVisibilityChange:(Boolean)->Unit = {}, externalRequest:NativeLaunch?=null, onExternalConsumed:(String)->Unit={},onOpenLinux:()->Unit={}) {
+    onOverlayVisibilityChange:(Boolean)->Unit = {}, externalRequest:NativeLaunch?=null, onExternalConsumed:(String)->Unit={},onOpenLinux:()->Unit={},tutorialDraft:String?=null,onTutorialDraftConsumed:()->Unit={}) {
     val backdrop = remember { HazeState() }; val scene = remember { HazeState() }
     var overlay by rememberSaveable { mutableStateOf(initialOverlay) }
     LaunchedEffect(overlay) { onOverlayVisibilityChange(overlay!=null) }
     var voiceIndicator by remember { mutableStateOf(VoiceLinkState.IDLE) }
     var draft by rememberSaveable { mutableStateOf("") }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingTutorialDraft by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(tutorialDraft){
+        val text=tutorialDraft?:return@LaunchedEffect
+        if(draft.isBlank()&&editingId==null){draft=text;overlay=null}
+        else{pendingTutorialDraft=text;overlay="tutorial-draft"}
+        onTutorialDraftConsumed()
+    }
     var selectedResponseId by remember { mutableStateOf<String?>(null) }
     val jumpScope = rememberCoroutineScope()
     var pendingJumpId by remember { mutableStateOf<String?>(null) }
@@ -666,7 +678,17 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
                 Box(Modifier.fillMaxSize().then(
                     if(overlayNeedsImeSpace(overlay!!)) Modifier.imePadding() else Modifier
                 )) {
-                AksaraOverlay(overlay!!, state, onClose={
+                if(overlay=="tutorial-draft") AksaraGlassModal(onClose={pendingTutorialDraft=null;overlay=null},preferredHeight=240.dp){
+                    Column(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                        AksaraText("Gantikan draf chat?",size=16f,weight=700,color=AksaraColors.gold)
+                        AksaraText("Draf semasa belum dihantar. Arahan tutorial hanya akan mengisi chatbox, bukan terus dijalankan.",size=12f,line=18f)
+                        Spacer(Modifier.weight(1f))
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                            AksaraButton("Batal",{pendingTutorialDraft=null;overlay=null},Modifier.weight(1f),height=38.dp)
+                            AksaraButton("Gantikan",{pendingTutorialDraft?.let{draft=it;editingId=null};pendingTutorialDraft=null;overlay=null},Modifier.weight(1f),height=38.dp)
+                        }
+                    }
+                }else AksaraOverlay(overlay!!, state, onClose={
                     if(overlay=="voice") voiceIndicator=VoiceLinkState.IDLE
                     overlay=null
                 }, onNavigate={open(it)},onRefresh=onRefresh,onMode=onMode,onRestore=onRestore,onRestoreSession=onRestoreSession,onClear=onClear,onPickAttachment=onPickAttachment,onMemory=onMemory,onAsk={question->overlay=null;onSend(question);Unit},onVoiceTurns=onVoiceTurns,
