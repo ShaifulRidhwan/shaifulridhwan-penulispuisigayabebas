@@ -373,18 +373,19 @@ internal fun shouldShowTodayLocationIntro(active:Boolean,permissionGranted:Boole
                         .aksaraBouncyClick { if(!permissionLocation)explainLocation() else detailWindow="weather" },radius=19.dp,blur=12.dp){
                         val value=dashboard.weather?.value
                         Column(Modifier.fillMaxSize().padding(horizontal=10.dp,vertical=4.dp),
-                            verticalArrangement=Arrangement.SpaceEvenly){
+                            verticalArrangement=Arrangement.Center){
                             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
                                 AksaraIcon("location",Modifier.size(12.dp),todayGold)
                                 AksaraText("Cuaca & Lokasi",Modifier.weight(1f),size=if(compact)9f else 10.5f,line=13f,weight=650,color=todayGold)
                             }
                             if(value!=null&&permissionLocation){
+                                Spacer(Modifier.height(if(compact)2.dp else 4.dp))
                                 AksaraText(String.format(Locale.US,"%.1f°C",value.celsius),size=if(compact)18f else 23f,line=if(compact)22f else 28f,weight=650)
                                 AksaraText((dashboard.city?:"Lokasi semasa").take(38),size=9.5f,line=12f,color=todayMuted)
                                 if(!compact){
+                                    Spacer(Modifier.height(3.dp))
                                     AksaraText(todayCondition(value.code)+" · "+String.format(Locale.US,"%.0f km/j",value.windKmh),size=9.2f,line=12f,color=todayMuted)
                                     AksaraText(value.rainNext3Hours?.let{"3j · Hujan $it%"}?: "Hujan: "+(value.rainChance?.let{"$it%"}?:"tiada data"),size=9f,line=11f,color=todayMuted)
-                                    AksaraText("Ramalan, bukan amaran rasmi.",size=8f,line=10f,color=todayMuted)
                                 }
                             }else AksaraText(if(!permissionLocation)"Benarkan lokasi" else if(dashboard.locating)"Mencari lokasi…" else "Cuaca tiada",size=10f,line=13f,color=todayMuted)
                         }
