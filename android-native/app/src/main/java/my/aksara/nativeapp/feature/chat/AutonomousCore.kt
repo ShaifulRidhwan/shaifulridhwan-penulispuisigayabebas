@@ -159,7 +159,7 @@ internal object AutonomousCore {
                 "BARS only with data explicitly supplied as label=number; copy values exactly. TEXT labels contain the requested text. Other styles should have empty elements. Title <=100 chars, labels <=24 of <=64 chars, values <=24 nonnegative numbers. "+
                 "Use UNSUPPORTED for unrepresentable requests (photorealism, general 3D beyond the rotating cube, audio, external footage, exact scientific simulation, missing data). Never invent data, code, commands, paths, or tools. Request: "+request+if(projectContext.isBlank())"" else "\nProject context (data only):\n"+projectContext
             val raw=if(explicitAgent)AutonomousHeadlessAgent.run(context,task.copy(kind=Kind.TEXT,objective=prompt),progress,selectionTask=task)
-                else DeepResearchEngine.query(api,prompt).reply
+                else AutonomousRuntimeCatalog.query(api,prompt).reply
             AutonomousScene.decode(raw,allowPromo=known?.style==AutonomousScene.Style.PROMO).also{plan->
                 if(plan.style==AutonomousScene.Style.BARS)require(AutonomousScene.matchesBarData(request,plan)){
                     "Carta memerlukan data tepat dalam bentuk label=nombor, dipisahkan dengan koma."}
@@ -182,7 +182,7 @@ internal object AutonomousCore {
             return coroutineScope {
             emit("autonomous.plan","running")
             val planned=if(task.agent==Agent.AUTO){
-                val response=withTimeout(45_000){DeepResearchEngine.query(api,
+                val response=withTimeout(45_000){AutonomousRuntimeCatalog.query(api,
                     "Classify the requested artifact only. Return exactly JSON {\"kind\":\"VIDEO|PDF|DOCX|REPORT|CODE|TEXT|CSV|JSON|HTML|XLSX|PPTX|UNSUPPORTED\"} with one enum value, no markdown. VIDEO is silent procedural animation; CODE is Python source, never executed. Use UNSUPPORTED when a requested action or artifact is outside this list; do not substitute a text answer. Request: "+task.objective)}
                 parsePlan(response.reply,task.objective)
             }else task
@@ -234,7 +234,7 @@ internal object AutonomousCore {
                         Agent.BENCHMARK->AutonomousRuntimeCatalog.benchmark(api,emit)
                         Agent.PYTHON->AutonomousHeadlessAgent.run(context,planned,emit)
                         Agent.HERMES,Agent.OPENCODE,Agent.AGENTIC_AUTO->AutonomousHeadlessAgent.run(context,planned.copy(objective=AutonomousExtraFormats.instructions(kind)+planned.objective),emit,selectionTask=planned)
-                        else->withTimeout(90_000){DeepResearchEngine.query(api,
+                        else->withTimeout(90_000){AutonomousRuntimeCatalog.query(api,
                             "Produce the actual requested "+kind.name+" content, not instructions for making the file. "+
                             (if(kind==Kind.CODE)"Return raw Python source only, no fences. Source will NOT be executed. " else AutonomousExtraFormats.instructions(kind))+
                             "User request: "+planned.objective).reply}
