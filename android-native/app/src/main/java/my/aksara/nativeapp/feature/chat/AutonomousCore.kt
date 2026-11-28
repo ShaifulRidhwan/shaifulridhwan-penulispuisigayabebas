@@ -80,7 +80,7 @@ internal object AutonomousCore {
             val confirmed=m.groupValues[1].isNotEmpty()
             return when(mode){
                 "hermes","opencode","autoagent"->{
-                    require(confirmed){"Agent menggunakan konfigurasi dan provider sendiri serta mungkin mengakses Kali. Untuk membenarkan, tulis: /agent jalankan "+mode+" untuk diikuti tugasan."}
+                    require(confirmed){"Agent menggunakan konfigurasi dan provider sendiri serta mungkin mengakses Kali. Untuk membenarkan, tulis: /agent run "+mode+": tugasan."}
                     Task(requestedKind(objective),agent(mode),objective)
                 }
                 "resume"->Task(Kind.VIDEO,Agent.LOCAL,"resume:"+objective)
@@ -97,7 +97,8 @@ internal object AutonomousCore {
         }
         trailingAgent.matchEntire(q)?.let{
             val objective=it.groupValues[1].trim()
-            return Task(requestedKind(objective),agent(it.groupValues[2]),objective)
+            if(AutonomousVideo.matches(objective)||Regex("^"+prefix+verb+"\\s+.+$",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL)).matches(objective))
+                return Task(requestedKind(objective),agent(it.groupValues[2]),objective)
         }
         if(AutonomousVideo.matches(q))return Task(Kind.VIDEO,Agent.LOCAL,q)
         natural.matchEntire(q)?.let{return Task(requireNotNull(typed(q)),Agent.GATEWAY,it.groupValues[2])}
@@ -106,6 +107,7 @@ internal object AutonomousCore {
         error("Arahan belum dikenali. Gunakan /agent buat video, PDF, DOCX, laporan, fail kod atau jalankan Hermes/OpenCode secara jelas.")
     }
     fun parsePlan(raw:String,objective:String):Task{
+        require(raw.length<=4000){"Pelan tugasan terlalu besar."}
         val clean=raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
         val json=JSONObject(clean)
         val name=json.getString("kind").uppercase()
@@ -130,7 +132,7 @@ internal object AutonomousCore {
                 "Coordinates are x,y,size,width for circle (third is radius, fourth ignored), x,y,width,height for rectangle, x1,y1,x2,y2 for line/arrow, x,y,fontScale,0 for text. Choose non-overlapping shapes, keep text short, use keyframe changes that depict the actual request. "+
                 "BARS only with data explicitly supplied as label=number; copy values exactly. TEXT labels contain the requested text. Other styles should have empty elements. Title <=100 chars, labels <=8 of <=64 chars, values <=8 nonnegative numbers. "+
                 "Use UNSUPPORTED for unrepresentable requests (photorealism, general 3D beyond the rotating cube, audio, external footage, exact scientific simulation, missing data). Never invent data, code, commands, paths, or tools. Request: "+request
-            val raw=if(explicitAgent)AutonomousHeadlessAgent.run(context,task.copy(kind=Kind.TEXT,objective=prompt),progress)
+            val raw=if(explicitAgent)AutonomousHeadlessAgent.run(context,task.copy(kind=Kind.TEXT,objective=prompt),progress,selectionTask=task)
                 else DeepResearchEngine.query(api,prompt).reply
             AutonomousScene.decode(raw).also{plan->
                 if(plan.style==AutonomousScene.Style.BARS)require(AutonomousScene.matchesBarData(request,plan)){
@@ -209,13 +211,13 @@ internal object AutonomousHeadlessAgent {
         if(task.kind==AutonomousCore.Kind.CODE||Regex("""\b(kod|coding|code|python|program|debug|kalkulator|aplikasi|script)\b""",RegexOption.IGNORE_CASE).containsMatchIn(task.objective))
             AutonomousCore.Agent.OPENCODE else AutonomousCore.Agent.HERMES
 
-    suspend fun run(context:Context,task:AutonomousCore.Task,progress:(String,String)->Unit):String=withContext(Dispatchers.IO){
+    suspend fun run(context:Context,task:AutonomousCore.Task,progress:(String,String)->Unit,selectionTask:AutonomousCore.Task=task):String=withContext(Dispatchers.IO){
         require(task.agent in setOf(AutonomousCore.Agent.HERMES,AutonomousCore.Agent.OPENCODE,AutonomousCore.Agent.AGENTIC_AUTO))
         require(NativeResourceGovernor.allowExtraWork(context)){"Sumber peranti tidak mengizinkan agent."}
         require(AksaraLinuxRuntime.installed(context)){"Kali belum dipasang."}
         val root=AksaraLinuxRuntime.rootfs(context)
         val selected=if(task.agent==AutonomousCore.Agent.AGENTIC_AUTO){
-            val first=preferred(task)
+            val first=preferred(selectionTask)
             val other=if(first==AutonomousCore.Agent.HERMES)AutonomousCore.Agent.OPENCODE else AutonomousCore.Agent.HERMES
             listOf(first,other).firstOrNull{binary(root,it)!=null}?:error("Hermes dan OpenCode belum dipasang. Launch melalui Agentic AI dahulu.")
         }else task.agent
