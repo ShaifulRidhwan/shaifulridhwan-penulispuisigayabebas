@@ -12,6 +12,7 @@ import android.os.SystemClock
 import android.system.Os
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.update
 import my.aksara.nativeapp.MainActivity
 import my.aksara.nativeapp.core.linux.AksaraLinuxRuntime
 import java.io.File
@@ -273,7 +274,7 @@ class AutonomousMediaService:Service(){
                 val file=withTimeout(work.timeoutMs){work.execute{step,state->
                     val snapshot=mutable.value
                     if(snapshot?.id==work.id){
-                        mutable.value=snapshot.copy(steps=snapshot.steps+(step to state))
+                        mutable.update{old->if(old?.id==work.id)old.copy(steps=old.steps+(step to state))else old}
                         val now=SystemClock.elapsedRealtime()
                         if(now-lastNotify>=350||state=="running"){
                             lastNotify=now
@@ -282,7 +283,7 @@ class AutonomousMediaService:Service(){
                         }
                     }
                 }}
-                outcome="complete";work.result.complete(file)
+                outcome=if(file.extension=="zip"&&AutonomousWorkspace.bundleSummary(file).startsWith("Projek separa siap"))"partial" else "complete";work.result.complete(file)
             }catch(e:TimeoutCancellationException){outcome="failed";work.result.completeExceptionally(IllegalStateException("Had masa runtime dicapai; semak checkpoint.",e))}
             catch(e:CancellationException){outcome="cancelled";work.result.cancel(e);throw e}
             catch(e:Exception){work.result.completeExceptionally(e)}
@@ -298,11 +299,13 @@ class AutonomousMediaService:Service(){
         if(wake?.isHeld==true)wake?.release()
         wake=null
         stopForeground(STOP_FOREGROUND_REMOVE)
-        val message=when(state){"complete"->"Hasil tersedia. Buka Aksara untuk semak fail.";"cancelled"->"Tugasan dihentikan. Semak checkpoint." ;else->"Tugasan gagal atau terganggu. Semak status projek."}
+        val message=when(state){"complete"->"Hasil tersedia. Buka Aksara untuk semak fail.";"partial"->"Hasil separa tersedia. Sambung projek melalui checkpoint.";"cancelled"->"Tugasan dihentikan. Semak checkpoint." ;else->"Tugasan gagal atau terganggu. Semak status projek."}
         runCatching{manager.notify(work.id.hashCode(),notification(work,message,true))}
         current=null
         stopSelf()
     }
-    override fun onTimeout(startId:Int,fgsType:Int){job?.cancel();stopSelf()}
-    override fun onDestroy(){scope.cancel();if(wake?.isHeld==true)wake?.release();wake=null;super.onDestroy()}
+    override fun onTimeout(startId:Int,fgsType:Int){job?.cancel();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf()}
+    override fun onDestroy(){scope.cancel();current?.let{work->
+        if(pending.compareAndSet(work,null)){record(this,work.id,"interrupted");mutable.value=Snapshot(work.id,"interrupted");work.result.cancel()}
+    };if(wake?.isHeld==true)wake?.release();wake=null;super.onDestroy()}
 }
