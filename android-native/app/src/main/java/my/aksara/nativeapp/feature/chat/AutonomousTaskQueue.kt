@@ -28,6 +28,7 @@ internal object AutonomousTaskQueue {
             val priority=when{raw.startsWith("! ")->2;raw.startsWith("~ ")->0;else->1}
             val text=if(priority!=1)raw.drop(2).trim()else raw
             val command=if(AutonomousCore.isRequest(text))text else "/agent "+text
+            require(!command.removePrefix("/agent").trimStart().startsWith("queue",true)){"Queue bersarang tidak disokong."}
             require(!AutonomousCore.isStatus(command))
             val task=AutonomousCore.parse(command)
             require(task.agent !in setOf(AutonomousCore.Agent.QUEUE,AutonomousCore.Agent.QUEUE_RESUME)){"Queue bersarang tidak disokong."}
@@ -36,8 +37,9 @@ internal object AutonomousTaskQueue {
     }
     fun ordered(entries:List<Entry>)=entries.filter{it.state=="queued"}.sortedByDescending{it.priority}
     fun recoveryState(entry:Entry,artifactExists:Boolean,checkpointExists:Boolean):String=when{
+        entry.state=="partial"->"partial"
         artifactExists->"complete"
-        entry.state!="running"->entry.state
+        entry.state !in setOf("running","interrupted","recoverable")->entry.state
         checkpointExists->"recoverable"
         else->"interrupted"
     }
@@ -54,6 +56,8 @@ internal object AutonomousTaskQueue {
         return Queue(id,entries,j.getString("state"))
     }
     fun canRecover(c:Context,id:String)=runCatching{load(c,id).state in setOf("queued","running")}.getOrDefault(false)
+    fun exists(c:Context,id:String)=runCatching{load(c,id);true}.getOrDefault(false)
+    fun isPartial(c:Context,id:String)=runCatching{load(c,id).state=="partial"}.getOrDefault(false)
     private val pauseIds=java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     fun pause(id:String,paused:Boolean){if(paused)pauseIds.add(id)else pauseIds.remove(id)}
     fun paused(id:String)=id in pauseIds
@@ -101,7 +105,10 @@ internal object AutonomousTaskQueue {
                 var attempt=AutonomousCore.parse(e.command)
                 try{
                     if(attempt.agent !in setOf(AutonomousCore.Agent.PYTHON,AutonomousCore.Agent.LOCAL))online(c,emit)
-                    if(e.state=="recoverable")attempt=AutonomousCore.Task(AutonomousCore.Kind.ZIP,AutonomousCore.Agent.PROJECT_RESUME,e.id)
+                    if(e.state=="recoverable"){
+                        withContext(Dispatchers.IO){AutonomousArtifactIndex.cleanInterrupted(c,e.id,"output.zip")}
+                        attempt=AutonomousCore.Task(AutonomousCore.Kind.ZIP,AutonomousCore.Agent.PROJECT_RESUME,e.id)
+                    }
                     change(e.copy(state="running"));emit(key,"running")
                     val result=withTimeout(7_200_000L){
                         when(attempt.agent){
@@ -120,7 +127,7 @@ internal object AutonomousTaskQueue {
             }
             update(if(q.entries.all{it.state=="complete"})"complete" else "partial")
             val report="Queue "+q.id+" · "+q.state+"\n\n"+q.entries.joinToString("\n"){e->e.id+" · "+e.state+" · "+e.elapsed+" ms"+if(e.error.isBlank())"" else " · "+e.error}+"\n\nGunakan /agent queue status dan /agent artifact: ID untuk hasil individu."
-            return withContext(Dispatchers.IO){AutonomousArtifacts.create(c,outputId,AutonomousCore.Kind.TEXT,report)}
+            return withContext(Dispatchers.IO){AutonomousArtifactIndex.cleanInterrupted(c,outputId,"output.txt");AutonomousArtifacts.create(c,outputId,AutonomousCore.Kind.TEXT,report)}
         }catch(e:CancellationException){update("paused",q.entries.map{if(it.state=="running")it.copy(state="interrupted")else it});throw e}
         catch(e:Exception){update("failed");throw e}
         finally{pauseIds.remove(outputId)}
