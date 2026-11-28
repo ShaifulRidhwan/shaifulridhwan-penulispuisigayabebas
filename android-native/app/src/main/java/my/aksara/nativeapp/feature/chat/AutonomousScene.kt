@@ -7,7 +7,7 @@ import kotlin.random.Random
 
 /** Bounded declarative scene, never executable model code. */
 internal object AutonomousScene {
-    enum class Style { PROMO, NEURON, SOLAR, WAVE, NETWORK, PARTICLES, TEXT, BARS, CUSTOM }
+    enum class Style { PROMO, NEURON, SOLAR, WAVE, NETWORK, PARTICLES, TEXT, BARS, CUSTOM, PROJECTILE, PENDULUM, GEOMETRY3D }
     enum class Shape { CIRCLE, RECT, LINE, TEXT, ARROW }
     enum class Tone { GOLD, AQUA, BLUE, WHITE, RED, PURPLE }
     data class Element(val shape:Shape,val tone:Tone,val from:List<Double>,val to:List<Double>,
@@ -39,10 +39,33 @@ internal object AutonomousScene {
             require(if(style==Style.CUSTOM) elements.size in 1..24 else elements.isEmpty())
         }
     }
+    private fun barData(text:String):List<Pair<String,Double>> {
+        val pattern=Regex("""([\p{L}][\p{L}\p{N}_ -]{0,31})\s*=\s*(\d+(?:\.\d+)?)(?![\d.])""")
+        return pattern.findAll(text).take(9).mapNotNull{m->
+            val label=m.groupValues[1].trim()
+            val value=m.groupValues[2].toDoubleOrNull()?:return@mapNotNull null
+            label to value
+        }.toList()
+    }
+    fun matchesBarData(text:String,plan:Plan):Boolean {
+        val supplied=barData(text)
+        return supplied.size==plan.labels.size&&supplied.zip(plan.labels.zip(plan.values)).all{(a,b)->
+            a.first.equals(b.first,true)&&a.second==b.second
+        }
+    }
     fun known(text:String):Plan? {
         val q=text.lowercase()
         fun has(pattern:String)=Regex(pattern).containsMatchIn(q)
+        if(has("""\b(carta bar|graf bar|bar chart)\b""")){
+            // Only unambiguous user-supplied pairs after a colon, never invented numbers.
+            val data=barData(text.substringAfter(':', ""))
+            if(data.size in 2..8&&data.all{it.second in 0.0..1.0e9}&&data.any{it.second>0})return Plan(Style.BARS,"Carta bar",data.map{it.first},data.map{it.second})
+            return null
+        }
         val style=when {
+            has("""\b(gerakan projektil|projectile motion|lintasan parabola)\b""")->Style.PROJECTILE
+            has("""\b(pendulum|bandul)\b""")->Style.PENDULUM
+            has("""\b(kubus 3d|3d cube|wireframe cube|kubus berputar)\b""")->Style.GEOMETRY3D
             has("""\b(neuron|neurons|sel saraf|neural network|rangkaian neural|neural animation)\b""")->Style.NEURON
             has("""\b(sistem solar|sistem suria|solar system|planet mengorbit)\b""")->Style.SOLAR
             has("""\b(gelombang sinus|sine wave|gelombang fizik|wave animation)\b""")->Style.WAVE
@@ -53,7 +76,7 @@ internal object AutonomousScene {
         }
         return Plan(style,when(style){
             Style.NEURON->"Neural signals";Style.SOLAR->"Sistem suria";Style.WAVE->"Gelombang sinus"
-            Style.PARTICLES->"Particle motion";Style.NETWORK->"Network motion";else->"Aksara A.I."
+            Style.PARTICLES->"Particle motion";Style.NETWORK->"Network motion";Style.PROJECTILE->"Gerakan projektil";Style.PENDULUM->"Bandul";Style.GEOMETRY3D->"Kubus 3D";else->"Aksara A.I."
         })
     }
     fun decode(raw:String):Plan {
@@ -166,6 +189,40 @@ internal object AutonomousScene {
                     val q=progress*lines.size;val i=q.toInt().coerceIn(lines.indices)
                     val a=(sin((q-i)*PI)*255).toInt().coerceIn(0,255)
                     text(canvas,lines[i],500f,340f,62f,fade(aqua,max(40,a)))
+                }
+                Style.PROJECTILE->{
+                    val q=(t/4f)%1f
+                    fun px(p:Float)=110f+780f*p
+                    fun py(p:Float)=560f-4f*340f*p*(1-p)
+                    line(canvas,100f,560f,920f,560f,fade(blue,120))
+                    for(i in 1..60)line(canvas,px((i-1)/60f),py((i-1)/60f),px(i/60f),py(i/60f),fade(aqua,90))
+                    circle(canvas,px(q),py(q),20f,fade(gold,55));circle(canvas,px(q),py(q),10f,gold)
+                    text(canvas,"Model ilustrasi • tanpa rintangan udara",500f,625f,22f,Color.LTGRAY)
+                }
+                Style.PENDULUM->{
+                    val theta=.45f*cos(t*2.4f)
+                    val x=500f+375f*sin(theta);val y=155f+375f*cos(theta)
+                    line(canvas,380f,155f,620f,155f,blue,5f)
+                    line(canvas,500f,155f,x,y,aqua,4f)
+                    circle(canvas,500f,155f,7f,gold);circle(canvas,x,y,25f,gold)
+                    text(canvas,"Hampiran sudut kecil",500f,625f,22f,Color.LTGRAY)
+                }
+                Style.GEOMETRY3D->{
+                    val points=(0..7).map{i->
+                        val x=if(i and 1==0)-1.0 else 1.0
+                        val y=if(i and 2==0)-1.0 else 1.0
+                        val z=if(i and 4==0)-1.0 else 1.0
+                        val a=t*.7;val b=.45+t*.22
+                        val xx=x*cos(a)+z*sin(a);val zz=-x*sin(a)+z*cos(a)
+                        val yy=y*cos(b)-zz*sin(b);val depth=y*sin(b)+zz*cos(b)
+                        val k=550.0/(4.5+depth)
+                        (500+xx*k).toFloat() to (350+yy*k).toFloat()
+                    }
+                    for(i in 0..7)for(bit in listOf(1,2,4)){
+                        val j=i xor bit;if(j>i)line(canvas,points[i].first,points[i].second,points[j].first,points[j].second,aqua,4f)
+                    }
+                    for((x,y) in points)circle(canvas,x,y,5f,gold)
+                    text(canvas,"Unjuran perspektif geometri 3D",500f,625f,22f,Color.LTGRAY)
                 }
                 Style.CUSTOM->{
                     canvas.save();canvas.clipRect(35f,110f,965f,625f)
