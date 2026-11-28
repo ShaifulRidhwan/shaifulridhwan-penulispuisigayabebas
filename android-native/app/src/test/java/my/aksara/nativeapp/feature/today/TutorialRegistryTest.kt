@@ -43,7 +43,7 @@ class TutorialRegistryTest {
         assertNull(TutorialIntelligence.answer("buat video neuron 10 saat"))
     }
     @Test fun builderUsesActualVideoProfiles(){
-        for(resolution in listOf("720p","1080p","1440p","4K"))for(ratio in listOf("16:9","9:16","1:1"))for(fps in listOf(24,30,60)){
+        for(resolution in listOf("720p","1080p"))for(ratio in listOf("16:9","9:16"))for(fps in listOf(24,30)){
             val command=TutorialIntelligence.build(TutorialIntelligence.Request(TutorialIntelligence.Builder.VIDEO,"neuron",10,resolution,fps,ratio))
             val task=AutonomousCore.parse(command)
             assertEquals(AutonomousCore.Kind.VIDEO,task.kind)
@@ -51,6 +51,8 @@ class TutorialRegistryTest {
             assertTrue(AutonomousVideo.valid(spec))
             assertEquals(10,spec.seconds);assertEquals(fps,spec.fps)
         }
+        val base=TutorialIntelligence.Request(TutorialIntelligence.Builder.VIDEO,"neuron")
+        listOf(base.copy(resolution="4K"),base.copy(resolution="1440p"),base.copy(fps=60),base.copy(ratio="1:1")).forEach{assertTrue(runCatching{TutorialIntelligence.build(it)}.isFailure)}
         for(type in TutorialIntelligence.Builder.entries.filter{it!=TutorialIntelligence.Builder.VIDEO}){
             val command=TutorialIntelligence.build(TutorialIntelligence.Request(type,if(type==TutorialIntelligence.Builder.PYTHON)"print(2+2)" else "sistem solar"))
             assertTrue(AutonomousCore.isRequest(command))
