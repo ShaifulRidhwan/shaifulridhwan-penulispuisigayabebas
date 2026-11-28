@@ -43,6 +43,24 @@ internal object AutonomousWorkspace {
         val formats=Regex("""\b(?:pdf|docx|xlsx|csv|pptx|excel|powerpoint|presentation|video|markdown|json|html|laporan|graf)\b""").findAll(s).map{when(it.value){"excel"->"xlsx";"powerpoint","presentation"->"pptx";else->it.value}}.toSet()
         return formats.size>=2&&Regex("""\b(?:dan|serta|kemudian|and|then)\b""").containsMatchIn(s)
     }
+    /** Route only explicit user requests for building/executing projects, never a model suggestion. */
+    fun executionRoute(q:String):AutonomousCore.Agent? {
+        val s=q.trim().lowercase()
+        val creation=Regex("""^(?:tolong\s+|aksara[,: ]+|aku nak\s+|boleh kau\s+)*(?:buat(?:kan)?|bina|bangunkan|hasilkan|jana(?:kan)?|sediakan|create|build|generate|render)\b""").containsMatchIn(s)
+        if(!creation)return null
+        val software=Regex("""\b(?:bina|bangunkan|build|create)\s+(?:sebuah\s+|satu\s+)?(?:aplikasi|app|website|laman web|software|perisian|program|projek\s+(?:python|node|kod|coding|web|android|software))\b""").containsMatchIn(s)
+        val explicitTeam=Regex("""\bhermes\b""").containsMatchIn(s)&&Regex("""\bopencode\b""").containsMatchIn(s)&&Regex("""\b(?:guna|gunakan|menggunakan|kerjasama|kolaborasi|team)\b""").containsMatchIn(s)
+        if(explicitTeam)return AutonomousCore.Agent.PROJECT_TEAM
+        if(software)return AutonomousCore.Agent.PROJECT_AGENT
+        if(AutonomousVideo.matches(q)){
+            val cleaned=s.replace(Regex("""\b(?:tanpa|without|no)\s+(?:audio|muzik|music|suara|voice|narasi|narration)\b"""),"")
+            val advanced=Regex("""\b(?:audio|muzik|music|suara|voice|narasi|narration|voice-over|fotorealistik|photorealistic|sinematik|cinematic)\b""").containsMatchIn(cleaned)||
+                (Regex("""\b3d\b""").containsMatchIn(cleaned)&&!Regex("""\b(?:kubus|cube)\b""").containsMatchIn(cleaned))
+            if(advanced)return AutonomousCore.Agent.MEDIA_AGENT
+        }
+        if(Regex("""^(?:tolong\s+|aksara[,: ]+|aku nak\s+)*(?:buat(?:kan)?|jana(?:kan)?|hasilkan|create|generate)\s+(?:fail\s+)?(?:audio|mp3|wav|flac|gif|webm|mov|svg|stl|glb|obj|sqlite|ods)\b""").containsMatchIn(s))return AutonomousCore.Agent.PROJECT_AGENT
+        return null
+    }
     fun matches(q:String):Boolean {
         val s=q.trim().lowercase()
         if(s.startsWith("apa ")||s.startsWith("cara ")||s.startsWith("jangan "))return false
