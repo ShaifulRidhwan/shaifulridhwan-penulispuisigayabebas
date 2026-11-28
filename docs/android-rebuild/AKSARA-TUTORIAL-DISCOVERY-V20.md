@@ -17,7 +17,10 @@ Today keeps five fixed Liquid Glass cards and no dashboard scrolling: Tutorial f
 - V20: unified tutorial, tools, guides, diagnostics and knowledge.
 
 ## Acceptance
-Verify portrait compact dashboard with five cards, separate clock/weather detail taps, tutorial Back/Close/swipe handling, search and IME, copy, existing draft confirmation, no auto-send, provider statuses labeled last reported, no Internet required for registry, all builder profile combinations, and tutorial: video route with memory OFF. Verify parser checks and actual device runtime separately. Android Gradle, instrumentation and device QA not run in this implementation session. No APK or merge claimed.
+Verify portrait compact dashboard with five cards, separate clock/weather detail taps, tutorial Back/Close/swipe handling, search and IME, copy, existing draft confirmation, no auto-send, provider statuses labeled last reported, no Internet required for registry, all eight builder profile combinations, and tutorial: video route with memory OFF. Verify parser checks and actual device runtime separately. Android Gradle, instrumentation and device QA not run in this implementation session. No APK or merge claimed.
 
 ## Source-level checks added
-TutorialRegistryTest: category and lesson IDs, example parser compatibility, all current artifact kinds, offline search and local intent, 36 native video combinations, invalid profile rejection, template and explicit control/consent. New features should update registry and these contracts together.
+TutorialRegistryTest: category and lesson IDs, example parser compatibility, all current artifact kinds, offline search and local intent, 8 native video combinations, invalid profile rejection, template and explicit control/consent. New features should update registry and these contracts together.
+
+## Video profile adjustment before merge
+Native renderer and tutorial share 720p/1080p, 24/30 FPS, 16:9/9:16 only. Explicit agent video requests are checked before execution and the imported MP4 is checked for supported dimensions and nominal/average frame rate. Generic project agents receive a matching generated-video instruction; generic file imports and existing artifacts remain unchanged. Duration 1–300 seconds and all scene presets remain unchanged. Tests updated, Android CI pending.
