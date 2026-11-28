@@ -174,7 +174,7 @@ class AutonomousMediaService:Service(){
     private var wake:android.os.PowerManager.WakeLock?=null
     private var lastNotify=0L
     private data class Work(val id:String,val media:Boolean,val timeoutMs:Long,
-        val result:CompletableDeferred<File>,val execute:suspend ((String,String)->Unit)->File)
+        val result:CompletableDeferred<File>,val execute:suspend ((String,String)->Unit)->File,val resumeProjectId:String?=null)
     internal data class Snapshot(val id:String,val state:String,val steps:Map<String,String> = emptyMap())
     companion object{
         private const val CHANNEL="aksara_autonomous_media"
@@ -199,12 +199,13 @@ class AutonomousMediaService:Service(){
         private fun record(context:Context,id:String,state:String){
             prefs(context).edit().putString(id,state).commit()
         }
-        internal suspend fun runWork(context:Context,id:String,media:Boolean,progress:(String,String)->Unit,timeoutMs:Long=2_100_000L,execute:suspend ((String,String)->Unit)->File):File=coroutineScope{
+        internal suspend fun runWork(context:Context,id:String,media:Boolean,progress:(String,String)->Unit,timeoutMs:Long=2_100_000L,resumeProjectId:String?=null,execute:suspend ((String,String)->Unit)->File):File=coroutineScope{
             require(UUID.fromString(id).toString()==id)
             val app=context.applicationContext
-            val work=Work(id,media,timeoutMs,CompletableDeferred(),execute)
+            val work=Work(id,media,timeoutMs,CompletableDeferred(),execute,resumeProjectId)
             require(pending.compareAndSet(null,work)){"Tugasan Autonomous lain masih berjalan. Semak /agent status atau Stop."}
             try {
+                prefs(app).edit().putString("resume:"+id,resumeProjectId).commit()
                 record(app,id,"queued")
                 mutable.value=Snapshot(id,"queued")
                 app.startForegroundService(Intent(app,AutonomousMediaService::class.java).putExtra(EXTRA_ID,id))
@@ -256,14 +257,43 @@ class AutonomousMediaService:Service(){
         "autonomous.export"->"Menjana fail"
         else->if(step.startsWith("autonomous.project.step."))"Projek · "+step.substringAfterLast('.') else "Menjalankan tugasan"
     }
+    /** Android may redeliver a started service intent after killing its process. Only resume a typed native checkpoint. */
+    private fun recover(id:String):Work?{
+        if(!runCatching{UUID.fromString(id).toString()==id}.getOrDefault(false))return null
+        val p=prefs(this)
+        if(p.getString(id,null) !in setOf("queued","running"))return null
+        val projectId=p.getString("resume:"+id,null)?:return null
+        val app=applicationContext
+        val existing=AutonomousArtifacts.lookup(app,id)?.file
+        if(existing==null&&!AutonomousWorkspace.canRecover(app,projectId))return null
+        val task=AutonomousCore.Task(AutonomousCore.Kind.ZIP,AutonomousCore.Agent.PROJECT_RESUME,projectId)
+        val work=Work(id,true,7_200_000L,CompletableDeferred(),{emit->
+            existing?:AutonomousWorkspace.run(app,my.aksara.nativeapp.core.network.ChatApi(my.aksara.nativeapp.BuildConfig.API_ORIGIN),id,task,emit)
+        },projectId)
+        if(!pending.compareAndSet(null,work))return null
+        mutable.value=Snapshot(id,"queued")
+        return work
+    }
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
         if(intent?.action==CANCEL){
             if(current?.id==intent.getStringExtra(EXTRA_ID))job?.cancel()
             else if(current==null)stopSelf()
             return START_NOT_STICKY
         }
-        if(job?.isActive==true)return START_NOT_STICKY
-        val work=pending.get()?.takeIf{it.id==intent?.getStringExtra(EXTRA_ID)}?:run{stopSelf();return START_NOT_STICKY}
+        if(job?.isActive==true)return if(current?.resumeProjectId!=null)START_REDELIVER_INTENT else START_NOT_STICKY
+        val requestedId=intent?.getStringExtra(EXTRA_ID)
+        val work=pending.get()?.takeIf{it.id==requestedId}
+            ?:requestedId?.let{recover(it)}
+            ?:run{
+                if(requestedId!=null&&prefs(this).getString(requestedId,null) in setOf("queued","running")){
+                    record(this,requestedId,"interrupted")
+                    val manager=getSystemService(NotificationManager::class.java);channels(manager)
+                    val open=PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                    runCatching{manager.notify(requestedId.hashCode(),Notification.Builder(this,RESULTS).setSmallIcon(android.R.drawable.stat_sys_download)
+                        .setContentTitle("Aksara Autonomous").setContentText("Tugasan terganggu. Buka Aksara untuk sambung checkpoint.").setContentIntent(open).setAutoCancel(true).build())}
+                }
+                stopSelf();return START_NOT_STICKY
+            }
         current=work
         val manager=getSystemService(NotificationManager::class.java)
         try{
@@ -299,9 +329,10 @@ class AutonomousMediaService:Service(){
             catch(e:Exception){work.result.completeExceptionally(e)}
             finally{finish(work,manager,outcome)}
         }
-        return START_NOT_STICKY
+        return if(work.resumeProjectId!=null)START_REDELIVER_INTENT else START_NOT_STICKY
     }
     private fun finish(work:Work,manager:NotificationManager,state:String){
+        if(current?.id!=work.id)return
         record(this,work.id,state)
         val prior=mutable.value
         mutable.value=Snapshot(work.id,state,prior?.takeIf{it.id==work.id}?.steps.orEmpty())
