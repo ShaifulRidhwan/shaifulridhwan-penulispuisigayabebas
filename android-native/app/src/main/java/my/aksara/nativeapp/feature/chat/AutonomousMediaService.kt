@@ -23,24 +23,30 @@ internal class AutonomousRenderException(message:String,cause:Throwable?=null):E
 /** Explicit, local-only video job. Never turn model/user text into executable shell. */
 internal object AutonomousVideo {
     data class Spec(val seconds:Int,val width:Int,val height:Int,
-        val scene:AutonomousScene.Plan=AutonomousScene.Plan(AutonomousScene.Style.PROMO,"Aksara A.I."))
+        val scene:AutonomousScene.Plan=AutonomousScene.Plan(AutonomousScene.Style.PROMO,"Aksara A.I."),val fps:Int=24)
     private val request=Regex("""^(?:(?:aksara|tolong|please|aku\s+nak|aku\s+mahu|boleh\s+kau|boleh\s+tak|cuba)\s*[,:\s]+\s*)*(?:buat(?:kan)?|jana(?:kan)?|hasilkan|create|generate|render|animasikan)\s+(?:aku\s+)?(?:satu\s+|sebuah\s+)?(?:video|animasi|animation)\s+.+$""",RegexOption.IGNORE_CASE)
     fun matches(text:String):Boolean=text.length<=4000&&!text.contains('\n')&&request.matches(text.trim())
-    fun valid(s:Spec)=s.seconds in 5..60&&(s.width to s.height) in setOf(1280 to 720,1920 to 1080,720 to 1280,1080 to 1920,720 to 720,1080 to 1080)
+    fun valid(s:Spec)=s.seconds in 1..300&&s.fps in setOf(24,30,60)&&(s.width to s.height) in setOf(1280 to 720,1920 to 1080,2560 to 1440,3840 to 2160,720 to 1280,1080 to 1920,1440 to 2560,2160 to 3840,720 to 720,1080 to 1080,1440 to 1440,2160 to 2160)
     fun spec(text:String):Spec {
         require(matches(text)){"Nyatakan subjek video atau animasi."}
         val duration=Regex("""(\d{1,4})\s*(?:saat|seconds?|sec)\b""",RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.toInt()?:20
-        require(duration in 5..60){"Video tempatan menyokong 5 hingga 60 saat."}
-        require(!Regex("""\b(?:4k|2160p|1440p|audio|muzik|music|suara|voice|photorealistic|fotorealistik)\b""",RegexOption.IGNORE_CASE).containsMatchIn(text)){"Renderer tempatan menyokong animasi senyap 720p/1080p, bukan audio atau fotorealisme."}
+        require(duration in 1..300){"Developer renderer menyokong 1 hingga 300 saat."}
+        require(!Regex("""\b(?:audio|muzik|music|suara|voice|photorealistic|fotorealistik)\b""",RegexOption.IGNORE_CASE).containsMatchIn(text)){"Renderer ini menjana animasi senyap; untuk projek media bebas gunakan agent pelaksana."}
         val scene=AutonomousScene.known(text)
         val hd=text.contains("1080p",true)||(scene?.style==AutonomousScene.Style.PROMO&&!text.contains("720p",true))
         val portrait=Regex("""\b(?:portrait|potret|vertical|9:16)\b""",RegexOption.IGNORE_CASE).containsMatchIn(text)
         val square=Regex("""\b(?:square|1:1)\b""",RegexOption.IGNORE_CASE).containsMatchIn(text)
         require(!(portrait&&square)){"Pilih satu nisbah video."}
-        val short=if(hd)1080 else 720
-        val long=if(hd)1920 else 1280
+        val (short,long)=when {
+            text.contains("4k",true)||text.contains("2160p",true)->2160 to 3840
+            text.contains("1440p",true)||text.contains("2k",true)->1440 to 2560
+            hd->1080 to 1920
+            else->720 to 1280
+        }
+        val fps=Regex("""(\\d{1,3})\\s*fps\\b""",RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.toInt()?:24
+        require(fps in setOf(24,30,60)){"Pilih 24, 30 atau 60 FPS."}
         return Spec(duration,if(portrait||square)short else long,if(portrait)long else short,
-            scene?:AutonomousScene.Plan(AutonomousScene.Style.PROMO,"Aksara A.I."))
+            scene?:AutonomousScene.Plan(AutonomousScene.Style.PROMO,"Aksara A.I."),fps)
     }
     fun file(context:Context,id:String):File? {
         if(runCatching{UUID.fromString(id).toString()==id}.getOrDefault(false).not())return null
@@ -49,7 +55,7 @@ internal object AutonomousVideo {
         val file=File(folder,"output.mp4")
         return file.takeIf{!Files.isSymbolicLink(base.toPath())&&!Files.isSymbolicLink(folder.toPath())&&!Files.isSymbolicLink(it.toPath())&&it.isFile&&it.length() in 1..MAX_BYTES}
     }
-    private const val MAX_BYTES=128L*1024*1024
+    internal const val MAX_BYTES=2L*1024*1024*1024
     suspend fun render(context:Context,id:String,spec:Spec,progress:(String,String)->Unit):File=withContext(Dispatchers.IO){
         require(UUID.fromString(id).toString()==id)
         require(valid(spec)){"Spesifikasi video tidak sah."}
@@ -59,13 +65,14 @@ internal object AutonomousVideo {
         require(File(root,"usr/bin/ffmpeg").exists()){"FFmpeg belum dipasang."}
         val base=File(context.filesDir,"autonomous-artifacts")
         require(!Files.isSymbolicLink(base.toPath())&&(base.isDirectory||base.mkdir()))
-        require(base.usableSpace>=MAX_BYTES*2){"Storan tidak mencukupi."}
+        val estimated=(spec.width.toLong()*spec.height*spec.fps*spec.seconds/24).coerceIn(64L*1024*1024,MAX_BYTES)
+        require(base.usableSpace>=estimated+128L*1024*1024){"Storan tidak mencukupi untuk profil render."}
         val folder=File(base,id);require(folder.mkdir()){"ID tugasan sudah digunakan."}
         val output=File(folder,"output.mp4");val log=File(folder,"render.log")
         var process:Process?=null;var success=false
         try{
             progress("autonomous.prepare","running")
-            val fps=24
+            val fps=spec.fps
             val renderer=AutonomousScene.Renderer(spec.scene,spec.width,spec.height,spec.seconds)
             val frames=spec.seconds*fps
             progress("autonomous.prepare","returned")
@@ -113,7 +120,7 @@ internal object AutonomousVideo {
                     while(running.isAlive||!writer.isCompleted){
                         ensureActive()
                         val now=SystemClock.elapsedRealtime()
-                        require(now-start<240_000&&log.length()<65536&&output.length()<=MAX_BYTES){"Render melebihi had masa atau saiz."}
+                        require(now-start<1_800_000&&log.length()<65536&&output.length()<=MAX_BYTES){"Render melebihi had masa atau saiz."}
                         if(now-checked>=5000){checked=now;require(NativeResourceGovernor.allowExtraWork(context)){"Render dihentikan: bateri, memori atau thermal tidak sesuai."}}
                         delay(200)
                     }
@@ -163,7 +170,7 @@ class AutonomousMediaService:Service(){
             require(pending.compareAndSet(null,work)){"Tugasan Autonomous lain masih berjalan."}
             try{
                 context.startForegroundService(Intent(context,AutonomousMediaService::class.java))
-                return withTimeout(540_000){work.result.await()}
+                return withTimeout(2_100_000){work.result.await()}
             }finally{
                 if(!work.result.isCompleted){work.result.cancel();context.stopService(Intent(context,AutonomousMediaService::class.java))}
                 pending.compareAndSet(work,null)
