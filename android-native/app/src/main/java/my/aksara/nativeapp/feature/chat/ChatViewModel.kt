@@ -296,7 +296,27 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun send(question: String, documentText: String = "", documentName: String = "", media: JSONArray? = null,
              uploadedFiles: JSONArray? = null, attachmentNames: List<String> = emptyList()): Boolean {
-        if (question.isBlank() || archiveMutation || state.value.busy || !state.value.loaded || linkJob?.isActive==true) return false
+        if(question.isBlank()||archiveMutation||!state.value.loaded)return false
+        if(AutonomousTaskQueue.isControl(question)&&AutonomousMediaService.activeId()!=null&&documentText.isBlank()&&attachmentNames.isEmpty()&&(media?.length()?:0)==0&&(uploadedFiles?.length()?:0)==0){
+            val app=getApplication<Application>()
+            val q=question.trim()
+            if(q.equals("/agent stop",true)){
+                val stopped=AutonomousMediaService.stop(app)
+                mutable.update{it.copy(error=if(stopped)"Stop dihantar kepada runtime." else "Tiada tugasan aktif.")}
+                return stopped
+            }
+            viewModelScope.launch{
+                val notice=try{withContext(Dispatchers.IO){when{
+                    q.startsWith("/agent queue add:",true)->AutonomousMediaService.appendQueue(app,q.substringAfter(":")).toString()+" tugasan ditambah ke queue."
+                    q.equals("/agent pause",true)->if(AutonomousMediaService.pauseQueue(true))"Queue dijeda selepas tugasan aktif." else "Tiada queue aktif."
+                    q.equals("/agent continue",true)->if(AutonomousMediaService.pauseQueue(false))"Queue disambung." else "Tiada queue aktif."
+                    else->AutonomousTaskQueue.status(app).take(350)
+                }}}catch(e:CancellationException){throw e}catch(e:Exception){e.message?.take(200)?:"Arahan queue gagal."}
+                mutable.update{it.copy(error=notice)}
+            }
+            return true
+        }
+        if (state.value.busy || linkJob?.isActive==true) return false
         if(handleLinkCommand(question))return true
         val publicPrefix=Regex("^/umum(?:\\s+|$)",RegexOption.IGNORE_CASE).find(question.trim())
         val publicOnly=publicPrefix!=null
@@ -427,7 +447,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     ensureActive()
                     if(activeRequestId!=requestId)return@launch
-                    mutable.update{v->v.copy(messages=v.messages.map{if(it.id==assistant.id)it.copy(text=result.first,incomplete=false,provider="aksara_local",model="autonomous-workspace-v15",researchStatus=if(result.second)"native_observation" else "native_unavailable",toolsUsed=listOf("autonomous.artifact"))else it},lastProvider="aksara_local",lastModel="autonomous-workspace-v15",completedRequests=v.completedRequests+1,responsePhase="finalizing")}
+                    mutable.update{v->v.copy(messages=v.messages.map{if(it.id==assistant.id)it.copy(text=result.first,incomplete=false,provider="aksara_local",model="autonomous-runtime-v25",researchStatus=if(result.second)"native_observation" else "native_unavailable",toolsUsed=listOf("autonomous.artifact"))else it},lastProvider="aksara_local",lastModel="autonomous-runtime-v25",completedRequests=v.completedRequests+1,responsePhase="finalizing")}
                     return@launch
                 }
                 val localCandidate=if(nativeEligible)
