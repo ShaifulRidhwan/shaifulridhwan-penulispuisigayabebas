@@ -363,13 +363,15 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                             val file=AutonomousCore.execute(ctx,api,assistant.id,task,progress)
                             "**Aksara Autonomous · hasil tersedia**\n\n"+file.name+" · "+file.length()+" bytes\n"+(if(file.extension=="py")"Kod sumber sahaja, tidak dijalankan.\n" else "")+"Gunakan Play (video), Save atau Share." to true
                         }
-                    }catch(e:CancellationException){throw e}catch(e:Exception){
+                    }catch(e:Exception){
+                        if(e is CancellationException && e !is kotlinx.coroutines.TimeoutCancellationException)throw e
+                        if(activeRequestId==requestId)mutable.update{v->v.copy(executionTools=v.executionTools.mapValues{(_,status)->if(status in setOf("queued","running"))"unavailable" else status})}
                         progress("autonomous.task","unavailable")
                         "**Aksara Autonomous · gagal**\n\n"+(e.message?.take(200)?:"Runtime tidak tersedia.")+"\nID: "+assistant.id to false
                     }
                     ensureActive()
                     if(activeRequestId!=requestId)return@launch
-                    mutable.update{v->v.copy(messages=v.messages.map{if(it.id==assistant.id)it.copy(text=result.first,incomplete=false,provider="aksara_local",model="autonomous-core-v5",researchStatus=if(result.second)"native_observation" else "native_unavailable",toolsUsed=listOf("autonomous.artifact"))else it},lastProvider="aksara_local",lastModel="autonomous-core-v5",completedRequests=v.completedRequests+1,responsePhase="finalizing")}
+                    mutable.update{v->v.copy(messages=v.messages.map{if(it.id==assistant.id)it.copy(text=result.first,incomplete=false,provider="aksara_local",model="autonomous-core-v6",researchStatus=if(result.second)"native_observation" else "native_unavailable",toolsUsed=listOf("autonomous.artifact"))else it},lastProvider="aksara_local",lastModel="autonomous-core-v6",completedRequests=v.completedRequests+1,responsePhase="finalizing")}
                     return@launch
                 }
                 val localCandidate=if(nativeEligible)
