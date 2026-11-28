@@ -138,11 +138,20 @@ internal object AutonomousWorkspace {
             append("Commands: /agent project: task · /agent run project: task · /agent run team: task · /agent projects · /agent projectresume: ID")
         }
     }
+    fun restartSafe(plan:Plan,state:String):Boolean=state in setOf("planned","running")&&plan.steps.none{it.operation==Operation.IMAGE}
     fun canRecover(context:Context,id:String):Boolean=runCatching{
         val saved=read(File(dir(context,id),"project.json"))
         val plan=decode(saved.getJSONObject("plan").toString())
-        saved.optString("state") in setOf("planned","running")&&plan.steps.none{it.operation==Operation.IMAGE}
+        restartSafe(plan,saved.optString("state"))
     }.getOrDefault(false)
+    fun knowledge(context:Context):String {
+        val projects=root(context).listFiles().orEmpty().filter{it.isDirectory&&!Files.isSymbolicLink(it.toPath())}.sortedByDescending{it.lastModified()}.take(20)
+        val rows=projects.mapNotNull{f->runCatching{
+            val j=read(File(f,"project.json"));val p=decode(j.getJSONObject("plan").toString())
+            f.name+" · "+p.title+"\n"+p.steps.joinToString("\n"){s->s.id+" ["+s.operation.name+"]"+if(s.dependsOn.isEmpty())"" else " ← "+s.dependsOn.joinToString()}
+        }.getOrNull()}
+        return if(rows.isEmpty())"Tiada graph projek tersimpan." else rows.joinToString("\n\n")+"\n\nGraph lokal berdasarkan dependency yang direkodkan, bukan hubungan fakta yang diinferenskan."
+    }
     fun status(context:Context):String {
         val projects=root(context).listFiles().orEmpty().filter{it.isDirectory&&!Files.isSymbolicLink(it.toPath())}.sortedByDescending{it.lastModified()}.take(20)
         val rows=projects.mapNotNull{f->runCatching{
