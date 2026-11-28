@@ -58,4 +58,14 @@ class AutonomousCoreTest{
         assertTrue(runCatching{AutonomousCore.parsePlan("""{"kind":"UNSUPPORTED"}""","unknown")}.isFailure)
         assertTrue(runCatching{AutonomousCore.parsePlan("""{"kind":"VIDEO","command":"run"}""","unknown")}.isFailure)
     }
+    @Test fun developerExecutionRequiresExplicitRun(){
+        val python=AutonomousCore.parse("/agent run python: print(2+2)")
+        assertEquals(AutonomousCore.Agent.PYTHON,python.agent)
+        assertEquals("print(2+2)",python.objective)
+        val media=AutonomousCore.parse("/agent run media: buat animasi 3D dengan audio")
+        assertEquals(AutonomousCore.Agent.MEDIA_AGENT,media.agent)
+        assertEquals(AutonomousCore.Kind.VIDEO,media.kind)
+        assertTrue(runCatching{AutonomousCore.parse("/agent python: print(2+2)")}.isFailure)
+        assertTrue(runCatching{AutonomousCore.parse("/agent media: buat video")}.isFailure)
+    }
 }
