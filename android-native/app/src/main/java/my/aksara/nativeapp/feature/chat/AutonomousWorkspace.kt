@@ -48,9 +48,9 @@ internal object AutonomousWorkspace {
         val s=q.trim().lowercase()
         val creation=Regex("""^(?:tolong\s+|aksara[,: ]+|aku nak\s+|boleh kau\s+)*(?:buat(?:kan)?|bina|bangunkan|hasilkan|jana(?:kan)?|sediakan|create|build|generate|render)\b""").containsMatchIn(s)
         if(!creation)return null
-        val software=Regex("""\b(?:bina|bangunkan|build|create)\s+(?:sebuah\s+|satu\s+)?(?:aplikasi|app|website|laman web|software|perisian|program|projek\s+(?:python|node|kod|coding|web|android|software))\b""").containsMatchIn(s)
+        val software=Regex("""^(?:tolong\s+|aksara[,: ]+|aku nak\s+|boleh kau\s+)*(?:bina|bangunkan|build|create)\s+(?:sebuah\s+|satu\s+)?(?:aplikasi|app|website|laman web|software|perisian|program|projek\s+(?:python|node|kod|coding|web|android|software))\b""").containsMatchIn(s)
         val explicitTeam=Regex("""\bhermes\b""").containsMatchIn(s)&&Regex("""\bopencode\b""").containsMatchIn(s)&&Regex("""\b(?:guna|gunakan|menggunakan|kerjasama|kolaborasi|team)\b""").containsMatchIn(s)
-        if(explicitTeam)return AutonomousCore.Agent.PROJECT_TEAM
+        if(explicitTeam&&(software||Regex("""\b(?:guna|gunakan|menggunakan|dengan bantuan)\s+(?:hermes\s+(?:dan|&|and)\s+opencode|opencode\s+(?:dan|&|and)\s+hermes)\b""").containsMatchIn(s)))return AutonomousCore.Agent.PROJECT_TEAM
         if(software)return AutonomousCore.Agent.PROJECT_AGENT
         if(AutonomousVideo.matches(q)){
             val cleaned=s.replace(Regex("""\b(?:tanpa|without|no)\s+(?:audio|muzik|music|suara|voice|narasi|narration)\b"""),"")
