@@ -94,7 +94,8 @@ internal object AutonomousRuntimeCatalog {
                 put("PROOT_LOADER",AksaraLinuxRuntime.loader(context).absolutePath);put("PROOT_NO_SECCOMP","1")
                 put("PROOT_TMP_DIR",context.cacheDir.absolutePath);put("PROOT_L2S_DIR",l2s.absolutePath)
             }
-            val running=builder.start();process=running;running.outputStream.close()
+            AutonomousProcessSupervisor.release(process)
+            val running=AutonomousProcessSupervisor.track(builder.start(),"APT");process=running;running.outputStream.close()
             val started=android.os.SystemClock.elapsedRealtime()
             while(running.isAlive){
                 ensureActive()
@@ -111,7 +112,7 @@ internal object AutonomousRuntimeCatalog {
             emit("autonomous.setup","returned")
             "APT exit 0. Pakej diminta: "+packages.joinToString()+"\n\n"+inventory(context)
         }finally{
-            process?.let{if(it.isAlive)it.destroyForcibly()}
+            AutonomousProcessSupervisor.release(process)
             log.delete()
         }
     }
