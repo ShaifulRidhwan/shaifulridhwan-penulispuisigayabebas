@@ -41,4 +41,13 @@ class AutonomousCoreTest{
         assertTrue(AutonomousCore.isLegacy("/autonomous status"))
         assertFalse(AutonomousCore.isStatus("status autonomous"))
     }
+    @Test fun masterNaturalTasks(){
+        val neuron=AutonomousCore.parse("/agent buat video animasi neuron 10 saat")
+        assertEquals(AutonomousCore.Kind.VIDEO,neuron.kind)
+        assertEquals(AutonomousCore.Agent.LOCAL,neuron.agent)
+        assertEquals(AutonomousCore.Kind.VIDEO,AutonomousCore.parse("/agent hasilkan animasi sistem suria").kind)
+        assertEquals(AutonomousCore.Agent.AUTO,AutonomousCore.parse("/agent buat visual kustom").agent)
+        assertTrue(runCatching{AutonomousCore.parsePlan("""{"kind":"UNSUPPORTED"}""","unknown")}.isFailure)
+        assertTrue(runCatching{AutonomousCore.parsePlan("""{"kind":"VIDEO","command":"run"}""","unknown")}.isFailure)
+    }
 }
