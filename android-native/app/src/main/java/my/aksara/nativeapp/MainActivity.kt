@@ -25,6 +25,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        my.aksara.nativeapp.feature.chat.AutonomousMediaService.openFromIntent(intent)
         launchRequest.value=runCatching{NativeEntry.parse(intent)}.getOrNull()
     }
     private val vaultLocked=MutableStateFlow(false)
@@ -80,6 +81,7 @@ class MainActivity : ComponentActivity() {
     private var startupPulse: AnimatorSet? = null
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        my.aksara.nativeapp.feature.chat.AutonomousMediaService.openFromIntent(intent)
         // The platform splash remains visible until the first app frame is ready.
         // Animate its exit, not a second artificial loading screen.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
