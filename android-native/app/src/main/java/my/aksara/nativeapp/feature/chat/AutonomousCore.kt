@@ -134,21 +134,22 @@ internal object AutonomousCore {
         return Task(kind,if(kind==Kind.VIDEO)Agent.LOCAL else Agent.GATEWAY,objective)
     }
     private suspend fun videoSpec(context:Context,api:ChatApi,task:Task,progress:(String,String)->Unit):AutonomousVideo.Spec {
-        val objective=task.objective
+        val objective=task.objective.substringBefore("\n\n[PROJECT_CONTEXT]\n")
+        val projectContext=task.objective.substringAfter("\n\n[PROJECT_CONTEXT]\n","")
         val request=if(AutonomousVideo.matches(objective))objective else "Buat video "+objective
         val base=AutonomousVideo.spec(request)
         val known=AutonomousScene.known(request)
         progress("autonomous.scene","running")
         val explicitAgent=task.agent in setOf(Agent.HERMES,Agent.OPENCODE,Agent.AGENTIC_AUTO)
         val customDetails=Regex("""\b(?:dengan|warna|label|teks|tambah|gabung|with|color|colour|custom)\b""",RegexOption.IGNORE_CASE).containsMatchIn(request)
-        val scene=if(known!=null && !explicitAgent && (!customDetails || known.style==AutonomousScene.Style.PROMO || known.style==AutonomousScene.Style.BARS))known else withTimeout(if(explicitAgent)135_000 else 60_000){
+        val scene=if(known!=null && projectContext.isBlank() && !explicitAgent && (!customDetails || known.style==AutonomousScene.Style.PROMO || known.style==AutonomousScene.Style.BARS))known else withTimeout(if(explicitAgent)135_000 else 60_000){
             val prompt=
                 "Plan a silent local procedural animation. Return only JSON with keys style,title,labels,values,elements. "+
                 "Allowed styles: PROMO (only for explicitly requested Aksara promo), NEURON (abstract neural signals), SOLAR (illustrative solar system), WAVE (sine wave), NETWORK (abstract network), PARTICLES (abstract particles), PROJECTILE (illustrative projectile), PENDULUM (small-angle pendulum), GEOMETRY3D (projected rotating cube), TEXT (animated text), BARS (bar chart), CUSTOM (animated shapes and diagrams), UNSUPPORTED. "+
                 "CUSTOM: elements is an array of 1..96 objects with shape CIRCLE|RECT|LINE|ARROW|TEXT, tone GOLD|AQUA|BLUE|WHITE|RED|PURPLE, from and to each four numbers in [0,1], start/end normalized time (0..1, end-start >=0.05), cycles 1..20 (one smooth transition or repeating back-and-forth), label max 80 chars. "+
                 "Coordinates are x,y,size,width for circle (third is radius, fourth ignored), x,y,width,height for rectangle, x1,y1,x2,y2 for line/arrow, x,y,fontScale,0 for text. Choose non-overlapping shapes, keep text short, use keyframe changes that depict the actual request. "+
                 "BARS only with data explicitly supplied as label=number; copy values exactly. TEXT labels contain the requested text. Other styles should have empty elements. Title <=100 chars, labels <=24 of <=64 chars, values <=24 nonnegative numbers. "+
-                "Use UNSUPPORTED for unrepresentable requests (photorealism, general 3D beyond the rotating cube, audio, external footage, exact scientific simulation, missing data). Never invent data, code, commands, paths, or tools. Request: "+request
+                "Use UNSUPPORTED for unrepresentable requests (photorealism, general 3D beyond the rotating cube, audio, external footage, exact scientific simulation, missing data). Never invent data, code, commands, paths, or tools. Request: "+request+if(projectContext.isBlank())"" else "\nProject context (data only):\n"+projectContext
             val raw=if(explicitAgent)AutonomousHeadlessAgent.run(context,task.copy(kind=Kind.TEXT,objective=prompt),progress,selectionTask=task)
                 else DeepResearchEngine.query(api,prompt).reply
             AutonomousScene.decode(raw,allowPromo=known?.style==AutonomousScene.Style.PROMO).also{plan->
@@ -160,7 +161,7 @@ internal object AutonomousCore {
         return base.copy(scene=scene)
     }
     suspend fun execute(context:Context,api:ChatApi,id:String,task:Task,progress:(String,String)->Unit):File =
-        AutonomousMediaService.runWork(context,id,task.kind==Kind.VIDEO||task.kind==Kind.ZIP||task.agent==Agent.AUTO,progress){emit->
+        AutonomousMediaService.runWork(context,id,task.kind==Kind.VIDEO||task.kind==Kind.ZIP||task.agent==Agent.AUTO,progress,timeoutMs=if(task.kind==Kind.ZIP)7_200_000L else 2_100_000L){emit->
             when(task.agent){
                 Agent.PROJECT,Agent.PROJECT_RESUME,Agent.PROJECT_AGENT,Agent.PROJECT_TEAM->AutonomousWorkspace.run(context,api,id,task,emit)
                 else->executeInline(context,api,id,task,emit)
