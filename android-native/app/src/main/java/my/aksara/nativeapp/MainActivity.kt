@@ -28,10 +28,10 @@ class MainActivity : ComponentActivity() {
         my.aksara.nativeapp.feature.chat.AutonomousMediaService.openFromIntent(intent)
         launchRequest.value=runCatching{NativeEntry.parse(intent)}.getOrNull()
     }
-    private val permissionReady=MutableStateFlow(false)
+    private val missingPermissions=MutableStateFlow<List<String>>(emptyList())
     private fun refreshEntryPermissions(){
-        permissionReady.value=AksaraEntryPermissions.missing(this).isEmpty()
-        my.aksara.nativeapp.feature.chat.DeviceLinkForeground.active.value=permissionReady.value&&!vaultLocked.value&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+        missingPermissions.value=AksaraEntryPermissions.missing(this)
+        my.aksara.nativeapp.feature.chat.DeviceLinkForeground.active.value=missingPermissions.value.isEmpty()&&!vaultLocked.value&&lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
     }
     private val vaultLocked=MutableStateFlow(false)
     private val vaultEnabled=MutableStateFlow(false)
@@ -128,10 +128,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             val request by launchRequest.collectAsStateWithLifecycle()
             val locked by vaultLocked.collectAsStateWithLifecycle()
-            val permissionsGranted by permissionReady.collectAsStateWithLifecycle()
+            val missing by missingPermissions.collectAsStateWithLifecycle()
             val notice by vaultStatus.collectAsStateWithLifecycle()
             if(locked) my.aksara.nativeapp.feature.chat.AksaraVaultGate(notice){authenticateVault{vaultLocked.value=false;refreshEntryPermissions()}}
-            else if(!permissionsGranted) AksaraPermissionGate(::refreshEntryPermissions)
+            else if(missing.isNotEmpty()) AksaraPermissionGate(missing,::refreshEntryPermissions)
             else AksaraApp(vm=my.aksara.nativeapp.feature.chat.ChatRuntimeOwner.model(application),nativeRequest=request,onNativeConsumed={ id -> if(launchRequest.value?.id==id)launchRequest.value=null })
         }
         // Debug-only, explicit opt-in. Never record personal content or location.
