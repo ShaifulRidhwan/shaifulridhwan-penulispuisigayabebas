@@ -73,7 +73,25 @@ internal object AutonomousRuntimeCatalog {
             append("Probe ialah readiness/latency, bukan benchmark kualiti setiap model.")
         }
         emit("autonomous.provider.probe","returned")
-        return report
+        val measured=mutableListOf<String>()
+        for(i in 0 until rows.length()){
+            currentCoroutineContext().ensureActive()
+            val row=rows.optJSONObject(i)?:continue
+            val id=row.optString("id")
+            if(id !in ProviderConnectionStatus.expected||row.optString("status") in setOf("off","offline","unconfigured"))continue
+            val key="autonomous.provider.benchmark."+id
+            emit(key,"running")
+            val started=android.os.SystemClock.elapsedRealtime()
+            val result=try{withTimeout(30_000){api.post(BackendRoutes.CHAT,JSONObject().put("nativeBenchmark",true).put("benchmarkProvider",id))}}
+                catch(e:TimeoutCancellationException){null}catch(e:CancellationException){throw e}catch(_:Exception){null}
+            val ms=android.os.SystemClock.elapsedRealtime()-started
+            val valid=result?.optString("provider")==id&&result.optString("model").isNotBlank()
+            if(valid){val passed=result!!.optInt("passed");val total=result.optInt("total");val complete=result.optBoolean("completed")
+                measured+=id+" · "+result.optString("model")+" · "+passed+"/"+total+" · "+ms+" ms"+if(complete)"" else " · partial"
+                NativeRuntimeBus.publish(key,if(complete&&passed==total)"ok" else "partial",ms,true);emit(key,if(complete)"returned" else "partial")
+            }else{measured+=id+" · benchmark tidak tersedia atau gateway belum dikemas kini";NativeRuntimeBus.publish(key,"unavailable",ms,true);emit(key,"unavailable")}
+        }
+        return report+"\n\nExact-contract benchmark (bukan skor IQ):\n"+measured.joinToString("\n")
     }
     suspend fun setup(context:Context,requested:String,emit:(String,String)->Unit):String=withContext(Dispatchers.IO){
         val packages=packages(requested)
