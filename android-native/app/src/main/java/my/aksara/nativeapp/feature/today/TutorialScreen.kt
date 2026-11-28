@@ -150,17 +150,19 @@ internal object TutorialAvailability {
                         AksaraText(lesson.title,size=19f,line=24f,weight=700,color=AksaraColors.gold)
                         AksaraText(lesson.engine,size=11f,color=AksaraColors.muted)
                         AksaraText(TutorialAvailability.label(lesson,signals),size=11f,color=AksaraColors.gold)
-                        TutorialParagraph("Apa fungsinya?",lesson.purpose)
-                        TutorialParagraph("Cara menggunakan",lesson.steps)
-                        TutorialWalkthrough(lesson,onTry)
-                        if(lesson.requirements.isNotEmpty()){
-                            AksaraText("Keperluan",size=13f,weight=650)
+                        TutorialParagraph("01 · Apa fungsinya?",lesson.purpose)
+                        AksaraText("02 · Keperluan & Setup",size=13f,weight=650,color=AksaraColors.gold)
+                        if(lesson.requirements.isEmpty()){
+                            AksaraText("Tiada keperluan khas.",size=12f,line=18f,color=AksaraColors.muted)
+                        }else{
                             lesson.requirements.forEach{need->
                                 val signal=signals[need]
                                 AksaraText((signal?.label?:need.name)+" · "+when(signal?.available){true->"dikesan / diizinkan";false->"belum tersedia";null->"belum disahkan"},size=11f,line=16f,color=AksaraColors.muted)
                             }
                             AksaraText("Pengesanan bukan ujian pelaksanaan, akses provider atau jaminan kuota.",size=10f,color=AksaraColors.muted)
                         }
+                        TutorialParagraph("03 · Cara menggunakan",lesson.steps)
+                        if(lesson.examples.isNotEmpty())AksaraText("04 · Contoh arahan",size=13f,weight=650,color=AksaraColors.gold)
                         lesson.examples.forEach{example->
                             AksaraGlassSurface(Modifier.fillMaxWidth(),radius=12.dp){
                                 Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -176,7 +178,7 @@ internal object TutorialAvailability {
                             }
                         }
                         if(lesson.examples.isNotEmpty())AksaraText("Cuba dalam Chat hanya mengisi draf. Semak lampiran dan arahan sebelum Send.",size=10.5f,line=15f,color=AksaraColors.muted)
-                        TutorialParagraph("Troubleshooting",lesson.trouble.ifBlank{"Semak status fungsi, sambungan, kebenaran dan runtime jika hasil tidak tersedia."})
+                        TutorialParagraph(if(lesson.examples.isEmpty())"04 · Semak hasil & Troubleshooting" else "05 · Semak hasil & Troubleshooting",lesson.trouble.ifBlank{"Semak status fungsi, sambungan, kebenaran dan runtime jika hasil tidak tersedia."})
                     }
                 }
             }
@@ -197,6 +199,6 @@ internal object TutorialAvailability {
     }
 }
 @Composable private fun TutorialParagraph(title:String,body:String){
-    AksaraText(title,size=13f,weight=650)
+    AksaraText(title,size=13f,weight=650,color=AksaraColors.gold)
     AksaraText(body,size=12f,line=18f,color=AksaraColors.muted)
 }
