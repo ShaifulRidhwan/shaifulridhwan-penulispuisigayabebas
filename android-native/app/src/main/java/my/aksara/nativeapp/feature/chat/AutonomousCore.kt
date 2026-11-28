@@ -23,15 +23,18 @@ internal object AutonomousCore {
     enum class Kind(val nameOnDisk:String,val mime:String) {
         VIDEO("output.mp4","video/mp4"), PDF("output.pdf","application/pdf"),
         DOCX("output.docx","application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
-        REPORT("output.md","text/markdown"), CODE("output.py","text/x-python"), TEXT("output.txt","text/plain")
+        REPORT("output.md","text/markdown"), CODE("output.py","text/x-python"), TEXT("output.txt","text/plain"),
+        CSV("output.csv","text/csv"), JSON("output.json","application/json"), HTML("output.html","text/html"),
+        XLSX("output.xlsx","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"), PPTX("output.pptx","application/vnd.openxmlformats-officedocument.presentationml.presentation"),
+        ZIP("output.zip","application/zip")
     }
-    enum class Agent { GATEWAY,HERMES,OPENCODE,AUTO,LOCAL,AGENTIC_AUTO,PYTHON,MEDIA_AGENT }
+    enum class Agent { GATEWAY,HERMES,OPENCODE,AUTO,LOCAL,AGENTIC_AUTO,PYTHON,MEDIA_AGENT,PROJECT,PROJECT_RESUME,PROJECT_AGENT }
     data class Task(val kind:Kind?,val agent:Agent,val objective:String)
-    private val command=Regex("""^/agent\s+(?:(run)\s+)?(auto|pdf|docx|report|code|text|video|hermes|opencode|autoagent|python|media|resume)\s*:\s*(.+)$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
+    private val command=Regex("""^/agent\s+(?:(run)\s+)?(auto|pdf|docx|report|code|text|video|hermes|opencode|autoagent|python|media|csv|json|html|xlsx|pptx|project|projectresume|resume)\s*:\s*(.+)$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
     // Natural requests are explicit creation/execution intents, not every mention of a file or agent.
     private val prefix="""(?:(?:aksara|tolong|please|aku\s+nak|aku\s+mahu|boleh\s+kau|boleh\s+tak|cuba)\s*[,:\s]+\s*)*"""
     private val verb="""(?:buat(?:kan)?|jana(?:kan)?|hasilkan|sediakan|create|generate|tulis(?:kan)?)"""
-    private val formats="""(?:pdf|docx|dokumen\s+word|word\s+document|laporan\s+markdown|laporan\s+dalam\s+fail|skrip\s+python|fail\s+python|fail\s+teks|text\s+file|fail\s+markdown)"""
+    private val formats="""(?:csv|json|html|xlsx|pptx|spreadsheet|excel|powerpoint|presentation|pdf|docx|dokumen\s+word|word\s+document|laporan\s+markdown|laporan\s+dalam\s+fail|skrip\s+python|fail\s+python|fail\s+teks|text\s+file|fail\s+markdown)"""
     private val natural=Regex("^"+prefix+verb+"""\s+(?:aku\s+)?(?:satu\s+|sebuah\s+)?(?:fail\s+)?("""+formats+""")\s*(?:[:,-]\s*|\s+)(?:tentang\s+|pasal\s+|mengenai\s+|for\s+)?(.+)$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
     private val naturalAgent=Regex("^"+prefix+"""(?:guna(?:kan)?|jalankan|run|gunakan\s+khidmat)\s+(hermes(?:\s+agent)?|opencode|agent(?:\s+terbaik)?|agentic\s+ai)(?:\s+di\s+linux|\s+di\s+kali)?\s*(?:untuk\s+|bagi\s+|supaya\s+|:\s*|,\s*)(.+)$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
     private val trailingAgent=Regex("""^(.+?)\s+(?:guna(?:kan)?|menggunakan|dengan\s+bantuan)\s+(hermes(?:\s+agent)?|opencode|agent(?:\s+terbaik)?|agentic\s+ai)\s*[.!]?$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
@@ -47,6 +50,11 @@ internal object AutonomousCore {
     private fun requestedKind(text:String)=if(AutonomousVideo.matches(text))Kind.VIDEO else typed(text)?:Kind.TEXT
     private fun typed(text:String):Kind?=natural.matchEntire(text)?.groupValues?.get(1)?.lowercase()?.let{
         when(it){
+            "csv"->Kind.CSV
+            "json"->Kind.JSON
+            "html"->Kind.HTML
+            "xlsx","spreadsheet","excel"->Kind.XLSX
+            "pptx","powerpoint","presentation"->Kind.PPTX
             "pdf"->Kind.PDF
             "docx","dokumen word","word document"->Kind.DOCX
             "laporan markdown","laporan dalam fail","fail markdown"->Kind.REPORT
@@ -83,6 +91,8 @@ internal object AutonomousCore {
                     require(confirmed){"Agent menggunakan konfigurasi dan provider sendiri serta mungkin mengakses Kali. Untuk membenarkan, tulis: /agent run "+mode+": tugasan."}
                     Task(requestedKind(objective),agent(mode),objective)
                 }
+                "project"->Task(Kind.ZIP,if(confirmed)Agent.PROJECT_AGENT else Agent.PROJECT,objective)
+                "projectresume"->Task(Kind.ZIP,Agent.PROJECT_RESUME,objective)
                 "media"->{require(confirmed){"Gunakan /agent run media: diikuti projek video yang mahu dijalankan melalui agent."};Task(Kind.VIDEO,Agent.MEDIA_AGENT,objective)}
                 "python"->{require(confirmed){"Gunakan /agent run python: diikuti kod Python yang kau mahu jalankan."};Task(Kind.TEXT,Agent.PYTHON,objective)}
                 "resume"->Task(Kind.VIDEO,Agent.LOCAL,"resume:"+objective)
@@ -102,6 +112,7 @@ internal object AutonomousCore {
             if(AutonomousVideo.matches(objective)||Regex("^"+prefix+verb+"\\s+.+$",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL)).matches(objective))
                 return Task(requestedKind(objective),agent(it.groupValues[2]),objective)
         }
+        if(AutonomousWorkspace.matches(q))return Task(Kind.ZIP,Agent.PROJECT,q)
         if(AutonomousVideo.matches(q))return Task(Kind.VIDEO,Agent.LOCAL,q)
         natural.matchEntire(q)?.let{return Task(requireNotNull(typed(q)),Agent.GATEWAY,it.groupValues[2])}
         auto.matchEntire(q)?.let{return Task(null,Agent.AUTO,it.groupValues[1])}
@@ -115,6 +126,7 @@ internal object AutonomousCore {
         val name=json.getString("kind").uppercase()
         require(name!="UNSUPPORTED"){"Jenis tugasan ini belum disokong. Tiada pelaksanaan dilakukan."}
         val kind=Kind.valueOf(name)
+        require(kind!=Kind.ZIP){"Gunakan /agent project: untuk projek berbilang fail."}
         // Model cannot authorize external agents, change the user's objective or execute code.
         require(json.keys().asSequence().all{it=="kind"})
         return Task(kind,if(kind==Kind.VIDEO)Agent.LOCAL else Agent.GATEWAY,objective)
@@ -146,11 +158,20 @@ internal object AutonomousCore {
         return base.copy(scene=scene)
     }
     suspend fun execute(context:Context,api:ChatApi,id:String,task:Task,progress:(String,String)->Unit):File =
-        AutonomousMediaService.runWork(context,id,task.kind==Kind.VIDEO||task.agent==Agent.AUTO,progress){emit->
+        AutonomousMediaService.runWork(context,id,task.kind==Kind.VIDEO||task.kind==Kind.ZIP||task.agent==Agent.AUTO,progress){emit->
+            when(task.agent){
+                Agent.PROJECT,Agent.PROJECT_RESUME,Agent.PROJECT_AGENT->AutonomousWorkspace.run(context,api,id,task,emit)
+                else->executeInline(context,api,id,task,emit)
+            }
+        }
+
+    internal suspend fun executeInline(context:Context,api:ChatApi,id:String,task:Task,emit:(String,String)->Unit):File {
+            require(task.agent !in setOf(Agent.PROJECT,Agent.PROJECT_RESUME,Agent.PROJECT_AGENT))
+            return coroutineScope {
             emit("autonomous.plan","running")
             val planned=if(task.agent==Agent.AUTO){
                 val response=withTimeout(45_000){DeepResearchEngine.query(api,
-                    "Classify the requested artifact only. Return exactly JSON {\"kind\":\"VIDEO|PDF|DOCX|REPORT|CODE|TEXT|UNSUPPORTED\"} with one enum value, no markdown. VIDEO is silent procedural animation; CODE is Python source, never executed. Use UNSUPPORTED when a requested action or artifact is outside this list; do not substitute a text answer. Request: "+task.objective)}
+                    "Classify the requested artifact only. Return exactly JSON {\"kind\":\"VIDEO|PDF|DOCX|REPORT|CODE|TEXT|CSV|JSON|HTML|XLSX|PPTX|UNSUPPORTED\"} with one enum value, no markdown. VIDEO is silent procedural animation; CODE is Python source, never executed. Use UNSUPPORTED when a requested action or artifact is outside this list; do not substitute a text answer. Request: "+task.objective)}
                 parsePlan(response.reply,task.objective)
             }else task
             emit("autonomous.plan","returned")
@@ -163,7 +184,7 @@ internal object AutonomousCore {
                     val file=AutonomousHeadlessAgent.runMedia(context,id,planned,emit)
                     AutonomousArtifacts.mark(context,id,kind,file)
                     AutonomousJournal.write(context,id,"complete",null)
-                    return@runWork file
+                    return@coroutineScope file
                 }catch(e:CancellationException){AutonomousJournal.write(context,id,"cancelled",null);throw e}
                 catch(e:Exception){AutonomousJournal.write(context,id,"failed",null);throw e}
             }
@@ -191,7 +212,7 @@ internal object AutonomousCore {
                         Agent.PYTHON,Agent.HERMES,Agent.OPENCODE,Agent.AGENTIC_AUTO->AutonomousHeadlessAgent.run(context,planned,emit)
                         else->withTimeout(90_000){DeepResearchEngine.query(api,
                             "Produce the actual requested "+kind.name+" content, not instructions for making the file. "+
-                            (if(kind==Kind.CODE)"Return raw Python source only, no fences. Source will NOT be executed. " else "Use readable plain text with headings and paragraphs. Do not invent research sources. ")+
+                            (if(kind==Kind.CODE)"Return raw Python source only, no fences. Source will NOT be executed. " else AutonomousExtraFormats.instructions(kind))+
                             "User request: "+planned.objective).reply}
                     }
                     require(content.isNotBlank()&&content.length<=100_000){"Kandungan kosong atau terlalu besar."}
@@ -207,6 +228,7 @@ internal object AutonomousCore {
                 catch(e:Exception){AutonomousJournal.write(context,id,"failed",null);throw e}
             }
         }
+    }
 }
 
 /** No generated shell. Explicit run invokes the installed agent's own permission/configuration policy.
@@ -441,6 +463,8 @@ internal object AutonomousArtifacts {
                     }
                     ZipFile(output).use{require(it.getEntry("word/document.xml")!=null&&it.getEntry("[Content_Types].xml")!=null)}
                 }
+                AutonomousCore.Kind.CSV,AutonomousCore.Kind.JSON,AutonomousCore.Kind.HTML,AutonomousCore.Kind.XLSX,AutonomousCore.Kind.PPTX->AutonomousExtraFormats.write(kind,content,output)
+                AutonomousCore.Kind.ZIP->error("ZIP hanya dibina oleh Project Workspace.")
                 AutonomousCore.Kind.CODE->{
                     val cleaned=content.trim().removePrefix("```python").removePrefix("```").removeSuffix("```").trim()
                     require(cleaned.isNotBlank());output.writeText(cleaned)
