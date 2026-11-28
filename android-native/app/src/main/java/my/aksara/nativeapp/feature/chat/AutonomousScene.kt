@@ -79,14 +79,14 @@ internal object AutonomousScene {
             Style.PARTICLES->"Particle motion";Style.NETWORK->"Network motion";Style.PROJECTILE->"Gerakan projektil";Style.PENDULUM->"Bandul";Style.GEOMETRY3D->"Kubus 3D";else->"Aksara A.I."
         })
     }
-    fun decode(raw:String):Plan {
+    fun decode(raw:String,allowPromo:Boolean=false):Plan {
         require(raw.length<=18000){"Pelan scene terlalu besar."}
         val json=JSONObject(raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim())
         require(json.keys().asSequence().all{it in setOf("style","title","labels","values","elements")})
         val styleName=json.getString("style")
         require(styleName!="UNSUPPORTED"){"Visual ini belum disokong oleh renderer tempatan."}
         val style=Style.valueOf(styleName)
-        require(style!=Style.PROMO){"Promosi Aksara mesti diminta secara jelas."}
+        require(style!=Style.PROMO||allowPromo){"Promosi Aksara mesti diminta secara jelas."}
         val labels=json.optJSONArray("labels")?.let{a->require(a.length()<=8);List(a.length()){a.getString(it)}}?:emptyList()
         val values=json.optJSONArray("values")?.let{a->require(a.length()<=8);List(a.length()){a.getDouble(it)}}?:emptyList()
         val elements=json.optJSONArray("elements")?.let{a->
@@ -255,7 +255,7 @@ internal object AutonomousScene {
                         text(canvas,plan.values[i].toString(),x,525-h,20f,Color.WHITE,spacing*.9f)
                         text(canvas,plan.labels[i],x,575f,19f,Color.LTGRAY,spacing*.95f)
                     }
-                    text(canvas,"Nilai mengikut pelan tugasan",500f,630f,18f,Color.LTGRAY)
+                    text(canvas,"Data yang diberi pengguna",500f,630f,18f,Color.LTGRAY)
                 }
             }
             canvas.restore()
