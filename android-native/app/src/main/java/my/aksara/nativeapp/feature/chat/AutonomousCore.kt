@@ -25,9 +25,9 @@ internal object AutonomousCore {
         DOCX("output.docx","application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
         REPORT("output.md","text/markdown"), CODE("output.py","text/x-python"), TEXT("output.txt","text/plain")
     }
-    enum class Agent { GATEWAY,HERMES,OPENCODE,AUTO,LOCAL,AGENTIC_AUTO,PYTHON }
+    enum class Agent { GATEWAY,HERMES,OPENCODE,AUTO,LOCAL,AGENTIC_AUTO,PYTHON,MEDIA_AGENT }
     data class Task(val kind:Kind?,val agent:Agent,val objective:String)
-    private val command=Regex("""^/agent\s+(?:(run)\s+)?(auto|pdf|docx|report|code|text|video|hermes|opencode|autoagent|python|resume)\s*:\s*(.+)$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
+    private val command=Regex("""^/agent\s+(?:(run)\s+)?(auto|pdf|docx|report|code|text|video|hermes|opencode|autoagent|python|media|resume)\s*:\s*(.+)$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
     // Natural requests are explicit creation/execution intents, not every mention of a file or agent.
     private val prefix="""(?:(?:aksara|tolong|please|aku\s+nak|aku\s+mahu|boleh\s+kau|boleh\s+tak|cuba)\s*[,:\s]+\s*)*"""
     private val verb="""(?:buat(?:kan)?|jana(?:kan)?|hasilkan|sediakan|create|generate|tulis(?:kan)?)"""
@@ -83,6 +83,7 @@ internal object AutonomousCore {
                     require(confirmed){"Agent menggunakan konfigurasi dan provider sendiri serta mungkin mengakses Kali. Untuk membenarkan, tulis: /agent run "+mode+": tugasan."}
                     Task(requestedKind(objective),agent(mode),objective)
                 }
+                "media"->{require(confirmed){"Gunakan /agent run media: diikuti projek video yang mahu dijalankan melalui agent."};Task(Kind.VIDEO,Agent.MEDIA_AGENT,objective)}
                 "python"->{require(confirmed){"Gunakan /agent run python: diikuti kod Python yang kau mahu jalankan."};Task(Kind.TEXT,Agent.PYTHON,objective)}
                 "resume"->Task(Kind.VIDEO,Agent.LOCAL,"resume:"+objective)
                 "auto"->Task(null,Agent.AUTO,objective)
@@ -156,6 +157,16 @@ internal object AutonomousCore {
             val resumeId=planned.objective.takeIf{planned.agent==Agent.LOCAL&&it.startsWith("resume:")}?.removePrefix("resume:")?.trim()
             val staged=resumeId?.let{withContext(Dispatchers.IO){AutonomousJournal.staged(context,it)}}
             val kind=staged?.first?:requireNotNull(planned.kind)
+            if(kind==Kind.VIDEO&&planned.agent==Agent.MEDIA_AGENT){
+                AutonomousJournal.write(context,id,"running",null)
+                try{
+                    val file=AutonomousHeadlessAgent.runMedia(context,id,planned,emit)
+                    AutonomousArtifacts.mark(context,id,kind,file)
+                    AutonomousJournal.write(context,id,"complete",null)
+                    return@runWork file
+                }catch(e:CancellationException){AutonomousJournal.write(context,id,"cancelled",null);throw e}
+                catch(e:Exception){AutonomousJournal.write(context,id,"failed",null);throw e}
+            }
             if(kind==Kind.VIDEO){
                 val spec=if(resumeId!=null)AutonomousJournal.resumeSpec(context,resumeId)else videoSpec(context,api,planned,emit)
                 AutonomousJournal.write(context,id,"running",spec)
@@ -214,13 +225,20 @@ internal object AutonomousHeadlessAgent {
         if(task.kind==AutonomousCore.Kind.CODE||Regex("""\b(kod|coding|code|python|program|debug|kalkulator|aplikasi|script)\b""",RegexOption.IGNORE_CASE).containsMatchIn(task.objective))
             AutonomousCore.Agent.OPENCODE else AutonomousCore.Agent.HERMES
 
-    suspend fun run(context:Context,task:AutonomousCore.Task,progress:(String,String)->Unit,selectionTask:AutonomousCore.Task=task):String=withContext(Dispatchers.IO){
-        require(task.agent in setOf(AutonomousCore.Agent.HERMES,AutonomousCore.Agent.OPENCODE,AutonomousCore.Agent.AGENTIC_AUTO,AutonomousCore.Agent.PYTHON))
+    suspend fun runMedia(context:Context,id:String,task:AutonomousCore.Task,progress:(String,String)->Unit):File {
+        run(context,task,progress,mediaId=id)
+        return requireNotNull(AutonomousVideo.file(context,id)){"Agent belum menghasilkan MP4 yang disahkan."}
+    }
+
+    suspend fun run(context:Context,task:AutonomousCore.Task,progress:(String,String)->Unit,selectionTask:AutonomousCore.Task=task,mediaId:String?=null):String=withContext(Dispatchers.IO){
+        require(task.agent in setOf(AutonomousCore.Agent.HERMES,AutonomousCore.Agent.OPENCODE,AutonomousCore.Agent.AGENTIC_AUTO,AutonomousCore.Agent.PYTHON,AutonomousCore.Agent.MEDIA_AGENT))
         require(NativeResourceGovernor.allowExtraWork(context)){"Sumber peranti tidak mengizinkan agent."}
         require(AksaraLinuxRuntime.installed(context)){"Kali belum dipasang."}
         val root=AksaraLinuxRuntime.rootfs(context)
-        val selected=if(task.agent==AutonomousCore.Agent.AGENTIC_AUTO){
-            val first=preferred(selectionTask)
+        val media=task.agent==AutonomousCore.Agent.MEDIA_AGENT
+        require(media==(mediaId!=null))
+        val selected=if(task.agent==AutonomousCore.Agent.AGENTIC_AUTO||media){
+            val first=if(media)AutonomousCore.Agent.OPENCODE else preferred(selectionTask)
             val other=if(first==AutonomousCore.Agent.HERMES)AutonomousCore.Agent.OPENCODE else AutonomousCore.Agent.HERMES
             listOf(first,other).firstOrNull{binary(root,it)!=null}?:error("Hermes dan OpenCode belum dipasang. Launch melalui Agentic AI dahulu.")
         }else task.agent
@@ -236,10 +254,10 @@ internal object AutonomousHeadlessAgent {
         require(folder.mkdir())
         val stdout=File.createTempFile("agent-out-",".txt",context.cacheDir)
         val stderr=File.createTempFile("agent-err-",".txt",context.cacheDir)
-        val prompt="User-approved one-shot task. Return the actual final text. Do not change files outside the current workspace; do not expose credentials. Task: "+task.objective
+        val prompt=if(media)"User explicitly approved this media project. Use installed tools to create an actual MP4 at /workspace/output.mp4. You may write and run project scripts in /workspace under your existing permission policy. Do not access unrelated files or credentials; do not install packages or make paid requests without permission. Report failure rather than substitute an unrelated clip. Task: "+task.objective else "User-approved one-shot task. Return the actual final text. Do not change files outside the current workspace; do not expose credentials. Task: "+task.objective
         val args=listOf(AksaraLinuxRuntime.proot(context).absolutePath,"-0","--kill-on-exit","--link2symlink","-r",root.absolutePath,
             "-b","/dev","-b","/proc","-b","/sys","-b",folder.absolutePath+":/workspace","-w","/workspace",binary)+
-            if(python)listOf("-I","-u","-c",task.objective)else if(hermes)listOf("-z",prompt)else listOf("run","--agent","plan",prompt)
+            if(python)listOf("-I","-u","-c",task.objective)else if(hermes)listOf("-z",prompt)else listOf("run","--agent",if(media)"build" else "plan",prompt)
         var process:Process?=null
         val step=if(python)"autonomous.python" else if(hermes)"autonomous.hermes" else "autonomous.opencode"
         try{
@@ -254,10 +272,17 @@ internal object AutonomousHeadlessAgent {
             val start=SystemClock.elapsedRealtime()
             while(running.isAlive){
                 ensureActive()
-                require(SystemClock.elapsedRealtime()-start<(if(python)600_000 else 120_000)&&stdout.length()<512_000&&stderr.length()<512_000){"Agent timeout atau output terlalu besar."}
+                require(SystemClock.elapsedRealtime()-start<(if(media)1_800_000 else if(python)600_000 else 120_000)&&stdout.length()<512_000&&stderr.length()<512_000){"Agent timeout atau output terlalu besar."}
                 delay(200)
             }
             require(running.exitValue()==0&&stdout.length()<=512_000){"Proses gagal (exit "+running.exitValue()+"). Semak terminal."}
+            if(media){
+                progress(step,"returned")
+                progress("autonomous.verify","running")
+                importMedia(context,requireNotNull(mediaId),folder)
+                progress("autonomous.verify","returned")
+                return@withContext "MP4 disahkan."
+            }
             val result=stdout.readText().trim().ifBlank{if(python)"Python selesai (exit 0); tiada stdout." else error("Agent tidak mengembalikan hasil.")}
             require(result.isNotBlank()&&result.length<=100_000)
             progress(step,"returned")
@@ -271,6 +296,38 @@ internal object AutonomousHeadlessAgent {
             if(folder.list()?.isEmpty()==true)folder.delete()
         }
     }
+    private fun importMedia(context:Context,id:String,folder:File) {
+        require(UUID.fromString(id).toString()==id)
+        val source=File(folder,"output.mp4")
+        require(!Files.isSymbolicLink(folder.toPath())&&!Files.isSymbolicLink(source.toPath())&&source.isFile&&source.canonicalFile.parentFile==folder.canonicalFile&&source.length() in 1..AutonomousVideo.MAX_BYTES){"Agent tidak menghasilkan output.mp4 yang sah."}
+        val base=File(context.filesDir,"autonomous-artifacts")
+        require(!Files.isSymbolicLink(base.toPath())&&(base.isDirectory||base.mkdir()))
+        require(base.usableSpace>source.length()+32L*1024*1024){"Storan tidak cukup untuk import."}
+        val dest=File(base,id)
+        require(!Files.isSymbolicLink(dest.toPath())&&dest.mkdir())
+        val output=File(dest,"output.mp4")
+        var success=false
+        try {
+            source.inputStream().use{input->output.outputStream().use{out->
+                val buf=ByteArray(65536);var total=0L
+                while(true){val n=input.read(buf);if(n<0)break;total+=n;require(total<=AutonomousVideo.MAX_BYTES);out.write(buf,0,n)}
+            }}
+            val metadata=android.media.MediaMetadataRetriever()
+            try{
+                metadata.setDataSource(output.absolutePath)
+                val ms=metadata.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?:0
+                val w=metadata.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()?:0
+                val h=metadata.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()?:0
+                require(ms>0&&w>0&&h>0){"Artifak bukan video yang boleh dibaca."}
+                for(time in listOf(0L,ms*500L)){
+                    val frame=metadata.getFrameAtTime(time,android.media.MediaMetadataRetriever.OPTION_CLOSEST)?:error("Frame MP4 tidak boleh didekod.")
+                    frame.recycle()
+                }
+            }finally{metadata.release()}
+            success=true
+        }finally{if(!success){output.delete();dest.delete()}}
+    }
+
 }
 
 /** Atomic private checkpoint: validated scene data only, not full prompts or credentials. */
