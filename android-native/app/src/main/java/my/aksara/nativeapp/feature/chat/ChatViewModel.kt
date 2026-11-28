@@ -450,6 +450,13 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     mutable.update{v->v.copy(messages=v.messages.map{if(it.id==assistant.id)it.copy(text=result.first,incomplete=false,provider="aksara_local",model="autonomous-runtime-v25",researchStatus=if(result.second)"native_observation" else "native_unavailable",toolsUsed=listOf("autonomous.artifact"))else it},lastProvider="aksara_local",lastModel="autonomous-runtime-v25",completedRequests=v.completedRequests+1,responsePhase="finalizing")}
                     return@launch
                 }
+                // Explicit tutorial requests are read-only and resolved before native tools or cloud routing.
+                val tutorialAnswer=if(nativeEligible)my.aksara.nativeapp.feature.today.TutorialIntelligence.answer(question)else null
+                if(tutorialAnswer!=null){
+                    val model="tutorial-registry-v20"
+                    mutable.update{v->v.copy(messages=v.messages.map{if(it.id==assistant.id)it.copy(text=tutorialAnswer,incomplete=false,provider="aksara_local",model=model)else it},lastProvider="aksara_local",lastModel=model,completedRequests=v.completedRequests+1,responsePhase="finalizing")}
+                    return@launch
+                }
                 val localCandidate=if(nativeEligible)
                     (if(nativeAgent)NativeRuntimePlanner.agentPlan(automaticAgent?.let{"/agent native: "+it}?:question) else NativeRuntimePlanner.plan(LiveExecutionIntent.nativeQuestion(question),previous)) else null
                 val localImage=localCandidate?.requests?.singleOrNull()?.takeIf{it.tool==NativeToolRouter.Tool.STUDIO_GENERATE}

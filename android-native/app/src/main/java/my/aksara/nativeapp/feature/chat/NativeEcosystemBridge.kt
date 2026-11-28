@@ -32,6 +32,7 @@ internal object NativeEcosystemBridge {
     @Synchronized fun clear(){proposal.value=null}
     fun reset(){clear();activity.value=Activity();NativeRuntimeBus.reset()}
     fun answer(context:Context,question:String):String?{
+        my.aksara.nativeapp.feature.today.TutorialIntelligence.answer(question)?.let{return it}
         val q=question.trim().lowercase(java.util.Locale.ROOT)
         if(q.startsWith("diagnostik linux:")){
             val id=q.substringAfter(':').trim()

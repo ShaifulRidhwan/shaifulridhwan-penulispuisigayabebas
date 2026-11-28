@@ -28,26 +28,33 @@ internal object AutonomousVideo {
         val scene:AutonomousScene.Plan=AutonomousScene.Plan(AutonomousScene.Style.PROMO,"Aksara A.I."),val fps:Int=24,val backgroundArtifactId:String?=null)
     private val request=Regex("""^(?:(?:aksara|tolong|please|aku\s+nak|aku\s+mahu|boleh\s+kau|boleh\s+tak|cuba)\s*[,:\s]+\s*)*(?:buat(?:kan)?|jana(?:kan)?|hasilkan|create|generate|render|animasikan)\s+(?:aku\s+)?(?:satu\s+|sebuah\s+)?(?:video|animasi|animation)\s+.+$""",RegexOption.IGNORE_CASE)
     fun matches(text:String):Boolean=text.length<=4000&&!text.contains('\n')&&request.matches(text.trim())
-    fun valid(s:Spec)=s.seconds in 1..300&&s.fps in setOf(24,30,60)&&(s.width to s.height) in setOf(1280 to 720,1920 to 1080,2560 to 1440,3840 to 2160,720 to 1280,1080 to 1920,1440 to 2560,2160 to 3840,720 to 720,1080 to 1080,1440 to 1440,2160 to 2160)
+    val resolutions=listOf("720p","1080p")
+    val frameRates=listOf(24,30)
+    val ratios=listOf("16:9","9:16")
+    fun validDimensions(width:Int,height:Int)=(width to height) in setOf(1280 to 720,1920 to 1080,720 to 1280,1080 to 1920)
+    fun valid(s:Spec)=s.seconds in 1..300&&s.fps in frameRates&&validDimensions(s.width,s.height)
+    fun requireSupportedProfile(text:String){
+        val unsupportedResolution=Regex("""\b(?:2k|4k|8k|qhd|uhd|1440p|2160p|4320p)\b""",RegexOption.IGNORE_CASE)
+        require(!unsupportedResolution.containsMatchIn(text)){"Resolusi video: pilih 720p atau 1080p."}
+        val explicitRes=Regex("""\b(\d{3,4})p\b""",RegexOption.IGNORE_CASE).findAll(text)
+        require(explicitRes.all{it.groupValues[1] in setOf("720","1080")}){"Resolusi video: pilih 720p atau 1080p."}
+        val explicitFps=Regex("""(\d+(?:\.\d+)?)\s*fps\b""",RegexOption.IGNORE_CASE).findAll(text)
+        require(explicitFps.all{it.groupValues[1].toDoubleOrNull() in setOf(24.0,30.0)}){"Pilih 24 atau 30 FPS."}
+        require(!Regex("""\b(?:square|1:1|4:3|3:4|21:9|9:21)\b""",RegexOption.IGNORE_CASE).containsMatchIn(text)){"Nisbah video: pilih 16:9 atau 9:16."}
+        require(!(Regex("""\b(?:portrait|potret|vertical|9:16)\b""",RegexOption.IGNORE_CASE).containsMatchIn(text)&&Regex("""\b(?:landscape|horizontal|16:9)\b""",RegexOption.IGNORE_CASE).containsMatchIn(text))){"Pilih satu nisbah video."}
+    }
     fun spec(text:String):Spec {
         require(matches(text)){"Nyatakan subjek video atau animasi."}
+        requireSupportedProfile(text)
         val duration=Regex("""(\d{1,4})\s*(?:saat|seconds?|sec)\b""",RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.toInt()?:20
         require(duration in 1..300){"Developer renderer menyokong 1 hingga 300 saat."}
         require(!Regex("""\b(?:audio|muzik|music|suara|voice|photorealistic|fotorealistik)\b""",RegexOption.IGNORE_CASE).containsMatchIn(text)){"Renderer ini menjana animasi senyap; untuk projek media bebas gunakan agent pelaksana."}
         val scene=AutonomousScene.known(text)
         val hd=text.contains("1080p",true)||(scene?.style==AutonomousScene.Style.PROMO&&!text.contains("720p",true))
         val portrait=Regex("""\b(?:portrait|potret|vertical|9:16)\b""",RegexOption.IGNORE_CASE).containsMatchIn(text)
-        val square=Regex("""\b(?:square|1:1)\b""",RegexOption.IGNORE_CASE).containsMatchIn(text)
-        require(!(portrait&&square)){"Pilih satu nisbah video."}
-        val (short,long)=when {
-            text.contains("4k",true)||text.contains("2160p",true)->2160 to 3840
-            text.contains("1440p",true)||text.contains("2k",true)->1440 to 2560
-            hd->1080 to 1920
-            else->720 to 1280
-        }
-        val fps=Regex("""(\d{1,3})\s*fps\b""",RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.toInt()?:24
-        require(fps in setOf(24,30,60)){"Pilih 24, 30 atau 60 FPS."}
-        return Spec(duration,if(portrait||square)short else long,if(portrait)long else short,
+        val (short,long)=if(hd)1080 to 1920 else 720 to 1280
+        val fps=Regex("""(\d+(?:\.\d+)?)\s*fps\b""",RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.toDouble()?.toInt()?:24
+        return Spec(duration,if(portrait)short else long,if(portrait)long else short,
             scene?:AutonomousScene.Plan(AutonomousScene.Style.PROMO,"Aksara A.I."),fps)
     }
     fun file(context:Context,id:String):File? {
