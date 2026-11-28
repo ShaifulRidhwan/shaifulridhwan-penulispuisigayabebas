@@ -73,6 +73,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private var archiveMutation = false
     @Volatile private var eraseEpoch = 0L
     private var activeRequestId: String? = null
+    private var observedAutonomousId:String?=null
     private val providerRefreshGate = LatestRefreshGate()
     private var providerRefreshJob: Job? = null
     private var providerRefreshIsProbe = false
@@ -82,7 +83,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val snapshot = withContext(Dispatchers.IO) { store.loadSnapshot() }
-                val archive = snapshot.messages
+                val archive = withContext(Dispatchers.IO){recoverAutonomousMessages(app,snapshot.messages)}
                 try { savedContext = AksaraContinuousLearning.sync(withContext(Dispatchers.IO) { contextStore.load() }) }
                 catch (e: CancellationException) { throw e }
                 catch (_: Exception) {
@@ -99,6 +100,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     memoryEnabled = savedContext.memoryEnabled && contextReadable, memoryNotes = if(contextReadable)savedContext.memoryNotes else "",
                     learning=AksaraContinuousLearning.snapshot(savedContext),
                     pendingDrafts = drafts) }
+                if(archive!=snapshot.messages)persistArchive()
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) {
                 storageReadable = false
@@ -106,6 +108,21 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch { DeviceLinkForeground.active.collect { active -> if(!active){remoteEpoch++;remoteJob?.cancel();remoteJob=null;linkJob?.cancel();deviceLink.pause()} } }
+        viewModelScope.launch {
+            state.first{it.loaded}
+            AutonomousMediaService.updates.collect{snapshot->
+                if(snapshot==null||snapshot.id==observedAutonomousId||snapshot.state in setOf("queued","running"))return@collect
+                while(archiveMutation)delay(50)
+                if(!storageReadable)return@collect
+                val before=state.value
+                val recovered=withContext(Dispatchers.IO){recoverAutonomousMessages(app,before.archive)}
+                if(recovered!=before.archive){
+                    val replacements=recovered.associateBy{it.id}
+                    mutable.update{v->v.copy(archive=v.archive.map{replacements[it.id]?:it},messages=v.messages.map{m->replacements[m.id]?.takeIf{m.incomplete||m.text.isBlank()}?:m})}
+                    try{persistArchive()}catch(e:CancellationException){throw e}catch(_:Exception){mutable.update{it.copy(error="Hasil Autonomous tersedia tetapi sesi belum disimpan.")}}
+                }
+            }
+        }
         refreshProviders()
     }
     fun setMode(mode: String) { if(!archiveMutation&&!state.value.busy&&mode in listOf("cahaya","gelap")) { thinkingPrefs.edit().putString("mode",mode).apply(); mutable.update { it.copy(mode = mode) } } }
@@ -346,6 +363,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 val nativeAgent=explicitAgent || automaticAgent!=null
                 val nativeEligible=!publicOnly&&BuildConfig.NATIVE_CORE_ENABLED&&effective==null&&documentText.isBlank()
                 if(!publicOnly && (AutonomousCore.isRequest(question)||AutonomousCore.isLegacy(question))){
+                    observedAutonomousId=assistant.id
                     val ctx=getApplication<Application>()
                     val progress:(String,String)->Unit={step,status->
                         if(activeRequestId==requestId)mutable.update{it.copy(executionTools=it.executionTools+(step to status))}
@@ -359,6 +377,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         }else if(AutonomousCore.isStatus(question)&&nativeEligible){
                             "**Aksara Autonomous · workspace**\n\n"+withContext(Dispatchers.IO){
                                 when(AutonomousCore.statusMode(question)){
+                                    "stop"->if(AutonomousMediaService.stop(ctx))"Stop dihantar kepada tugasan aktif." else "Tiada tugasan aktif."
                                     "capabilities"->AutonomousWorkspace.capabilities(ctx)
                                     "projects"->AutonomousWorkspace.status(ctx)
                                     else->AutonomousJournal.status(ctx)+"\n\nProjects:\n"+AutonomousWorkspace.status(ctx)
@@ -1161,5 +1180,18 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
     private fun finishedAnswer(messages:List<Message>,id:String)=messages.any{it.id==id&&!it.incomplete&&it.text.isNotBlank()}
-    fun stop() { requestJob?.cancel() }
+    fun stop() {
+        observedAutonomousId?.takeIf{it==AutonomousMediaService.activeId()}?.let{AutonomousMediaService.stop(getApplication<Application>(),it)}
+        requestJob?.cancel()
+    }
+    private fun recoverAutonomousMessages(context:Application,messages:List<Message>):List<Message> = messages.map{m->
+        if(m.role!="assistant"||(!m.incomplete&&m.text.isNotBlank()))m else {
+            val status=AutonomousMediaService.receipt(context,m.id)
+            val artifact=if(status!=null)AutonomousArtifacts.lookup(context,m.id)else null
+            if(artifact!=null){
+                val detail=if(artifact.kind==AutonomousCore.Kind.ZIP)AutonomousWorkspace.bundleSummary(artifact.file)+"\n" else ""
+                m.copy(text="**Aksara Autonomous · hasil tersedia**\n\n"+artifact.file.name+" · "+artifact.file.length()+" bytes\n"+detail+"Gunakan Save atau Share.",incomplete=false,provider="aksara_local",model="autonomous-workspace-v15",toolsUsed=listOf("autonomous.artifact"))
+            }else if(status in setOf("failed","cancelled","interrupted","complete"))m.copy(text="Autonomous · "+status+"\nID: "+m.id+"\nSemak /agent status atau /agent projects untuk checkpoint.",incomplete=false,provider="aksara_local",model="autonomous-workspace-v15") else m
+        }
+    }
 }
