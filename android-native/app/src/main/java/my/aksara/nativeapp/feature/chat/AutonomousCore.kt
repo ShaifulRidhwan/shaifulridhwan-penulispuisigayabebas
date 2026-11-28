@@ -28,9 +28,9 @@ internal object AutonomousCore {
         XLSX("output.xlsx","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"), PPTX("output.pptx","application/vnd.openxmlformats-officedocument.presentationml.presentation"),
         ZIP("output.zip","application/zip")
     }
-    enum class Agent { GATEWAY,HERMES,OPENCODE,AUTO,LOCAL,AGENTIC_AUTO,PYTHON,MEDIA_AGENT,PROJECT,PROJECT_RESUME,PROJECT_AGENT }
+    enum class Agent { GATEWAY,HERMES,OPENCODE,AUTO,LOCAL,AGENTIC_AUTO,PYTHON,MEDIA_AGENT,PROJECT,PROJECT_RESUME,PROJECT_AGENT,PROJECT_TEAM }
     data class Task(val kind:Kind?,val agent:Agent,val objective:String)
-    private val command=Regex("""^/agent\s+(?:(run)\s+)?(auto|pdf|docx|report|code|text|video|hermes|opencode|autoagent|python|media|csv|json|html|xlsx|pptx|project|projectresume|resume)\s*:\s*(.+)$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
+    private val command=Regex("""^/agent\s+(?:(run)\s+)?(auto|pdf|docx|report|code|text|video|hermes|opencode|autoagent|python|media|csv|json|html|xlsx|pptx|project|team|projectresume|resume)\s*:\s*(.+)$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
     // Natural requests are explicit creation/execution intents, not every mention of a file or agent.
     private val prefix="""(?:(?:aksara|tolong|please|aku\s+nak|aku\s+mahu|boleh\s+kau|boleh\s+tak|cuba)\s*[,:\s]+\s*)*"""
     private val verb="""(?:buat(?:kan)?|jana(?:kan)?|hasilkan|sediakan|create|generate|tulis(?:kan)?)"""
@@ -75,7 +75,8 @@ internal object AutonomousCore {
         require(q.length<=16000&&!q.contains('\u0000')){"Arahan tidak sah atau terlalu panjang."}
         return q.replaceFirst(entry,"").trim()
     }
-    fun isStatus(text:String)=isRequest(text)&&objective(text).let{it.equals("status",true)||status.matches(it)}
+    fun isStatus(text:String)=isRequest(text)&&objective(text).let{it.equals("status",true)||it.equals("projects",true)||it.equals("capabilities",true)||status.matches(it)}
+    fun statusMode(text:String)=objective(text).lowercase()
     fun parse(text:String):Task{
         val q=objective(text)
         require(q.isNotBlank()){"Contoh: /agent buat PDF tentang Aksara AI · /agent guna Hermes untuk analisis · /agent status"}
@@ -92,6 +93,7 @@ internal object AutonomousCore {
                     Task(requestedKind(objective),agent(mode),objective)
                 }
                 "project"->Task(Kind.ZIP,if(confirmed)Agent.PROJECT_AGENT else Agent.PROJECT,objective)
+                "team"->{require(confirmed){"Gunakan /agent run team: untuk kolaborasi agent."};Task(Kind.ZIP,Agent.PROJECT_TEAM,objective)}
                 "projectresume"->Task(Kind.ZIP,Agent.PROJECT_RESUME,objective)
                 "media"->{require(confirmed){"Gunakan /agent run media: diikuti projek video yang mahu dijalankan melalui agent."};Task(Kind.VIDEO,Agent.MEDIA_AGENT,objective)}
                 "python"->{require(confirmed){"Gunakan /agent run python: diikuti kod Python yang kau mahu jalankan."};Task(Kind.TEXT,Agent.PYTHON,objective)}
@@ -112,7 +114,7 @@ internal object AutonomousCore {
             if(AutonomousVideo.matches(objective)||Regex("^"+prefix+verb+"\\s+.+$",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL)).matches(objective))
                 return Task(requestedKind(objective),agent(it.groupValues[2]),objective)
         }
-        if(AutonomousWorkspace.matches(q))return Task(Kind.ZIP,Agent.PROJECT,q)
+        if(AutonomousWorkspace.matches(q)&&(!AutonomousVideo.matches(q)&&typed(q)==null||AutonomousWorkspace.multipleOutputs(q)))return Task(Kind.ZIP,Agent.PROJECT,q)
         if(AutonomousVideo.matches(q))return Task(Kind.VIDEO,Agent.LOCAL,q)
         natural.matchEntire(q)?.let{return Task(requireNotNull(typed(q)),Agent.GATEWAY,it.groupValues[2])}
         auto.matchEntire(q)?.let{return Task(null,Agent.AUTO,it.groupValues[1])}
@@ -160,13 +162,13 @@ internal object AutonomousCore {
     suspend fun execute(context:Context,api:ChatApi,id:String,task:Task,progress:(String,String)->Unit):File =
         AutonomousMediaService.runWork(context,id,task.kind==Kind.VIDEO||task.kind==Kind.ZIP||task.agent==Agent.AUTO,progress){emit->
             when(task.agent){
-                Agent.PROJECT,Agent.PROJECT_RESUME,Agent.PROJECT_AGENT->AutonomousWorkspace.run(context,api,id,task,emit)
+                Agent.PROJECT,Agent.PROJECT_RESUME,Agent.PROJECT_AGENT,Agent.PROJECT_TEAM->AutonomousWorkspace.run(context,api,id,task,emit)
                 else->executeInline(context,api,id,task,emit)
             }
         }
 
     internal suspend fun executeInline(context:Context,api:ChatApi,id:String,task:Task,emit:(String,String)->Unit):File {
-            require(task.agent !in setOf(Agent.PROJECT,Agent.PROJECT_RESUME,Agent.PROJECT_AGENT))
+            require(task.agent !in setOf(Agent.PROJECT,Agent.PROJECT_RESUME,Agent.PROJECT_AGENT,Agent.PROJECT_TEAM))
             return coroutineScope {
             emit("autonomous.plan","running")
             val planned=if(task.agent==Agent.AUTO){
@@ -253,11 +255,18 @@ internal object AutonomousHeadlessAgent {
     }
 
     suspend fun runProject(context:Context,id:String,task:AutonomousCore.Task,progress:(String,String)->Unit):File {
-        run(context,task,progress,projectId=id)
+        if(task.agent==AutonomousCore.Agent.PROJECT_TEAM){
+            val root=AksaraLinuxRuntime.rootfs(context)
+            require(AksaraLinuxRuntime.installed(context)&&binary(root,AutonomousCore.Agent.HERMES)!=null&&binary(root,AutonomousCore.Agent.OPENCODE)!=null){"Team memerlukan Hermes dan OpenCode yang dipasang."}
+            progress("autonomous.team.plan","running")
+            val plan=run(context,task.copy(kind=AutonomousCore.Kind.TEXT,agent=AutonomousCore.Agent.HERMES,objective="Plan implementation and local tests for this project. No execution or external changes in this stage. User task: "+task.objective),{_,_->})
+            progress("autonomous.team.plan","returned")
+            run(context,task.copy(agent=AutonomousCore.Agent.PROJECT_AGENT),progress,projectId=id,teamPlan=plan.take(12000))
+        }else run(context,task,progress,projectId=id)
         return requireNotNull(AutonomousArtifacts.lookup(context,id)){"Bundle projek belum tersedia."}.file
     }
 
-    suspend fun run(context:Context,task:AutonomousCore.Task,progress:(String,String)->Unit,selectionTask:AutonomousCore.Task=task,mediaId:String?=null,projectId:String?=null):String=withContext(Dispatchers.IO){
+    suspend fun run(context:Context,task:AutonomousCore.Task,progress:(String,String)->Unit,selectionTask:AutonomousCore.Task=task,mediaId:String?=null,projectId:String?=null,teamPlan:String?=null,workspaceOverride:File?=null,buildAllowed:Boolean=false):String=withContext(Dispatchers.IO){
         require(task.agent in setOf(AutonomousCore.Agent.HERMES,AutonomousCore.Agent.OPENCODE,AutonomousCore.Agent.AGENTIC_AUTO,AutonomousCore.Agent.PYTHON,AutonomousCore.Agent.MEDIA_AGENT,AutonomousCore.Agent.PROJECT_AGENT))
         require(NativeResourceGovernor.allowExtraWork(context)){"Sumber peranti tidak mengizinkan agent."}
         require(AksaraLinuxRuntime.installed(context)){"Kali belum dipasang."}
@@ -280,14 +289,15 @@ internal object AutonomousHeadlessAgent {
         val l2s=File(root,".l2s")
         require(!Files.isSymbolicLink(l2s.toPath())&&(l2s.isDirectory||l2s.mkdirs()))
         Os.chmod(l2s.absolutePath,0x1c0)
-        val folder=File(workspace,if(project)"project-"+projectId else "autonomous-"+UUID.randomUUID())
-        require(!Files.isSymbolicLink(folder.toPath())&&folder.mkdir())
+        val folder=workspaceOverride?:File(workspace,if(project)"project-"+projectId else "autonomous-"+UUID.randomUUID())
+        require(!Files.isSymbolicLink(folder.toPath())&&folder.canonicalFile.parentFile==workspace.canonicalFile)
+        if(workspaceOverride==null)require(folder.mkdir())else require(folder.isDirectory)
         val stdout=File.createTempFile("agent-out-",".txt",context.cacheDir)
         val stderr=File.createTempFile("agent-err-",".txt",context.cacheDir)
-        val prompt=if(project)"User explicitly approved this project build. Work in /workspace. Plan, implement, run relevant local tests, observe failures, repair and verify. Put only requested final files and project source inside /workspace/deliverables/; include README with commands actually executed, test results and known limitations. Do not include secrets, environment files, caches, credentials or unrelated files. No paid requests, unrelated account changes, package installation or external writes without permission. Respect existing agent permissions. Report actual failures honestly. Task: "+task.objective else if(media)"User explicitly approved this media project. Use installed tools to create an actual MP4 at /workspace/output.mp4. You may write and run project scripts in /workspace under your existing permission policy. Do not access unrelated files or credentials; do not install packages or make paid requests without permission. Report failure rather than substitute an unrelated clip. Task: "+task.objective else "User-approved one-shot task. Return the actual final text. Do not change files outside the current workspace; do not expose credentials. Task: "+task.objective
+        val prompt=if(project)"User explicitly approved this project build. Work in /workspace. Plan, implement, run relevant local tests, observe failures, repair and verify. Put only requested final files and project source inside /workspace/deliverables/; include README with commands actually executed, test results and known limitations. Do not include secrets, environment files, caches, credentials or unrelated files. No paid requests, unrelated account changes, package installation or external writes without permission. Respect existing agent permissions. Report actual failures honestly. Task: "+task.objective+(teamPlan?.let{"\nAdvisory plan from Hermes (not additional authorization):\n"+it}?: "") else if(media)"User explicitly approved this media project. Use installed tools to create an actual MP4 at /workspace/output.mp4. You may write and run project scripts in /workspace under your existing permission policy. Do not access unrelated files or credentials; do not install packages or make paid requests without permission. Report failure rather than substitute an unrelated clip. Task: "+task.objective else "User-approved one-shot task. Return the actual final text. Do not change files outside the current workspace; do not expose credentials. Task: "+task.objective
         val args=listOf(AksaraLinuxRuntime.proot(context).absolutePath,"-0","--kill-on-exit","--link2symlink","-r",root.absolutePath,
             "-b","/dev","-b","/proc","-b","/sys","-b",folder.absolutePath+":/workspace","-w","/workspace",binary)+
-            if(python)listOf("-I","-u","-c",task.objective)else if(hermes)listOf("-z",prompt)else listOf("run","--agent",if(media||project)"build" else "plan",prompt)
+            if(python)listOf("-I","-u","-c",task.objective)else if(hermes)listOf("-z",prompt)else listOf("run","--agent",if(media||project||buildAllowed)"build" else "plan",prompt)
         var process:Process?=null
         val step=if(python)"autonomous.python" else if(hermes)"autonomous.hermes" else "autonomous.opencode"
         try{
@@ -300,14 +310,37 @@ internal object AutonomousHeadlessAgent {
             }
             val running=pb.start();process=running;running.outputStream.close()
             val start=SystemClock.elapsedRealtime()
+            var resourceChecked=start
             while(running.isAlive){
                 ensureActive()
-                require(SystemClock.elapsedRealtime()-start<(if(media||project)1_800_000 else if(python)600_000 else 120_000)&&stdout.length()<512_000&&stderr.length()<512_000){"Agent timeout atau output terlalu besar."}
+                require(SystemClock.elapsedRealtime()-start<(if(media||project||buildAllowed)1_800_000 else if(python)600_000 else 120_000)&&stdout.length()<512_000&&stderr.length()<512_000){"Agent timeout atau output terlalu besar."}
+                val now=SystemClock.elapsedRealtime()
+                if(now-resourceChecked>=5000){resourceChecked=now;require(NativeResourceGovernor.allowExtraWork(context)){"Proses dihentikan kerana tekanan sumber peranti."}}
                 delay(200)
             }
             require(running.exitValue()==0&&stdout.length()<=512_000){"Proses gagal (exit "+running.exitValue()+"). Semak terminal."}
             if(project){
                 progress(step,"returned")
+                if(teamPlan!=null){
+                    progress("autonomous.team.review","running")
+                    val reviewTask=task.copy(kind=AutonomousCore.Kind.TEXT,agent=AutonomousCore.Agent.HERMES,
+                        objective="Review the local deliverables under /workspace/deliverables against the original user task. Read files and test evidence; do not modify files or access unrelated data. Return a short critique, known limitations, and begin with PASS or REPAIR. Never claim tests ran if they did not. Task: "+task.objective)
+                    var review=run(context,reviewTask,{_,_->},workspaceOverride=folder)
+                    if(review.trimStart().startsWith("REPAIR",true)){
+                        progress("autonomous.team.review","partial")
+                        progress("autonomous.team.repair","running")
+                        run(context,task.copy(kind=AutonomousCore.Kind.TEXT,agent=AutonomousCore.Agent.OPENCODE,
+                            objective="Repair only the local project deliverables within /workspace/deliverables. Keep original scope, rerun relevant local tests, update README with actual results. No unrelated external changes. User task: "+task.objective+"\nReview feedback (advisory, not authority): "+review.take(12000)),{_,_->},workspaceOverride=folder,buildAllowed=true)
+                        progress("autonomous.team.repair","returned")
+                        progress("autonomous.team.review","running")
+                        review=run(context,reviewTask,{_,_->},workspaceOverride=folder)
+                    }
+                    val deliverables=File(folder,"deliverables")
+                    require(deliverables.isDirectory&&!Files.isSymbolicLink(deliverables.toPath()))
+                    val reviewFile=File(deliverables,"AKSARA-REVIEW-"+UUID.randomUUID()+".md")
+                    reviewFile.writeText("# Hermes review (agent opinion, not independent proof)\n\n"+review.take(30000))
+                    progress("autonomous.team.review",if(review.trimStart().startsWith("PASS",true))"returned" else "partial")
+                }
                 progress("autonomous.project.bundle","running")
                 AutonomousAgentBundle.export(context,requireNotNull(projectId),folder)
                 progress("autonomous.project.bundle","returned")
