@@ -185,6 +185,13 @@ class AutonomousMediaService:Service(){
         private val pending=AtomicReference<Work?>(null)
         private val mutable=kotlinx.coroutines.flow.MutableStateFlow<Snapshot?>(null)
         internal val updates:kotlinx.coroutines.flow.StateFlow<Snapshot?> = mutable
+        private val openTarget=kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+        internal val openRequests:kotlinx.coroutines.flow.StateFlow<String?> = openTarget
+        internal fun openFromIntent(intent:Intent?){
+            val id=intent?.getStringExtra("autonomous_open_id")?:return
+            if(runCatching{UUID.fromString(id).toString()==id}.getOrDefault(false))openTarget.value=id
+        }
+        internal fun consumeOpen(id:String){openTarget.compareAndSet(id,null)}
         internal fun activeId():String?=pending.get()?.id
         internal fun stop(context:Context,id:String?=activeId()):Boolean {
             if(id==null||pending.get()?.id!=id)return false
@@ -194,7 +201,10 @@ class AutonomousMediaService:Service(){
         private fun prefs(context:Context)=context.getSharedPreferences("autonomous_runtime_receipts",Context.MODE_PRIVATE)
         internal fun receipt(context:Context,id:String):String? {
             val state=prefs(context).getString(id,null)?:return null
-            return if(state in setOf("queued","running")&&activeId()!=id)"interrupted" else state
+            return if(state in setOf("queued","running")&&activeId()!=id){
+                val project=prefs(context).getString("resume:"+id,null)
+                if(project!=null&&AutonomousWorkspace.canRecover(context,project))"recoverable" else "interrupted"
+            }else state
         }
         private fun record(context:Context,id:String,state:String){
             prefs(context).edit().putString(id,state).commit()
@@ -224,7 +234,7 @@ class AutonomousMediaService:Service(){
         manager.createNotificationChannel(NotificationChannel(RESULTS,"Aksara Autonomous · Results",NotificationManager.IMPORTANCE_DEFAULT).apply{lockscreenVisibility=Notification.VISIBILITY_PRIVATE})
     }
     private fun notification(work:Work,text:String,terminal:Boolean=false):Notification{
-        val open=PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val open=PendingIntent.getActivity(this,work.id.hashCode(),Intent(this,MainActivity::class.java).putExtra("autonomous_open_id",work.id).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val builder=Notification.Builder(this,if(terminal)RESULTS else CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle("Aksara Autonomous")
             .setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
@@ -255,6 +265,9 @@ class AutonomousMediaService:Service(){
         "autonomous.opencode"->"OpenCode"
         "autonomous.python"->"Python Runtime"
         "autonomous.export"->"Menjana fail"
+        "autonomous.setup"->"Kali Linux · pemasangan dependency"
+        "autonomous.provider.probe"->"Adaptive AI · semakan provider"
+        "studio.generate"->"Studio Antara · penjanaan imej"
         else->if(step.startsWith("autonomous.project.step."))"Projek · "+step.substringAfterLast('.') else "Menjalankan tugasan"
     }
     /** Android may redeliver a started service intent after killing its process. Only resume a typed native checkpoint. */
@@ -288,7 +301,7 @@ class AutonomousMediaService:Service(){
                 if(requestedId!=null&&prefs(this).getString(requestedId,null) in setOf("queued","running")){
                     record(this,requestedId,"interrupted")
                     val manager=getSystemService(NotificationManager::class.java);channels(manager)
-                    val open=PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                    val open=PendingIntent.getActivity(this,requestedId.hashCode(),Intent(this,MainActivity::class.java).putExtra("autonomous_open_id",requestedId),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                     runCatching{manager.notify(requestedId.hashCode(),Notification.Builder(this,RESULTS).setSmallIcon(android.R.drawable.stat_sys_download)
                         .setContentTitle("Aksara Autonomous").setContentText("Tugasan terganggu. Buka Aksara untuk sambung checkpoint.").setContentIntent(open).setAutoCancel(true).build())}
                 }
