@@ -28,9 +28,9 @@ internal object AutonomousCore {
         XLSX("output.xlsx","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"), PPTX("output.pptx","application/vnd.openxmlformats-officedocument.presentationml.presentation"),
         IMAGE("output.png","image/png"), ZIP("output.zip","application/zip")
     }
-    enum class Agent { GATEWAY,HERMES,OPENCODE,AUTO,LOCAL,AGENTIC_AUTO,PYTHON,MEDIA_AGENT,PROJECT,PROJECT_RESUME,PROJECT_AGENT,PROJECT_TEAM }
+    enum class Agent { GATEWAY,HERMES,OPENCODE,AUTO,LOCAL,AGENTIC_AUTO,PYTHON,MEDIA_AGENT,PROJECT,PROJECT_RESUME,PROJECT_AGENT,PROJECT_TEAM,SETUP,BENCHMARK }
     data class Task(val kind:Kind?,val agent:Agent,val objective:String,val backgroundArtifactId:String?=null)
-    private val command=Regex("""^/agent\s+(?:(run)\s+)?(auto|pdf|docx|report|code|text|video|hermes|opencode|autoagent|python|media|image|csv|json|html|xlsx|pptx|project|team|projectresume|resume)\s*:\s*(.+)$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
+    private val command=Regex("""^/agent\s+(?:(run)\s+)?(auto|pdf|docx|report|code|text|video|hermes|opencode|autoagent|python|media|image|csv|json|html|xlsx|pptx|project|team|setup|benchmark|projectresume|resume)\s*:\s*(.+)$""",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
     // Natural requests are explicit creation/execution intents, not every mention of a file or agent.
     private val prefix="""(?:(?:aksara|tolong|please|aku\s+nak|aku\s+mahu|boleh\s+kau|boleh\s+tak|cuba)\s*[,:\s]+\s*)*"""
     private val verb="""(?:buat(?:kan)?|jana(?:kan)?|hasilkan|sediakan|create|generate|tulis(?:kan)?)"""
@@ -75,7 +75,7 @@ internal object AutonomousCore {
         require(q.length<=16000&&!q.contains('\u0000')){"Arahan tidak sah atau terlalu panjang."}
         return q.replaceFirst(entry,"").trim()
     }
-    fun isStatus(text:String)=isRequest(text)&&objective(text).let{it.equals("status",true)||it.equals("projects",true)||it.equals("capabilities",true)||it.equals("stop",true)||status.matches(it)}
+    fun isStatus(text:String)=isRequest(text)&&objective(text).let{it.equals("status",true)||it.equals("projects",true)||it.equals("capabilities",true)||it.equals("stop",true)||it.equals("skills",true)||it.equals("metrics",true)||status.matches(it)}
     fun statusMode(text:String)=objective(text).lowercase()
     fun parse(text:String):Task{
         val q=objective(text)
@@ -92,6 +92,8 @@ internal object AutonomousCore {
                     require(confirmed){"Agent menggunakan konfigurasi dan provider sendiri serta mungkin mengakses Kali. Untuk membenarkan, tulis: /agent run "+mode+": tugasan."}
                     Task(requestedKind(objective),agent(mode),objective)
                 }
+                "setup"->{require(confirmed){"Gunakan /agent run setup: diikuti nama skill yang mahu dipasang."};Task(Kind.TEXT,Agent.SETUP,objective)}
+                "benchmark"->Task(Kind.TEXT,Agent.BENCHMARK,objective)
                 "project"->Task(Kind.ZIP,if(confirmed)Agent.PROJECT_AGENT else Agent.PROJECT,objective)
                 "team"->{require(confirmed){"Gunakan /agent run team: untuk kolaborasi agent."};Task(Kind.ZIP,Agent.PROJECT_TEAM,objective)}
                 "projectresume"->Task(Kind.ZIP,Agent.PROJECT_RESUME,objective)
@@ -106,6 +108,7 @@ internal object AutonomousCore {
         }
         require(!noRun.containsMatchIn(q)){"Tiada pelaksanaan apabila pengguna meminta jangan jalankan."}
         resume.matchEntire(q)?.let{return Task(Kind.VIDEO,Agent.LOCAL,"resume:"+it.groupValues[1].lowercase())}
+        if(q.equals("benchmark providers",true))return Task(Kind.TEXT,Agent.BENCHMARK,"providers")
         AutonomousWorkspace.executionRoute(q)?.let{route->
             return Task(if(route==Agent.MEDIA_AGENT)Kind.VIDEO else Kind.ZIP,route,q)
         }
@@ -166,7 +169,7 @@ internal object AutonomousCore {
         return base.copy(scene=scene,backgroundArtifactId=task.backgroundArtifactId)
     }
     suspend fun execute(context:Context,api:ChatApi,id:String,task:Task,progress:(String,String)->Unit):File =
-        AutonomousMediaService.runWork(context,id,task.kind==Kind.VIDEO||task.kind==Kind.ZIP||task.agent==Agent.AUTO,progress,timeoutMs=if(task.kind==Kind.ZIP)7_200_000L else 2_100_000L){emit->
+        AutonomousMediaService.runWork(context,id,task.kind==Kind.VIDEO||task.kind==Kind.ZIP||task.agent==Agent.AUTO,progress,timeoutMs=if(task.kind==Kind.ZIP||task.agent==Agent.SETUP)7_200_000L else 2_100_000L){emit->
             when(task.agent){
                 Agent.PROJECT,Agent.PROJECT_RESUME,Agent.PROJECT_AGENT,Agent.PROJECT_TEAM->AutonomousWorkspace.run(context,api,id,task,emit)
                 else->executeInline(context,api,id,task,emit)
@@ -226,6 +229,8 @@ internal object AutonomousCore {
                 try{
                     emit("autonomous.content","running")
                     val content=staged?.second?:when(planned.agent){
+                        Agent.SETUP->AutonomousRuntimeCatalog.setup(context,planned.objective,emit)
+                        Agent.BENCHMARK->AutonomousRuntimeCatalog.benchmark(api,emit)
                         Agent.PYTHON->AutonomousHeadlessAgent.run(context,planned,emit)
                         Agent.HERMES,Agent.OPENCODE,Agent.AGENTIC_AUTO->AutonomousHeadlessAgent.run(context,planned.copy(objective=AutonomousExtraFormats.instructions(kind)+planned.objective),emit,selectionTask=planned)
                         else->withTimeout(90_000){DeepResearchEngine.query(api,
