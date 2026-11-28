@@ -15,7 +15,7 @@ internal object AutonomousScene {
         init {
             require(from.size==4&&to.size==4&&(from+to).all{it.isFinite()&&it in 0.0..1.0})
             require(start.isFinite()&&end.isFinite()&&start>=0&&end<=1&&end-start>=.05)
-            require(cycles in 1..6&&label.length<=80&&label.none(Char::isISOControl))
+            require(cycles in 1..20&&label.length<=80&&label.none(Char::isISOControl))
             require(shape!=Shape.TEXT||label.isNotBlank())
         }
         fun at(progress:Double):List<Double>? {
@@ -31,17 +31,17 @@ internal object AutonomousScene {
     }
     data class Plan(val style:Style,val title:String="",val labels:List<String> = emptyList(),val values:List<Double> = emptyList(),val elements:List<Element> = emptyList()) {
         init {
-            require(title.length<=100 && labels.size<=8 && labels.all{it.length in 1..64 && it.none(Char::isISOControl)})
+            require(title.length<=100 && labels.size<=24 && labels.all{it.length in 1..64 && it.none(Char::isISOControl)})
             require(title.none(Char::isISOControl))
-            require(values.size<=8 && values.all{it.isFinite() && it in 0.0..1.0e9})
-            require(if(style==Style.BARS) labels.size in 2..8 && values.size==labels.size && values.any{it>0} else values.isEmpty())
+            require(values.size<=24 && values.all{it.isFinite() && it in 0.0..1.0e9})
+            require(if(style==Style.BARS) labels.size in 2..24 && values.size==labels.size && values.any{it>0} else values.isEmpty())
             require(style!=Style.TEXT || labels.isNotEmpty())
-            require(if(style==Style.CUSTOM) elements.size in 1..24 else elements.isEmpty())
+            require(if(style==Style.CUSTOM) elements.size in 1..96 else elements.isEmpty())
         }
     }
     private fun barData(text:String):List<Pair<String,Double>> {
         val pattern=Regex("""([\p{L}][\p{L}\p{N}_ -]{0,31})\s*=\s*(\d+(?:\.\d+)?)(?![\d.])""")
-        return pattern.findAll(text).take(9).mapNotNull{m->
+        return pattern.findAll(text).take(25).mapNotNull{m->
             val label=m.groupValues[1].trim()
             val value=m.groupValues[2].toDoubleOrNull()?:return@mapNotNull null
             label to value
@@ -59,7 +59,7 @@ internal object AutonomousScene {
         if(has("""\b(carta bar|graf bar|bar chart)\b""")){
             // Only unambiguous user-supplied pairs after a colon, never invented numbers.
             val data=barData(text.substringAfter(':', ""))
-            if(data.size in 2..8&&data.all{it.second in 0.0..1.0e9}&&data.any{it.second>0})return Plan(Style.BARS,"Carta bar",data.map{it.first},data.map{it.second})
+            if(data.size in 2..24&&data.all{it.second in 0.0..1.0e9}&&data.any{it.second>0})return Plan(Style.BARS,"Carta bar",data.map{it.first},data.map{it.second})
             return null
         }
         val style=when {
@@ -80,17 +80,17 @@ internal object AutonomousScene {
         })
     }
     fun decode(raw:String,allowPromo:Boolean=false):Plan {
-        require(raw.length<=18000){"Pelan scene terlalu besar."}
+        require(raw.length<=100000){"Pelan scene terlalu besar."}
         val json=JSONObject(raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim())
         require(json.keys().asSequence().all{it in setOf("style","title","labels","values","elements")})
         val styleName=json.getString("style")
         require(styleName!="UNSUPPORTED"){"Visual ini belum disokong oleh renderer tempatan."}
         val style=Style.valueOf(styleName)
         require(style!=Style.PROMO||allowPromo){"Promosi Aksara mesti diminta secara jelas."}
-        val labels=json.optJSONArray("labels")?.let{a->require(a.length()<=8);List(a.length()){a.getString(it)}}?:emptyList()
-        val values=json.optJSONArray("values")?.let{a->require(a.length()<=8);List(a.length()){a.getDouble(it)}}?:emptyList()
+        val labels=json.optJSONArray("labels")?.let{a->require(a.length()<=24);List(a.length()){a.getString(it)}}?:emptyList()
+        val values=json.optJSONArray("values")?.let{a->require(a.length()<=24);List(a.length()){a.getDouble(it)}}?:emptyList()
         val elements=json.optJSONArray("elements")?.let{a->
-            require(a.length()<=24)
+            require(a.length()<=96)
             List(a.length()){i->
                 val e=a.getJSONObject(i)
                 require(e.keys().asSequence().all{it in setOf("shape","tone","from","to","start","end","cycles","label")})
