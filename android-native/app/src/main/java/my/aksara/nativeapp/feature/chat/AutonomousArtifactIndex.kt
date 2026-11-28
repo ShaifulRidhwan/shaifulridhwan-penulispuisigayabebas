@@ -33,6 +33,15 @@ internal object AutonomousArtifactIndex {
             AutonomousArtifacts.mark(context,targetId,a.kind,out);ok=true;return out
         }finally{if(!ok){out.delete();File(dir,"ready.json").delete();dir.delete()}}
     }
+    fun cleanInterrupted(context:Context,id:String,filename:String){
+        require(UUID.fromString(id).toString()==id&&filename in setOf("output.zip","output.txt"))
+        val base=File(context.filesDir,"autonomous-artifacts");require(!Files.isSymbolicLink(base.toPath()))
+        val dir=File(base,id);if(!dir.exists())return
+        require(dir.isDirectory&&!Files.isSymbolicLink(dir.toPath())&&AutonomousArtifacts.lookup(context,id)==null)
+        val children=dir.listFiles().orEmpty()
+        require(children.all{it.name==filename&&it.isFile&&!Files.isSymbolicLink(it.toPath())}){"Fail pemulihan tidak dikenali; gunakan ID baharu."}
+        children.forEach{require(it.delete())};require(dir.delete())
+    }
     fun members(file:File):List<String> = ZipFile(file).use{z->
         z.entries().asSequence().filter{!it.isDirectory&&safeMember(it.name)&&it.size in 1..AutonomousVideo.MAX_BYTES}.take(4096).map{it.name}.toList()
     }
