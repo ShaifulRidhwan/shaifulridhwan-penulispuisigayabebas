@@ -628,7 +628,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
                         Modifier.weight(1f),size=10.5f,color=AksaraColors.gold)
                     AksaraButton("Batal",{editingId=null;draft=""},height=29.dp,size=10f)
                 }
-                val canSubmit = state.loaded && !state.busy && !attachmentLoading &&
+                val canSubmit = state.loaded && (!state.busy || (editingId==null&&!hasAttachments&&AutonomousTaskQueue.isControl(draft))) && !attachmentLoading &&
                     (draft.isNotBlank() || hasAttachments) && (editingId==null || !hasAttachments)
                 AksaraGlassSurface(
                     Modifier.fillMaxWidth().heightIn(min=58.dp,max=164.dp).testTagCompat("composer-form"),
