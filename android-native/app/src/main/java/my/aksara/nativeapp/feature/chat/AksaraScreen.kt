@@ -231,7 +231,7 @@ const val WelcomeText = "Antara aksara dan code, GAYA yang bebas, BEBAS dalam be
                     )
                 )
             }
-        },onDialogVisibilityChange={todayDialogVisible=it},memoryEnabled=state.memoryEnabled,onTutorialTry={text->
+        },onDialogVisibilityChange={todayDialogVisible=it},memoryEnabled=state.memoryEnabled,tutorialProviders=state.providers,onTutorialTry={text->
             tutorialDraft=text
             scope.launch{pagerState.animateScrollToPage(1)}
         })
