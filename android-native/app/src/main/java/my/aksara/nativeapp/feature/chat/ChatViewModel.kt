@@ -111,7 +111,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             state.first{it.loaded}
             AutonomousMediaService.updates.collect{snapshot->
-                if(snapshot==null||snapshot.id==observedAutonomousId||snapshot.state in setOf("queued","running"))return@collect
+                if(snapshot==null||(snapshot.id==observedAutonomousId&&requestJob?.isActive==true)||snapshot.state in setOf("queued","running"))return@collect
                 while(archiveMutation)delay(50)
                 if(!storageReadable)return@collect
                 val before=state.value
@@ -121,6 +121,16 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     mutable.update{v->v.copy(archive=v.archive.map{replacements[it.id]?:it},messages=v.messages.map{m->replacements[m.id]?.takeIf{m.incomplete||m.text.isBlank()}?:m})}
                     try{persistArchive()}catch(e:CancellationException){throw e}catch(_:Exception){mutable.update{it.copy(error="Hasil Autonomous tersedia tetapi sesi belum disimpan.")}}
                 }
+            }
+        }
+        viewModelScope.launch {
+            state.first{it.loaded}
+            AutonomousMediaService.openRequests.collect{id->
+                if(id==null)return@collect
+                state.first{!it.busy}
+                val selected=groupSessions(state.value.archive,state.value.sessionStarts).firstOrNull{session->session.messages.any{it.id==id}}
+                if(selected!=null)restoreSession(selected.startId)
+                AutonomousMediaService.consumeOpen(id)
             }
         }
         refreshProviders()
@@ -382,7 +392,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                                     "metrics"->AutonomousRuntimeCatalog.metrics()
                                     "capabilities"->AutonomousWorkspace.capabilities(ctx)
                                     "projects"->AutonomousWorkspace.status(ctx)
-                                    else->AutonomousJournal.status(ctx)+"\n\nProjects:\n"+AutonomousWorkspace.status(ctx)
+                                    else->"Active: "+(AutonomousMediaService.activeId()?:"none")+"\n\n"+AutonomousJournal.status(ctx)+"\n\nProjects:\n"+AutonomousWorkspace.status(ctx)
                                 }
                             } to true
                         }else{
