@@ -35,6 +35,15 @@ class AksaraEntryPermissionsTest {
         attempted.clear()
         assertEquals(expected.first(),AksaraEntryPermissions.nextGroup(35,attempted){it in granted})
     }
+    @Test fun denialClosesOnlyWhenRequestedGroupIsNotGranted(){
+        val location=listOf(Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION)
+        assertFalse(AksaraEntryPermissions.deniedGroup(35,location){it==Manifest.permission.ACCESS_COARSE_LOCATION})
+        assertFalse(AksaraEntryPermissions.deniedGroup(35,location){it==Manifest.permission.ACCESS_FINE_LOCATION})
+        assertTrue(AksaraEntryPermissions.deniedGroup(35,location){false})
+        assertTrue(AksaraEntryPermissions.deniedGroup(35,listOf(Manifest.permission.READ_CALENDAR)){false})
+        assertFalse(AksaraEntryPermissions.deniedGroup(35,listOf(Manifest.permission.READ_CALENDAR)){it==Manifest.permission.READ_CALENDAR})
+        assertFalse(AksaraEntryPermissions.deniedGroup(30,listOf(Manifest.permission.POST_NOTIFICATIONS)){false})
+    }
     @Test fun olderAndroidDoesNotRequestUnsupportedPermissions(){
         val missing=AksaraEntryPermissions.missing(30){false}
         assertFalse(Manifest.permission.POST_NOTIFICATIONS in missing)
