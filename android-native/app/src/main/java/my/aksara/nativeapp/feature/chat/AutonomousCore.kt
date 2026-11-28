@@ -215,7 +215,8 @@ internal object AutonomousCore {
                 try{
                     emit("autonomous.content","running")
                     val content=staged?.second?:when(planned.agent){
-                        Agent.PYTHON,Agent.HERMES,Agent.OPENCODE,Agent.AGENTIC_AUTO->AutonomousHeadlessAgent.run(context,planned,emit)
+                        Agent.PYTHON->AutonomousHeadlessAgent.run(context,planned,emit)
+                        Agent.HERMES,Agent.OPENCODE,Agent.AGENTIC_AUTO->AutonomousHeadlessAgent.run(context,planned.copy(objective=AutonomousExtraFormats.instructions(kind)+planned.objective),emit,selectionTask=planned)
                         else->withTimeout(90_000){DeepResearchEngine.query(api,
                             "Produce the actual requested "+kind.name+" content, not instructions for making the file. "+
                             (if(kind==Kind.CODE)"Return raw Python source only, no fences. Source will NOT be executed. " else AutonomousExtraFormats.instructions(kind))+
