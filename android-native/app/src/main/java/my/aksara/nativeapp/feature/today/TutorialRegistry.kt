@@ -2,7 +2,7 @@ package my.aksara.nativeapp.feature.today
 
 /** Offline, source-owned documentation. Commands are examples, never auto-executed. */
 internal object TutorialRegistry {
-    const val VERSION="V10"
+    const val VERSION="V20"
     const val TITLE="Aksara AI Tutorial"
     const val SUBTITLE="Master the Intelligence"
     enum class Need { NATIVE, INTERNET, KALI, FFMPEG, PYTHON, HERMES, OPENCODE, LOCATION, MIC, NOTIFICATIONS, MEMORY, STUDIO }
@@ -128,11 +128,5 @@ internal object TutorialRegistry {
     )
     val lessons get()=categories.flatMap{it.lessons}
     data class Hit(val category:Category,val lesson:Lesson)
-    fun search(query:String):List<Hit>{
-        val terms=query.trim().lowercase(java.util.Locale.ROOT).split(Regex("\\s+")).filter{it.isNotBlank()}
-        return categories.flatMap{category->category.lessons.map{Hit(category,it)}}.filter{(category,lesson)->
-            val hay=listOf(category.title,lesson.title,lesson.purpose,lesson.steps,lesson.engine,lesson.trouble,lesson.keywords,lesson.examples.joinToString(" "){it.text}).joinToString(" ").lowercase(java.util.Locale.ROOT)
-            terms.all{it in hay}
-        }
-    }
+    fun search(query:String):List<Hit> = TutorialIntelligence.search(query)
 }
