@@ -204,22 +204,3 @@ internal val tutorialTools=listOf("builder" to "Command Builder","readiness" to 
         }
     }
 }
-@Composable internal fun TutorialWalkthrough(lesson:TutorialRegistry.Lesson,onTry:(String)->Unit){
-    var step by rememberSaveable(lesson.id){mutableIntStateOf(0)}
-    val stages=remember(lesson.id){listOf("Fahami hasil" to lesson.purpose,
-        "Semak keperluan" to lesson.requirements.joinToString{it.name}.ifBlank{"Tiada keperluan khas"},
-        "Ikuti langkah" to lesson.steps,
-        "Semak hasil" to lesson.trouble.ifBlank{"Pastikan hasil boleh dibuka dan sepadan dengan permintaan."})}
-    AksaraGlassSurface(Modifier.fillMaxWidth(),radius=12.dp){
-        Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
-            AksaraText("Guided Walkthrough · "+(step+1)+"/"+stages.size,size=12f,weight=650,color=AksaraColors.gold)
-            AksaraText(stages[step].first,size=12f,weight=650)
-            AksaraText(stages[step].second,size=11f,line=17f,color=AksaraColors.muted)
-            if(step==2)lesson.examples.firstOrNull()?.let{CommandActions(it.text,onTry)}
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                AksaraButton("Sebelum",{step=(step-1).coerceAtLeast(0)},Modifier.weight(1f),height=34.dp,size=10f,enabled=step>0)
-                AksaraButton(if(step==stages.lastIndex)"Ulang" else "Seterusnya",{step=if(step==stages.lastIndex)0 else step+1},Modifier.weight(1f),height=34.dp,size=10f)
-            }
-        }
-    }
-}
