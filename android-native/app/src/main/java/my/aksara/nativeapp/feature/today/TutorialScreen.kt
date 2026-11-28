@@ -65,8 +65,9 @@ internal object TutorialAvailability {
         else->"Keperluan asas dikesan"
     }
 }
-@Composable internal fun TutorialScreen(memoryEnabled:Boolean,onClose:()->Unit,onTry:(String)->Unit){
+@Composable internal fun TutorialScreen(memoryEnabled:Boolean,onClose:()->Unit,onTry:(String)->Unit,providers:List<Pair<String,String>> = emptyList()){
     val context=LocalContext.current
+    var toolPage by rememberSaveable{mutableStateOf<String?>(null)}
     var query by rememberSaveable{mutableStateOf("")}
     var categoryId by rememberSaveable{mutableStateOf<String?>(null)}
     var lessonId by rememberSaveable{mutableStateOf<String?>(null)}
@@ -77,20 +78,25 @@ internal object TutorialAvailability {
     }
     val category=TutorialRegistry.categories.firstOrNull{it.id==categoryId}
     val lesson=TutorialRegistry.lessons.firstOrNull{it.id==lessonId}
-    fun back(){when{lessonId!=null->lessonId=null;categoryId!=null->categoryId=null;query.isNotBlank()->query="";else->onClose()}}
+    fun back(){when{toolPage!=null->toolPage=null;lessonId!=null->lessonId=null;categoryId!=null->categoryId=null;query.isNotBlank()->query="";else->onClose()}}
     BackHandler{back()}
     LaunchedEffect(copied){if(copied!=null){kotlinx.coroutines.delay(1500);copied=null}}
     AksaraGlassModal(onClose=onClose,preferredHeight=690.dp){
-        Column(Modifier.fillMaxSize().padding(13.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+        Column(Modifier.fillMaxSize().imePadding().padding(13.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
-                if(category!=null||lesson!=null||query.isNotBlank())AksaraButton("‹",{back()},Modifier.width(35.dp),height=35.dp,size=17f)
+                if(toolPage!=null||category!=null||lesson!=null||query.isNotBlank())AksaraButton("‹",{back()},Modifier.width(35.dp),height=35.dp,size=17f)
                 Column(Modifier.weight(1f)){
                     AksaraText(TutorialRegistry.TITLE,size=16f,line=20f,weight=700,color=AksaraColors.gold)
                     AksaraText(TutorialRegistry.SUBTITLE,size=10.5f,line=14f,color=AksaraColors.muted)
                 }
                 AksaraButton("×",onClose,Modifier.width(35.dp),height=35.dp,size=19f)
             }
-            if(lesson==null&&category==null){
+            if(toolPage!=null){
+                TutorialToolPage(toolPage!!,signals,providers,{refresh++},onTry,{id->
+                    val found=TutorialRegistry.categories.firstOrNull{cat->cat.lessons.any{it.id==id}}
+                    if(found!=null){categoryId=found.id;lessonId=id;toolPage=null}
+                },Modifier.weight(1f).fillMaxWidth())
+            }else if(lesson==null&&category==null){
                 AksaraGlassSurface(Modifier.fillMaxWidth(),radius=13.dp){
                     Row(Modifier.fillMaxWidth().padding(10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                         AksaraIcon("search",Modifier.size(18.dp),AksaraColors.gold)
@@ -107,6 +113,15 @@ internal object TutorialAvailability {
                     AksaraButton("Refresh",{refresh++},height=28.dp,size=9.5f)
                 }
                 if(query.isBlank())LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                    item(key="tutorial-tools"){
+                        Column(verticalArrangement=Arrangement.spacedBy(5.dp)){
+                            AksaraText("Intelligence Toolkit",size=12f,weight=650,color=AksaraColors.gold)
+                            tutorialTools.chunked(2).forEach{row->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                                row.forEach{(id,label)->AksaraButton(label,{toolPage=id},Modifier.weight(1f),height=36.dp,size=10f)}
+                                if(row.size==1)Spacer(Modifier.weight(1f))
+                            }}
+                        }
+                    }
                     items(TutorialRegistry.categories,key={it.id}){item->
                         TutorialRow(item.title,item.lessons.size.toString()+" panduan",item.icon){categoryId=item.id}
                     }
@@ -130,6 +145,7 @@ internal object TutorialAvailability {
                         AksaraText(TutorialAvailability.label(lesson,signals),size=11f,color=AksaraColors.gold)
                         TutorialParagraph("Apa fungsinya?",lesson.purpose)
                         TutorialParagraph("Cara menggunakan",lesson.steps)
+                        TutorialWalkthrough(lesson,onTry)
                         if(lesson.requirements.isNotEmpty()){
                             AksaraText("Keperluan",size=13f,weight=650)
                             lesson.requirements.forEach{need->
