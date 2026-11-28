@@ -20,10 +20,10 @@ class AutonomousVideoTest{
         assertEquals(1280,neuron.width)
         val portrait=AutonomousVideo.spec("buat video sistem suria 15 saat 9:16")
         assertEquals(720,portrait.width);assertEquals(1280,portrait.height)
-        val square=AutonomousVideo.spec("buat video bandul 10 saat 1:1 1080p")
-        assertEquals(1080,square.width);assertEquals(1080,square.height)
+        val fullHdPortrait=AutonomousVideo.spec("buat video bandul 10 saat 9:16 1080p")
+        assertEquals(1080,fullHdPortrait.width);assertEquals(1920,fullHdPortrait.height)
         listOf("buat video promo aksara ai 301 saat","buat video promo aksara ai 120 fps","buat video neuron dengan muzik",
-            "buat video neuron potret square").forEach{assertTrue(it,runCatching{AutonomousVideo.spec(it)}.isFailure)}
+            "buat video neuron potret square","buat video neuron 1:1","buat video neuron 4k","buat video neuron 1440p","buat video neuron 60 fps","buat video neuron 16:9 9:16").forEach{assertTrue(it,runCatching{AutonomousVideo.spec(it)}.isFailure)}
     }
     @Test fun deterministicPresetsAndData(){
         mapOf("neuron" to AutonomousScene.Style.NEURON,"sistem solar" to AutonomousScene.Style.SOLAR,
@@ -52,15 +52,18 @@ class AutonomousVideoTest{
         assertTrue(runCatching{AutonomousScene.decode("""{"style":"NEURON","command":"rm"}""")}.isFailure)
         assertTrue(runCatching{AutonomousScene.decode("""{"style":"BARS","labels":["A","B"],"values":[-1,2]}""")}.isFailure)
     }
-    @Test fun expandedDeveloperProfile(){
-        val s=AutonomousVideo.spec("buat video animasi neuron 300 saat 4k 60 fps")
+    @Test fun reducedVideoProfileKeepsSceneCapacity(){
+        val s=AutonomousVideo.spec("buat video animasi neuron 300 saat 1080p 30 fps")
         assertEquals(300,s.seconds)
-        assertEquals(3840,s.width)
-        assertEquals(2160,s.height)
-        assertEquals(60,s.fps)
+        assertEquals(1920,s.width)
+        assertEquals(1080,s.height)
+        assertEquals(30,s.fps)
         assertTrue(AutonomousVideo.valid(s))
         assertEquals(1,AutonomousVideo.spec("buat video neuron 1 saat").seconds)
-        assertEquals(30,AutonomousVideo.spec("buat video neuron 10 saat 1440p 30 fps").fps)
+        assertEquals(30,AutonomousVideo.spec("buat video neuron 10 saat 720p 30 fps").fps)
+        assertFalse(AutonomousVideo.valid(s.copy(width=3840,height=2160)))
+        assertFalse(AutonomousVideo.valid(s.copy(fps=60)))
+        assertFalse(AutonomousVideo.valid(s.copy(width=1080,height=1080)))
         val e=AutonomousScene.Element(AutonomousScene.Shape.CIRCLE,AutonomousScene.Tone.AQUA,listOf(.1,.2,.1,0.0),listOf(.9,.2,.1,0.0),cycles=20)
         assertEquals(96,AutonomousScene.Plan(AutonomousScene.Style.CUSTOM,elements=List(96){e}).elements.size)
         assertTrue(runCatching{AutonomousScene.Plan(AutonomousScene.Style.CUSTOM,elements=List(97){e})}.isFailure)
