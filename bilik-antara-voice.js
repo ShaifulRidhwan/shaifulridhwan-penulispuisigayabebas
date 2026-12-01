@@ -97,7 +97,7 @@ const FALLBACK_CACHE_KEY="ba:live-standard-fallback:tab";
 // One immutable voice identity for every token, WebSocket setup and reconnect.
 const LIVE_LOCKED_VOICE="Aoede";
 const speechAPI=window.SpeechRecognition||window.webkitSpeechRecognition;
-const VOICE_TERMS=["Aksara A.I.","Aksara","Shaiful Ridhwan","puisigayabebas","Bilik Antara","The Coder Poet","Antara Cahaya dan Gelap"];
+const VOICE_TERMS=["Aksara A.I","Aksara","Shaiful Ridhwan","puisigayabebas","Bilik Antara","The Coder Poet","Antara Cahaya dan Gelap"];
 const VOICE_TOOLS=[{functionDeclarations:[
 {name:"get_local_time",description:"Dapatkan waktu tempatan peranti apabila ditanya waktu sekarang.",parameters:{type:"OBJECT",properties:{}}},
 {name:"get_voice_session_status",description:"Dapatkan diagnostik sambungan voice tanpa teks atau rakaman suara.",parameters:{type:"OBJECT",properties:{}}}
@@ -817,7 +817,7 @@ async function startLive(){
             sharedBrain?.VOICE_GUIDANCE||"",
              window.BilikAntaraModes?.instructions(window.BilikAntaraThought?.getMode?.(),"voice",true)||"",
             voiceCore?.replyGuidance?.(window.BilikAntaraThought?.getMode?.()||"cahaya")||"",
-            "Kau Aksara A.I., boleh dipanggil Aksara, di Bilik Antara. Jika ditanya siapa kau, jawab Aksara. Shaiful Ridhwan ialah pembangun kau, bukan nama kau. Shaiful Ridhwan ialah penulis puisi gaya bebas Malaysia dan PEMBANGUN sistem Bilik Antara yang membina identiti serta fungsi kau. Google membina model asas Gemini, bukan Shaiful.",
+            "Kau Aksara A.I, boleh dipanggil Aksara, di Bilik Antara. Jika ditanya siapa kau, jawab Aksara. Shaiful Ridhwan ialah pembangun kau, bukan nama kau. Shaiful Ridhwan ialah penulis puisi gaya bebas Malaysia dan PEMBANGUN sistem Bilik Antara yang membina identiti serta fungsi kau. Google membina model asas Gemini, bukan Shaiful.",
             "WAJIB gunakan kata ganti diri pertama AKU, bukan SAYA. Panggil pengguna KAU. Bahasa asas ialah Bahasa Melayu Malaysia santai; apabila pengguna meminta atau bercakap konsisten dengan loghat negeri, balas dalam loghat tersebut secara semula jadi tanpa mengada-adakan dialek.",
             "DENGAR BETUL-BETUL: Utamakan perkataan yang dapat dikenal pasti daripada transkripsi dan konteks. PERKATAAN PENDEK SAH: Jika pengguna sebut lapar, jawab tentang makanan tanpa meminta ulang. Jika sebut haus, jawab tentang minuman. Jika sebut penat, respon tentang keletihan. Jangan ulang ayat boleh ulang? berkali-kali. Hanya minta penjelasan jika maklumat benar-benar tidak cukup atau audio tiada perkataan yang dikenali.",
             "Utamakan soalan terkini. Jawab soalan ringkas dengan lengkap; soalan berat atau permintaan penerangan mendalam wajib diberi sebab, contoh dan penjelasan secukupnya tanpa had ayat sewenang-wenangnya.",
