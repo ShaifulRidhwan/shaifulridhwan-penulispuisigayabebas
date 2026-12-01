@@ -543,3 +543,18 @@ test("Z.AI cold health retry is bounded and never retries HTTP rejection",()=>{
  assert.equal(G.shouldRetryZaiHealth("zai",{status:"timeout"},3000,true),false);
  assert.equal(G.shouldRetryZaiHealth("groq",{status:"timeout"},3000,false),false);
 });
+
+
+test("Precision identity and optional emoji policy survive every native text route",()=>{
+ const B=require("../netlify/functions/aksara-shared-brain");
+ const M=require("../netlify/functions/aksara-adaptive-mesh");
+ assert.match(B.IDENTITY,/Aksara A\.I(?!\.)/);
+ for(const id of M.CHAT_PROVIDERS){
+  const r=G.validate(req({nativePlan:{purpose:"chat",task:"general",effort:"low",providers:[id]}}));
+  const prompt=G.systemFor(r);
+  assert.match(prompt,/Emoji pilihan sahaja/);
+  assert.match(prompt,/tiada bilangan wajib/);
+  assert.doesNotMatch(prompt,/Dua emoji ringan|tepat dua emoji|Aksara A\.I\./i);
+ }
+ assert.match(B.attach("task"),/Emoji pilihan sahaja/);
+});
