@@ -15,12 +15,12 @@ const Modes=require("../bilik-antara-modes");
 const ChatStyle=require("../bilik-antara-chat-style");
 const {handler}=require("../netlify/functions/bilik-antara");
 const protectedFiles=Object.freeze({
- "bilik-antara-identity.js":"793dbf6e8dbd520318cf7551ce62c78cdd3c9084",
- "bilik-antara-brain.js":"edb5b73fd35d7b070c4623385ee4b12817df268d",
- "bilik-antara-modes.js":"30e8ebb88cee73529c7493a637986c5155357e51",
- "bilik-antara-chat-style.js":"9fc607daf19e2e838d29b7905fce63a2da1ecf78",
- "bilik-antara-voice.js":"ef59b236d994433054f3c6e8ac06055e64f5a7ad",
- "netlify/functions/aksara-provider-router.js":"f364a7ac8c0d896a4c39987c24af036b3bbb3428",
+ "bilik-antara-identity.js":"064c95200944554b79d490a90fc742f457995680",
+ "bilik-antara-brain.js":"3b82dbc3a6de72e9332dd6c913f48310d5ec5479",
+ "bilik-antara-modes.js":"e83493bc79ecbfcb0b947172c29d30e4d191326e",
+ "bilik-antara-chat-style.js":"f796eed31aa18a040a3acb96d5ff2bdcc9c1720c",
+ "bilik-antara-voice.js":"dc787d0e157e843457b621b452ea1297e6ee11a1",
+ "netlify/functions/aksara-provider-router.js":"06784beeb70db3318eecb91b193136a8435dd40e",
  "bilik-antara-code-chat.js":"0f6a9190a619092b3bca6156348b8134e60676e9"
 });
 function gitBlob(bytes){
@@ -32,7 +32,7 @@ test("identity, Voice and intentionally approved capability router fingerprints 
   assert.equal(gitBlob(fs.readFileSync(name)),expected,"Identity lock changed: "+name);
 });
 test("identity fundamentals, model provenance, creator and Coder Poet remain unchanged",()=>{
- assert.equal(Identity.NAME,"Aksara A.I.");
+ assert.equal(Identity.NAME,"Aksara A.I");
  assert.equal(Identity.ROOM,"Bilik Antara");
  assert.equal(Identity.CREATOR,"Shaiful Ridhwan");
  assert.equal(Identity.BASE,"Google Gemini");
@@ -41,19 +41,19 @@ test("identity fundamentals, model provenance, creator and Coder Poet remain unc
  assert.equal(Identity.answerIdentity("The Coder Poet"),Identity.CODER_POET_ANSWER);
  assert.match(Identity.answerIdentity("Siapa cipta kau?"),/Shaiful Ridhwan/);
  assert.ok(Brain.CORE.includes("Aksara"));
- assert.match(Identity.RUNTIME_PROMPT,/Aksara A\.I\./);
- assert.match(Identity.CORE_PROMPT,/Nama rasmi kau Aksara A\.I\./);
+ assert.match(Identity.RUNTIME_PROMPT,/Aksara A\.I(?!\.)/);
+ assert.match(Identity.CORE_PROMPT,/Nama rasmi kau Aksara A\.I(?!\.)/);
 });
 test("CAHAYA, GELAP and Voice have distinct stable delivery contracts",()=>{
  assert.equal(Modes.normalize("bogus"),"cahaya");
  assert.match(Modes.instructions("gelap","critique",false),/falsafah|premis|kriti/i);
  assert.match(Identity.VOICE_CORE_PROMPT,/Jangan hasilkan/);
- assert.match(Brain.TEXT_DELIVERY,/DUA emoji/);
+ assert.match(Brain.TEXT_DELIVERY,/tiada bilangan wajib/i);
  const light=ChatStyle.reply("Aku Aksara.",{mode:"cahaya"});
  const dark=ChatStyle.reply("Aku Aksara.",{mode:"gelap"});
- assert.ok(ChatStyle.count(light)===2);
+ assert.ok(ChatStyle.count(light)===0);
  assert.ok(ChatStyle.count(dark)===0);
- assert.match(Modes.localIdentity("kau siapa?",Identity),/Aksara A\.I\./);
+ assert.match(Modes.localIdentity("kau siapa?",Identity),/Aksara A\.I(?!\.)/);
 });
 test("P0–P2 extend task handling without replacing existing provider personality system",()=>{
  const source=fs.readFileSync("netlify/functions/bilik-antara.js","utf8");
@@ -88,11 +88,11 @@ test("identity answers remain local in CAHAYA and GELAP, including when web sear
    const result=JSON.parse(out.body);
    assert.equal(result.model,"project-identity");
    assert.equal(result.thoughtMode,mode);
-   assert.match(result.reply,/Aksara A\.I\./);
+   assert.match(result.reply,/Aksara A\.I(?!\.)/);
    assert.match(result.reply,/Bilik Antara/);
    assert.match(result.reply,/Shaiful Ridhwan/);
    if(mode==="gelap")assert.equal(ChatStyle.count(result.reply),0);
-   else assert.equal(ChatStyle.count(result.reply),2);
+   else assert.equal(result.reply,Identity.answerIdentity("kau siapa?"));
   }
   assert.equal(calls,0);
  }finally{

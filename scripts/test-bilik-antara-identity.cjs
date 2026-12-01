@@ -6,7 +6,7 @@ const ID=require("../bilik-antara-identity");
 const {handler}=require("../netlify/functions/bilik-antara");
 
 test("AI name, Bilik Antara room and Google Gemini remain distinct",()=>{
- assert.equal(ID.NAME,"Aksara A.I.");
+ assert.equal(ID.NAME,"Aksara A.I");
  assert.equal(ID.ROOM,"Bilik Antara");
  assert.equal(ID.CREATOR,"Shaiful Ridhwan");
  assert.equal(ID.BASE,"Google Gemini");
@@ -17,8 +17,8 @@ test("AI name, Bilik Antara room and Google Gemini remain distinct",()=>{
 });
 test("identity responses cover creator, modifications and model provenance",()=>{
  const cases=[
-  ["kau siapa?","Aksara A.I."],
-  ["siapa kau sebenarnya?","Aksara A.I."],
+  ["kau siapa?","Aksara A.I"],
+  ["siapa kau sebenarnya?","Aksara A.I"],
   ["Siapa cipta kau?","Shaiful Ridhwan"],
   ["siapa pencipta Bilik Antara","Shaiful Ridhwan"],
   ["Apa yang Shaiful dah buat kat kau, modifikasi apa?","pemikiran adaptif"],
