@@ -83,18 +83,13 @@ test("browser inline JavaScript parses independently",()=>{
  }
 });
 
-test("CAHAYA preserves its original response contract and emoji count",()=>{
- assert.ok(Brain.TEXT_DELIVERY.includes("TEPAT DUA emoji"));
- const text=ChatStyle.reply("Aku boleh bantu kau.");
- assert.equal(ChatStyle.count(text),2);
- assert.equal(ChatStyle.reply("Aku boleh bantu kau.",{mode:"cahaya"}),text);
- assert.ok(Brain.CORE.includes("Aksara A.I."));
+test("CAHAYA never injects or caps optional emoji",()=>{
+ assert.ok(Brain.TEXT_DELIVERY.includes("tiada bilangan wajib"));
+ for(const text of ["Aku boleh bantu kau.","Aku boleh bantu kau. 🙂","🙂✨🎯","Kode: `🙂`"]) assert.equal(ChatStyle.reply(text,{mode:"cahaya"}),text);
+ assert.ok(Brain.CORE.includes("Aksara A.I"));
 });
-test("GELAP has no injected emojis and strips decorative emoji outside code",()=>{
- assert.equal(ChatStyle.reply("Aku tak setuju. 🙂✨",{mode:"gelap"}),"Aku tak setuju.");
- assert.equal(ChatStyle.reply("Satu premis, dua kesimpulan.",{mode:"gelap"}),"Satu premis, dua kesimpulan.");
- assert.equal(ChatStyle.reply("Kode: `🙂`. ✨",{mode:"gelap"}),"Kode: `🙂`.");
- assert.equal(ChatStyle.reply("Bukti itu penting. 😀",{mode:"gelap",complete:false}),"Bukti itu penting.");
+test("GELAP preserves explicit emoji and code without injecting decoration",()=>{
+ for(const text of ["Aku tak setuju. 🙂✨","Satu premis, dua kesimpulan.","Kode: `🙂`. ✨","Bukti itu penting. 😀"]) assert.equal(ChatStyle.reply(text,{mode:"gelap",complete:false}),text);
  assert.ok(Modes.DELIVERY.includes("Tiada kewajipan emoji"));
 });
 test("GELAP thinking follows real intent instead of a decorative token cap",()=>{
@@ -137,11 +132,11 @@ test("identity, fallback, review and frontend share the complete GELAP mode",()=
 
 test("GELAP local identity never returns CAHAYA canned biography or two emojis",()=>{
  for(const [question,phrase] of [
-  ["kau siapa","Aku Aksara A.I."],
-  ["siapa kau","Aku Aksara A.I."],
+  ["kau siapa","Aku Aksara A.I"],
+  ["siapa kau","Aku Aksara A.I"],
   ["siapa shaiful ridhwan","The Coder Poet"],
   ["siapa yang bina kau","Shaiful Ridhwan"],
-  ["apa itu bilik antara","Aksara A.I."]
+  ["apa itu bilik antara","Aksara A.I"]
  ]){
   const light=Identity.answerIdentity(question);
   const dark=Modes.localIdentity(question,Identity);
