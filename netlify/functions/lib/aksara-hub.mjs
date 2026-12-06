@@ -62,6 +62,7 @@ export function unavailable(source, reason = "NOT_CONFIGURED") {
 export function methodGuard(req) {
   if (req.method === "OPTIONS") return preflight();
   if (req.method !== "GET") return json({ error: "METHOD_NOT_ALLOWED" }, 405, { allow: "GET, OPTIONS" });
+  if (process.env.AKSARA_HUB_API_ENABLED === "false") return json({ error: "SERVICE_DISABLED" }, 503);
   return null;
 }
 
