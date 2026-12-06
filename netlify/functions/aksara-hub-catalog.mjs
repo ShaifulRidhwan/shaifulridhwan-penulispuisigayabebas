@@ -91,7 +91,7 @@ export default async (req) => {
         providers.musicbrainz = { ok: true, count: recordings.length };
       } else if (source === "internet-archive") {
         const url = new URL("https://archive.org/advancedsearch.php");
-        const archiveTerm = q.replace(/[^\\p{L}\\p{N} _-]/gu, " ").replace(/\\s+/g, " ").trim();
+        const archiveTerm = q.replace(/[^\p{L}\p{N} _-]/gu, " ").replace(/\s+/g, " ").trim();
         if (!archiveTerm) { providers["internet-archive"] = unavailable("internet-archive", "INVALID_QUERY"); return; }
         url.searchParams.set("q", `mediatype:audio AND title:"${archiveTerm}"`);
         for (const field of ["identifier", "title", "creator", "year"]) url.searchParams.append("fl[]", field);
